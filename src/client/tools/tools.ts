@@ -37,6 +37,7 @@ import type { BuildStore } from '../core/store';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 import type { Ghost, GhostTile } from '../render/ghost';
 import { partView } from '../views/registry';
+import { sfx } from '../core/audio';
 
 export interface BuildTool extends ToolHandler {
   readonly id: string;
@@ -137,7 +138,9 @@ function withMove(env: ToolEnv, tool: BuildTool): BuildTool {
 }
 
 function report(env: ToolEnv, reason: string | null): void {
-  if (reason) env.toast(reason);
+  if (!reason) return;
+  env.toast(reason);
+  sfx.play('error');
 }
 
 /**

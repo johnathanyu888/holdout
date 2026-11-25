@@ -9,6 +9,7 @@ import { PART_SCALE, ZOMBIE_SCALE } from '../core/assets';
 import type { EntityLayer } from './entities';
 import { DEPTH, tileUnitToWorld } from './layers';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
+import { sfx } from '../core/audio';
 import { type ZombieLayer, destroyView, flashView } from './zombies';
 
 /** Damage is summed per zombie and shown at most this often (saws hit every step). */
@@ -53,7 +54,7 @@ export class FxLayer {
   }
 
   /** A skull rises from where a zombie died, sways, glows faintly and fades. */
-  private skull(wx: number, wy: number): void {
+  skull(wx: number, wy: number): void {
     const s = this.scene.add
       .image(wx, wy - 10, SKULL_KEY)
       .setDepth(DEPTH.fx + 50)
@@ -76,6 +77,7 @@ export class FxLayer {
     if (!this.nextThunder) this.nextThunder = now + 2500 + Math.random() * 4000;
     if (now < this.nextThunder) return;
     this.nextThunder = now + 7000 + Math.random() * 8000;
+    sfx.play('thunder', { vol: 0.8 + Math.random() * 0.3 });
     const cam = this.scene.cameras.main;
     cam.flash(140, 200, 215, 255, true);
     this.scene.time.delayedCall(220, () => cam.flash(260, 150, 170, 230, true));

@@ -59,6 +59,8 @@ export interface GuideInput {
   showPaths: boolean;
   /** A trap is placed but nothing powers it: point at the inlet, where the wire should start. */
   wireHint?: boolean;
+  /** The first-circuit lesson: the gap to wire between its plate and saw. */
+  lesson?: { plate: Tile; gap: Tile; saw: Tile } | null;
 }
 
 export class GuideLayer {
@@ -81,8 +83,9 @@ export class GuideLayer {
     this.under.clear();
     this.used = 0;
     if (o.showPaths) this.drawPaths(o);
+    if (o.building && o.lesson) this.drawLesson(o.lesson, o.time);
     if (o.building && o.preview) {
-      if (o.wireHint) this.drawWireHint(o.time);
+      if (o.wireHint && !o.lesson) this.drawWireHint(o.time);
       this.drawInletSlots(o);
       if (o.tool === 'wire') this.drawAllStrengths(o);
       const sel = o.sel;
@@ -309,6 +312,22 @@ export class GuideLayer {
     g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, r + 2.5);
     g.fillStyle(0xe8574a, 1).fillCircle(bx, by, r);
     g.fillStyle(0xffffff, 1).fillRoundedRect(bx - 2.3, by - 8.5, 4.6, 10.5, 1.8).fillCircle(bx, by + 6.2, 2.6);
+  }
+
+  /** The lesson's empty tile glows, with "Connect them" over it and dots running plate to saw. */
+  private drawLesson(l: { plate: Tile; gap: Tile; saw: Tile }, time: number): void {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+    const o = tileToWorld(l.gap.x, l.gap.y);
+    this.under.fillStyle(0xf2c14e, 0.18 + 0.18 * pulse).fillRoundedRect(o.x - TILE / 2 + 4, o.y - TILE / 2 + 4, TILE - 8, TILE - 8, 8);
+    this.under.lineStyle(4, 0xf2c14e, 0.6 + 0.4 * pulse).strokeRoundedRect(o.x - TILE / 2 + 4, o.y - TILE / 2 + 4, TILE - 8, TILE - 8, 8);
+    // dots sliding from the plate to the saw through the gap: "power goes this way"
+    const a = tileToWorld(l.plate.x, l.plate.y);
+    const b = tileToWorld(l.saw.x, l.saw.y);
+    for (let i = 0; i < 3; i++) {
+      const k = (time * 0.7 + i / 3) % 1;
+      this.under.fillStyle(0xfff2b0, 0.9 * Math.sin(Math.PI * k)).fillCircle(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 5);
+    }
+    this.labelAt(o.x, o.y - TILE * 0.85 + Math.sin(time * 4) * 3, 'Connect them', 0xf2c14e, 17);
   }
 
   // ---- sandbox: zombie routes ----------------------------------------------------------

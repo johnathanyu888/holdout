@@ -59,3 +59,8 @@ if (import.meta.env.DEV) {
     (window as unknown as { __holdout: unknown }).__holdout = { game, session };
   });
 }
+
+// A soft click on every button press (the sound engine unlocks on the first one).
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement | null)?.closest('button')) void import('./core/audio').then((m) => m.sfx.play('click'));
+});

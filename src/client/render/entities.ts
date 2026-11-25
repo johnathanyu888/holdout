@@ -373,15 +373,14 @@ export class EntityLayer {
       // Centre of the block it covers.
       const a = tileToWorld(o.x, o.y);
       const b = tileToWorld(o.x + w - 1, o.y + h - 1);
-      // Single stones get a little turn and size each so they don't look stamped;
-      // bigger rocks flip instead (their shape has to stay inside the block).
+      // No turning or flipping: the shadow is drawn into the art (down and to the
+      // right), so every rock and tree must stay upright for the light to agree.
+      // Variety comes from the size and the loose stones instead.
       const v = (o.x * 7 + o.y * 13) % 5;
       const seed = o.x * 7 + o.y * 13 + w * 5;
       const tree = o.type === 'tree';
       const s = this.scene.add
         .image((a.x + b.x) / 2, (a.y + b.y) / 2 + 2, tree ? treeTexture(this.scene, w, h, seed) : rockTexture(this.scene, w, h, seed))
-        .setAngle(tree ? v * 40 : w === 1 && h === 1 ? v * 37 : 0)
-        .setFlipX(v % 2 === 1)
         .setScale(w === 1 && h === 1 ? 0.92 + v * 0.03 : 1)
         .setDepth(DEPTH.parts + b.y);
       this.rocks.set(k, s);

@@ -11,11 +11,13 @@ import { clearRock, repairFixture, session, toast } from '../core/session';
 import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps } from '@shared/build/connect';
+import { sfx } from '../core/audio';
 import type { DraftOffer, Pick } from '@shared/build/draft';
 import {
   IconErase,
   IconFit,
   IconSelect,
+  IconSound,
   IconHand,
   IconMinus,
   IconPause,
@@ -33,8 +35,11 @@ export function App() {
   if (phase === 'boot') return null;
   return (
     <>
-      {(phase === 'raid' || phase === 'result') && <NightFx />}
-      <TopBar />
+      {(phase === 'title' || phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
+      {phase === 'build' && <TimeWarp />}
+      {phase !== 'title' && phase !== 'opening' && <TopBar />}
+      {phase === 'title' && <TitleScreen />}
+      {phase === 'opening' && <OpeningCaption />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && <Tray />}
       {(phase === 'build' || phase === 'raid') && <Inspector />}
@@ -135,6 +140,8 @@ function TopBar() {
   const raid = useObs(session.raid);
   const hand = useObs(session.handMode);
   const raidTime = useObs(session.raidTime);
+  const warping = useObs(session.warp);
+  const [muted, setMuted] = useState(sfx.muted);
   useObs(session.store.historyVersion);
   const building = phase === 'build';
 
@@ -142,7 +149,7 @@ function TopBar() {
   if (building && session.mode === 'demo')
     clock = (
       <div class="clock-group">
-        <div class={`pill clock ${left <= 30 ? 'warn' : ''}`} title="Build time left">
+        <div class={`pill clock ${left <= 30 ? 'warn' : ''} ${warping ? 'warping' : ''}`} title="Build time left">
           <span class="pill-label">BUILD</span>
           {fmtClock(left)}
         </div>
@@ -174,6 +181,16 @@ function TopBar() {
             </IconBtn>
           </>
         )}
+        <IconBtn
+          title={muted ? 'Sound off (tap to turn on)' : 'Sound on (tap to mute)'}
+          active={muted}
+          onClick={() => {
+            sfx.setMuted(!muted);
+            setMuted(!muted);
+          }}
+        >
+          <IconSound muted={muted} />
+        </IconBtn>
         <IconBtn title="Hand: drags always pan (H)" active={hand} onClick={() => session.handMode.set(!hand)}>
           <IconHand />
         </IconBtn>
@@ -223,7 +240,7 @@ function TimeWarning() {
     const before = prev.current;
     prev.current = left;
     const hit = WARNINGS.find((w) => before > w.at && left <= w.at);
-    if (!hit) return;
+    if (!hit || session.warp.value) return; // skipping to nightfall: no countdown banners
     setMsg({ text: hit.text, urgent: hit.at <= 30, id: Date.now() });
   }, [left]);
   useEffect(() => {
@@ -249,6 +266,33 @@ const WARNINGS = [
 // ---- briefing -------------------------------------------------------------------
 
 const BRIEFING_SECONDS = 30;
+
+/** The first thing anyone sees: the name, one line, and tap to start (which also turns the sound on). */
+function TitleScreen() {
+  return (
+    <button class="title-screen" onClick={() => session.actions.beginOpening()}>
+      <span class="title-eyebrow">A DAILY SURVIVAL PUZZLE</span>
+      <span class="title-name">HOLDOUT</span>
+      <span class="title-line">Wire up traps. Survive the night.</span>
+      <span class="title-tap">Tap to start</span>
+    </button>
+  );
+}
+
+/** The opening's lines, over the dusk; a tap anywhere skips ahead. */
+function OpeningCaption() {
+  const text = useObs(session.caption);
+  return (
+    <button class="opening" onClick={() => session.actions.skipOpening()} aria-label="Skip">
+      {text && (
+        <span class="opening-line" key={text}>
+          {text}
+        </span>
+      )}
+      <span class="opening-skip">Tap to skip</span>
+    </button>
+  );
+}
 
 const RANK_NAME: Record<string, string> = {
   common: 'Common',
@@ -425,8 +469,10 @@ function Briefing() {
 function DraftRound(p: { round: number; total: number; offers: [DraftOffer, DraftOffer]; onPick(pick: Pick): void }) {
   const [chosen, setChosen] = useState<Pick | null>(null);
   useEffect(() => setChosen(null), [p.round]);
+  useEffect(() => sfx.play('deal'), [p.round]);
   const take = (pick: Pick) => {
     if (chosen !== null) return;
+    sfx.play('pick');
     setChosen(pick);
     setTimeout(() => p.onPick(pick), 280);
   };
@@ -1177,6 +1223,23 @@ function PartDemo(p: { steps: Step[]; line?: string }) {
 const DELAY_STEPS = [5, 10, 20];
 const BLINK_INFO = 'Turns steady power into a beat: on, off, on, off.';
 
+/**
+ * Pressing Fight early: the clock races down to zero like time skipping ahead,
+ * with streaks rushing past and the sun setting fast, then the raid begins.
+ */
+function TimeWarp() {
+  const on = useObs(session.warp);
+  if (!on) return null;
+  return (
+    <div class="timewarp" aria-hidden="true">
+      <div class="tw-streaks" />
+      <div class="tw-label">
+        <span>&gt;&gt;</span> Skipping to nightfall
+      </div>
+    </div>
+  );
+}
+
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
   pressure_plate: 'Makes power while a zombie stands on it.',
@@ -1200,10 +1263,26 @@ const PART_INFO: Record<string, string> = {
 function NightFx() {
   const danger = useObs(session.danger);
   const beat = useObs(session.beat);
+  const phase = useObs(session.phase);
+  const left = useObs(session.clock.left);
+  // The sun sets as the Build clock runs down: 0 = afternoon, 1 = night. The raid is night.
+  const total = session.day.buildSeconds;
+  // The title and opening sit at dusk (golden hour turning blue).
+  const k =
+    phase === 'title' || phase === 'opening'
+      ? 0.62
+      : phase !== 'build'
+        ? 1
+        : session.mode === 'sandbox'
+          ? 0
+          : Math.min(1, Math.max(0, 1 - left / total));
+  const night = k ** 1.6;
+  const warm = Math.sin(Math.PI * Math.min(1, k * 1.15)) * 0.9; // golden hour in the middle
   return (
     <div class="nightfx" aria-hidden="true">
-      <div class="night-wash" />
-      <div class="vignette" />
+      <div class="dusk-warm" style={{ opacity: warm }} />
+      <div class="night-wash" style={{ opacity: night }} />
+      <div class="vignette" style={{ opacity: 0.25 + 0.75 * night }} />
       {/* keyed by the beat count so the one-shot thump animation restarts on every heartbeat */}
       <div key={beat} class={`danger ${danger > 0 ? 'on' : ''}`} style={{ '--danger': danger }} />
     </div>

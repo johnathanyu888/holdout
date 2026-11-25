@@ -37,6 +37,13 @@ export const IconFit = () => (
     <path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" />
   </svg>
 );
+/** A speaker, with sound waves (on) or a cross (muted). */
+export const IconSound = (p: { muted: boolean }) => (
+  <svg viewBox="0 0 24 24" {...S}>
+    <path d="M4 9.5 H8 L13 5 V19 L8 14.5 H4 Z" fill="currentColor" />
+    {p.muted ? <path d="M16.5 9.5 L21.5 14.5 M21.5 9.5 L16.5 14.5" /> : <path d="M16.5 9 A4.5 4.5 0 0 1 16.5 15 M19 6.5 A8 8 0 0 1 19 17.5" />}
+  </svg>
+);
 export const IconHand = () => (
   <svg viewBox="0 0 24 24" {...S}>
     <path d="M8 12 V5.5 a1.5 1.5 0 0 1 3 0 V11 M11 10 V4 a1.5 1.5 0 0 1 3 0 V11 M14 10 V5.5 a1.5 1.5 0 0 1 3 0 V13 c0 4 -2.5 7 -6 7 c-3 0 -4.5 -1.5 -6 -4.5 L3.5 12 a1.5 1.5 0 0 1 2.6 -1.5 L8 13" />

@@ -17,7 +17,15 @@ import { PhaseClock } from './phaseClock';
 import { BuildStore } from './store';
 
 export type Mode = 'demo' | 'sandbox';
-export type Phase = 'boot' | 'briefing' | 'build' | 'raid' | 'result';
+/** The first-circuit lesson: a plate and a saw with one gap between them to wire. */
+export interface FirstCircuit {
+  stage: 'connect' | 'demo';
+  plate: { x: number; y: number };
+  gap: { x: number; y: number };
+  saw: { x: number; y: number };
+}
+
+export type Phase = 'boot' | 'title' | 'opening' | 'briefing' | 'build' | 'raid' | 'result';
 
 /** Build tool ids: 'select', 'house', 'wire', 'erase', 'wall:wood', 'wall:stone', 'part:<type>'. */
 export type ToolId = string;
@@ -52,6 +60,10 @@ export interface Actions {
   sandboxSpawn(where: 'selected' | 'random'): void;
   /** Raid: switch a part on (a battery). */
   activate(partId: number): void;
+  /** Title screen tapped: play the opening, then the briefing. */
+  beginOpening(): void;
+  /** Skip the rest of the opening. */
+  skipOpening(): void;
   /** Hotbar drag and drop: the pointer (page coords) is over this point; show the tool's preview there. */
   hoverAt(clientX: number, clientY: number): void;
   /** Hotbar drag and drop: dropped here; use the active tool on that tile (if it's on the lawn). */
@@ -61,7 +73,7 @@ export interface Actions {
 const noop = () => {};
 
 /** A remembered yes/no (kept across visits; false if storage is blocked). */
-function readFlag(k: string): boolean {
+export function readFlag(k: string): boolean {
   try {
     return localStorage.getItem(k) === '1';
   } catch {
@@ -120,8 +132,11 @@ function createSession() {
     local.save(clearedKey, list);
   });
 
+  // Extra parts handed out on top of the kit (the first circuit's plate and saw).
+  const kitBonus = new Obs<Record<string, number>>({});
+
   // The kit: the draft's base plus the picks (or the day's fixed kit), plus what
-  // cleared trees and rocks gave (wood and stone).
+  // cleared trees and rocks gave (wood and stone), plus any bonus parts.
   const applyKit = () => {
     const k = baseDay.draft ? draftedKit(baseDay.draft, draftPicks.value) : { kit: { ...baseDay.kit }, materials: { ...baseDay.materials } };
     for (const o of baseDay.obstacles ?? []) {
@@ -129,12 +144,14 @@ function createSession() {
       const y = obstacleYield(o);
       k.materials[y.material] += y.n;
     }
+    for (const [t, n] of Object.entries(kitBonus.value)) k.kit[t] = (k.kit[t] ?? 0) + n;
     day.kit = withBattery(k.kit); // always at least one battery
     day.materials = k.materials;
   };
   applyKit();
   draftPicks.subscribe(applyKit);
   cleared.subscribe(applyKit);
+  kitBonus.subscribe(applyKit);
 
   return {
     api: createApi() as ApiClient,
@@ -179,11 +196,21 @@ function createSession() {
       togglePause: noop,
       sandboxSpawn: noop,
       activate: noop,
+      beginOpening: noop,
+      skipOpening: noop,
       hoverAt: noop,
       dropAt: noop,
     } as Actions,
     /** The running raid's sim (null outside a raid): the part cards read live values from it. */
     raidSim: null as SimState | null,
+    /** The first night's "connect them" lesson: where its plate, gap and saw are, and how far it's got. */
+    tutorial: new Obs<FirstCircuit | null>(null),
+    /** Parts given on top of the kit (the lesson's plate and saw). */
+    kitBonus,
+    /** The opening's caption line, if one is showing. */
+    caption: new Obs<string | null>(null),
+    /** Fight was pressed early: the clock is racing to zero before the raid starts. */
+    warp: new Obs(false),
     /** Sandbox: draw the routes zombies would take to the house. */
     showPaths: new Obs(false),
     /** Where to show the "tap it to see how it works" bubble (screen px), or null. */

@@ -3144,3 +3144,202 @@ body {
   border-radius: 4px;
   background: linear-gradient(90deg, #ffc46b, #fff2b0);
 }
+
+/* ---- dusk to night: the sun sets as the Build clock runs down ---------------------- */
+.night-wash,
+.vignette {
+  animation: none;
+  transition: opacity 900ms linear;
+}
+.dusk-warm {
+  /* golden hour: a warm orange cast that comes and goes in the middle of the build */
+  background: linear-gradient(180deg, rgba(255, 150, 70, 0.32), rgba(255, 110, 60, 0.18));
+  mix-blend-mode: multiply;
+  transition: opacity 900ms linear;
+}
+
+/* ---- Fight early: time races to nightfall -------------------------------------------- */
+.timewarp {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto; /* nothing else can be touched while time skips ahead */
+  overflow: hidden;
+  animation: tw-in 1400ms ease-in-out both;
+}
+@keyframes tw-in {
+  0% { background: rgba(140, 190, 255, 0); }
+  15% { background: rgba(140, 190, 255, 0.18); }
+  85% { background: rgba(60, 80, 160, 0.12); }
+  100% { background: rgba(10, 14, 30, 0); }
+}
+/* streaks rushing outward from the centre, like time flying past */
+.tw-streaks {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.16) 0deg 1.2deg, transparent 1.2deg 9deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 12%, #000 34%, transparent 70%);
+  mask-image: radial-gradient(circle, transparent 12%, #000 34%, transparent 70%);
+  animation: tw-rush 1400ms cubic-bezier(0.5, 0, 0.5, 1) both;
+}
+@keyframes tw-rush {
+  0% { transform: scale(0.4) rotate(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: scale(1.6) rotate(30deg); opacity: 0; }
+}
+.tw-label {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(10, 14, 18, 0.75);
+  color: #dbe8ff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: tw-label 1400ms ease-in-out both;
+}
+.tw-label span {
+  color: var(--gold, #f2c14e);
+  margin-right: 6px;
+  animation: tw-chev 0.3s steps(2) infinite;
+}
+@keyframes tw-label {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.9); }
+  15%, 80% { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) scale(1.05); }
+}
+@keyframes tw-chev {
+  50% { opacity: 0.4; }
+}
+/* the clock spinning down */
+.pill.clock.warping {
+  color: #dbe8ff;
+  border-color: #8fb6ff;
+  box-shadow: 0 0 0 3px rgba(143, 182, 255, 0.35), 0 0 22px rgba(143, 182, 255, 0.55);
+  animation: clock-shake 0.08s linear infinite;
+}
+@keyframes clock-shake {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(1px, -1px); }
+  100% { transform: translate(-1px, 1px); }
+}
+
+/* ---- title screen and opening ------------------------------------------------------ */
+.title-screen,
+.opening {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.title-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(10, 14, 20, 0.15), rgba(6, 9, 14, 0.7));
+  animation: fade-in 900ms ease-out both;
+}
+.title-eyebrow {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.28em;
+  color: var(--gold, #f2c14e);
+  animation: rise 700ms 200ms ease-out both;
+}
+.title-name {
+  font-size: clamp(54px, 13vw, 112px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: #f3efe6;
+  text-shadow: 0 4px 0 #0d1116, 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 170, 90, 0.25);
+  animation: rise 900ms 350ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.title-line {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #dfe5ea;
+  animation: rise 700ms 650ms ease-out both;
+}
+.title-tap {
+  margin-top: 28px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 14, 18, 0.5);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  animation: rise 700ms 1000ms ease-out both, tap-pulse 1.6s 1.7s ease-in-out infinite;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes tap-pulse {
+  50% {
+    border-color: rgba(242, 193, 78, 0.8);
+    box-shadow: 0 0 0 6px rgba(242, 193, 78, 0.12);
+  }
+}
+.opening {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 18vh;
+}
+.opening-line {
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: rgba(6, 9, 14, 0.55);
+  font-size: clamp(18px, 4.6vw, 26px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-style: italic;
+  color: #f3efe6;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+  animation: caption 1800ms ease both;
+}
+@keyframes caption {
+  0% { opacity: 0; transform: translateY(8px); letter-spacing: 0.12em; }
+  20% { opacity: 1; transform: none; letter-spacing: 0.04em; }
+  85% { opacity: 1; }
+  100% { opacity: 0.85; }
+}
+.opening-skip {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* Not enough room to centre the clock between the chip and the buttons: it sits in the row instead. */
+@media (max-width: 920px) {
+  .topbar > .clock-group,
+  .topbar > .pill.clock {
+    position: static;
+    margin: 0 auto;
+  }
+}

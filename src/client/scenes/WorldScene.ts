@@ -3,21 +3,25 @@
 // camera and map stay put; the DOM UI (src/client/ui) shows each phase's panels.
 
 import Phaser from 'phaser';
-import { edgeDistance, edgeTiles, GRID, TILE, type Tile, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
+import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { checkHouse, placeHouse, rotatePart } from '@shared/build/rules';
-import { hasPartDef, partDef, spawnZombie } from '@shared/sim';
-import type { Rot } from '@shared/types/build';
-import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, canopyChunks, farChunks, mapChunks } from '../core/assets';
+import { hasPartDef, partDef, spawnZombie, type SimEvent } from '@shared/sim';
+import type { Contraption, Rot } from '@shared/types/build';
+import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, ZOMBIE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
+import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
 import { CameraController } from '../core/camera';
 import { InputRouter, type PointerInfo } from '../core/input';
 import { RaidRunner } from '../core/raid';
-import { session, setFlag, toast } from '../core/session';
+import { type FirstCircuit, readFlag, session, setFlag, toast } from '../core/session';
+import { sfx } from '../core/audio';
+import { soundForEdit, soundForEvents } from '../core/soundDirector';
 import { VIEWPORT_EVENT, type ViewportSize } from '../core/viewport';
 import { DebugOverlay } from '../render/debugOverlay';
 import { EntityLayer } from '../render/entities';
 import { FxLayer } from '../render/fx';
 import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
+import { SurgeLayer } from '../render/surge';
 import { inletInUse } from '@shared/build/connect';
 import { DEPTH } from '../render/layers';
 import { AmbientLayer } from '../render/ambient';
@@ -26,6 +30,9 @@ import { ZombieLayer } from '../render/zombies';
 import { type BuildTool, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
 import { worldToScreen } from '../core/viewMath';
+
+/** How long Fight's fast-forward to nightfall takes (ms). */
+const WARP_MS = 1400;
 
 /** Delay between the raid's last step and the result card. */
 const RESULT_DELAY_MS = 1200;
@@ -41,6 +48,9 @@ export class WorldScene extends Phaser.Scene {
   private fx!: FxLayer;
   private ghost!: GhostLayer;
   private guides!: GuideLayer;
+  private surge!: SurgeLayer;
+  /** Parts the inlet powered at the last build edit (to spot newly powered ones). */
+  private poweredBefore = new Set<number>();
   private ambient!: AmbientLayer;
   private hoverG!: Phaser.GameObjects.Graphics;
   private hover: PointerInfo | null = null;
@@ -75,6 +85,7 @@ export class WorldScene extends Phaser.Scene {
     this.fx = new FxLayer(this, this.zombies, this.entities);
     this.ghost = new GhostLayer(this);
     this.guides = new GuideLayer(this, day);
+    this.surge = new SurgeLayer(this);
     this.ambient = new AmbientLayer(this);
     this.entities.sync(store.current);
 
@@ -85,7 +96,29 @@ export class WorldScene extends Phaser.Scene {
     if (new URLSearchParams(location.search).has('gallery')) this.showGallery();
 
     // Session wiring
-    this.on(store.contraption.subscribe((c) => this.entities.sync(c)));
+    let prevC = store.current;
+    this.on(
+      store.contraption.subscribe((c) => {
+        this.entities.sync(c);
+        if (session.phase.value === 'build') {
+          soundForEdit(prevC, c);
+          this.checkFirstCircuit(c);
+          this.surgeNewlyPowered(c);
+        } else this.poweredBefore = new Set(this.entities.previewData?.loaded ?? []);
+        prevC = c;
+      }),
+    );
+    // A new selection gets a soft blip.
+    this.on(session.selected.subscribe((t) => t && sfx.play('select')));
+    // The ambience follows the phase: wind while building, the night bed in the raid.
+    this.on(
+      session.phase.subscribe((ph) => {
+        if (ph === 'raid') {
+          sfx.setAmbience('night');
+          sfx.play('raidStart');
+        } else if (ph === 'build' || ph === 'briefing' || ph === 'opening') sfx.setAmbience('build');
+      }),
+    );
     // Repairing a map machine changes what's on the board too.
     this.on(session.repaired.subscribe(() => this.entities.sync(store.current)));
     // Clearing a rock opens its tile (and the paths through it).
@@ -116,6 +149,8 @@ export class WorldScene extends Phaser.Scene {
         this.publishRaid();
       },
       sandboxSpawn: (where) => this.sandboxSpawn(where),
+      beginOpening: () => this.beginOpening(),
+      skipOpening: () => this.endOpening(),
       activate: (id) => {
         if (this.raid && !this.raid.done) this.raid.sim.activate.push(id);
       },
@@ -160,9 +195,17 @@ export class WorldScene extends Phaser.Scene {
       });
     }
 
-    session.phase.set(session.mode === 'sandbox' ? 'build' : 'briefing');
-    if (session.mode === 'sandbox') session.clock.stop();
-    this.intro();
+    if (session.mode === 'sandbox') {
+      session.phase.set('build');
+      session.clock.stop();
+      this.intro();
+    } else {
+      // A normal game opens on the title, the camera held close on the clearing at dusk.
+      const fit = this.camera.current;
+      this.camera.set({ cx: fit.cx, cy: fit.cy - 40, zoom: fit.zoom * 2.2 });
+      this.cameras.main.fadeIn(1200, 6, 10, 14);
+      session.phase.set('title');
+    }
   }
 
   /**
@@ -174,6 +217,75 @@ export class WorldScene extends Phaser.Scene {
     this.camera.set({ cx: fit.cx, cy: fit.cy - 40, zoom: fit.zoom * 1.9 });
     this.camera.fitSmooth(this.time.now, 1900);
     this.cameras.main.fadeIn(1200, 6, 10, 14);
+  }
+
+  /** Dark figures shuffling at the forest's edge during the opening. */
+  private lurkers: Phaser.GameObjects.Image[] = [];
+  private openingTimers: Phaser.Time.TimerEvent[] = [];
+
+  /**
+   * The opening, after the title is tapped (about 4 seconds, skippable): close on
+   * the clearing at dusk, a heartbeat, dark shapes moving in the woods all round,
+   * two lines of text, and the camera pulling back to show the whole map. Then
+   * the briefing.
+   */
+  private beginOpening(): void {
+    if (session.phase.value !== 'title') return;
+    session.phase.set('opening');
+    sfx.play('title');
+    this.openingTimers.push(this.time.delayedCall(900, () => this.camera.fitSmooth(this.time.now, 3200)));
+    // figures at the forest edge on every side, facing in, shuffling forward a little
+    const mid = (LAWN_ORIGIN + LAWN_END) / 2;
+    const spots = [
+      [LAWN_ORIGIN - 60, mid - 240],
+      [LAWN_ORIGIN - 70, mid + 200],
+      [LAWN_END + 60, mid - 120],
+      [LAWN_END + 70, mid + 300],
+      [mid - 280, LAWN_ORIGIN - 60],
+      [mid + 180, LAWN_ORIGIN - 70],
+      [mid - 60, LAWN_END + 65],
+      [mid + 320, LAWN_END + 60],
+    ];
+    for (const [x, y] of spots) {
+      const facing = Math.atan2(mid - (y as number), mid - (x as number));
+      const img = this.add
+        .image(x as number, y as number, TEX.parts, 'shambler_body')
+        .setScale(ZOMBIE_SCALE)
+        .setRotation(facing)
+        .setTint(0x0c1014)
+        .setAlpha(0)
+        .setDepth(DEPTH.zombies + (y as number));
+      this.lurkers.push(img);
+      this.tweens.add({ targets: img, alpha: 0.9, duration: 900, delay: 400 + Math.random() * 900 });
+      this.tweens.add({
+        targets: img,
+        x: (x as number) + Math.cos(facing) * 26,
+        y: (y as number) + Math.sin(facing) * 26,
+        duration: 2600 + Math.random() * 800,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+    }
+    const at = (ms: number, fn: () => void) => this.openingTimers.push(this.time.delayedCall(ms, fn));
+    at(200, () => sfx.play('heartbeat', { vol: 0.7 }));
+    at(1100, () => sfx.play('heartbeat', { vol: 0.85 }));
+    at(2000, () => sfx.play('heartbeat', { vol: 1 }));
+    at(300, () => session.caption.set('They come at nightfall.'));
+    at(2100, () => session.caption.set('Build something that kills them.'));
+    at(4100, () => this.endOpening());
+  }
+
+  /** Ends (or skips) the opening: lurkers fade, captions go, the briefing comes up. */
+  private endOpening(): void {
+    if (session.phase.value !== 'opening' && session.phase.value !== 'title') return;
+    for (const t of this.openingTimers) t.remove();
+    this.openingTimers = [];
+    for (const l of this.lurkers) this.tweens.add({ targets: l, alpha: 0, duration: 500, onComplete: () => l.destroy() });
+    this.lurkers = [];
+    session.caption.set(null);
+    this.camera.fitSmooth(this.time.now, 700);
+    session.phase.set('briefing');
   }
 
   /** Screen space the HUD covers at the top and bottom, for fitting the lawn. */
@@ -202,10 +314,158 @@ export class WorldScene extends Phaser.Scene {
   /** Briefing -> Build. */
   private startBuild(): void {
     session.phase.set('build');
-    if (session.mode === 'demo') session.clock.start();
+    if (session.mode === 'demo') {
+      session.clock.start();
+      this.setUpFirstCircuit();
+    }
   }
 
+  // ---- the first circuit ----------------------------------------------------------
+
+  /**
+   * The very first night only: a plate and a saw already sit on the lawn with one
+   * empty tile between them, and the Wire tool is out. Laying wire across the gap
+   * plays a short demo: a zombie walks over the plate, power runs down the wire,
+   * the saw spins and cuts it down. The two parts are free (on top of the kit).
+   */
+  private setUpFirstCircuit(): void {
+    if (readFlag('first-circuit-done')) return;
+    const plate = { x: 4, y: 10 };
+    const gap = { x: 5, y: 10 };
+    const saw = { x: 6, y: 10 };
+    const c = session.store.current;
+    if (c.parts.length || c.wires.length) return;
+    session.kitBonus.set({ pressure_plate: 1, saw_blade: 1 });
+    const id = c.nextId;
+    session.store.load({
+      ...c,
+      parts: [
+        { id, type: 'pressure_plate', x: plate.x, y: plate.y, rot: 0 },
+        { id: id + 1, type: 'saw_blade', x: saw.x, y: saw.y, rot: 0 },
+      ],
+      nextId: id + 2,
+    });
+    session.tutorial.set({ stage: 'connect', plate, gap, saw });
+    session.tool.set('wire');
+  }
+
+  /** Watches the lesson: wired across the gap plays the demo; removing a piece ends it quietly. */
+  private checkFirstCircuit(c: Contraption): void {
+    const t = session.tutorial.value;
+    if (!t || t.stage !== 'connect') return;
+    const has = (p: { x: number; y: number }, type: string) => c.parts.some((q) => q.type === type && q.x === p.x && q.y === p.y);
+    if (!has(t.plate, 'pressure_plate') || !has(t.saw, 'saw_blade')) {
+      session.tutorial.set(null);
+      setFlag('first-circuit-done');
+      return;
+    }
+    if (c.wires.some((w) => w.x === t.gap.x && w.y === t.gap.y)) this.playFirstCircuit(t);
+  }
+
+  private playFirstCircuit(t: FirstCircuit): void {
+    session.tutorial.set({ ...t, stage: 'demo' });
+    session.tool.set('select');
+    const c = session.store.current;
+    const sawPart = c.parts.find((p) => p.x === t.saw.x && p.y === t.saw.y);
+    const sawSprite = sawPart ? this.entities.partSprite(sawPart.id) : undefined;
+    const from = tileToWorld(t.plate.x - 2, t.plate.y);
+    const platePos = tileToWorld(t.plate.x, t.plate.y);
+    const sawPos = tileToWorld(t.saw.x, t.saw.y);
+    // a test zombie, with a health bar, walking in from the left
+    const z = this.add.image(from.x, from.y, TEX.parts, 'shambler_body').setScale(ZOMBIE_SCALE).setDepth(DEPTH.zombies + from.y);
+    const bar = this.add.graphics().setDepth(DEPTH.zombies + from.y + 1);
+    let hp = 1;
+    const drawBar = () => {
+      bar.clear();
+      bar.fillStyle(0x0d1116, 0.8).fillRoundedRect(z.x - 20.5, z.y - 41.5, 41, 9, 3);
+      bar.fillStyle(hp > 0.6 ? 0x7fd66b : hp > 0.3 ? 0xffc46b : 0xff5a4f, 1).fillRoundedRect(z.x - 19, z.y - 40, Math.max(0.01, 38 * hp), 6, 2);
+    };
+    const onUpdate = () => drawBar();
+    sfx.play('groan');
+    this.tweens.add({
+      targets: z,
+      x: platePos.x,
+      duration: 1300,
+      onUpdate,
+      onComplete: () => {
+        // on the plate: click, power runs down the wire, the saw spins up
+        sfx.play('plate');
+        sfx.play('surge');
+        const wires = new Set(session.store.current.wires.map((w) => key(w.x, w.y)));
+        this.surge.start(t.plate, (k) => wires.has(k), (k) => k === key(t.saw.x, t.saw.y), this.time.now);
+        sawSprite?.setData('demoUntil', this.time.now / 1000 + 3);
+        this.tweens.add({
+          targets: z,
+          x: sawPos.x,
+          duration: 1100,
+          onUpdate,
+          onComplete: () => {
+            // on the saw: cut, cut, cut, down
+            let cuts = 0;
+            const cut = this.time.addEvent({
+              delay: 120,
+              repeat: 7,
+              callback: () => {
+                cuts++;
+                hp = Math.max(0, 1 - cuts / 8);
+                sfx.play('saw');
+                sfx.play('hit', { vol: 0.8 });
+                z.setTintFill(0xff2b22);
+                this.time.delayedCall(50, () => z.active && z.clearTint());
+                drawBar();
+                if (cuts < 8) return;
+                cut.remove();
+                sfx.play('death');
+                this.fx.skull(z.x, z.y);
+                this.tweens.add({ targets: [z, bar], alpha: 0, scaleY: ZOMBIE_SCALE * 0.2, duration: 380, onComplete: () => (z.destroy(), bar.destroy()) });
+                session.tutorial.set(null);
+                setFlag('first-circuit-done');
+                toast("That's a circuit: power, then wire, then a trap");
+              },
+            });
+          },
+        });
+      },
+    });
+  }
+
+  /** The clock racing to zero after Fight was pressed early (null when not warping). */
+  private warp: { from: number; t0: number } | null = null;
+
+  /**
+   * Fight: with build time left (in a normal game), skip ahead first: the clock
+   * races to zero over a moment, with the time-warp effect and a rising whine,
+   * then the raid starts. Out of time (or the sandbox), it starts at once.
+   */
   private startRaid(): void {
+    if (session.phase.value !== 'build' || this.warp) return;
+    if (session.mode === 'demo' && session.clock.left.value > 1 && session.store.current.house) {
+      session.clock.stop();
+      this.warp = { from: session.clock.left.value, t0: this.time.now };
+      session.warp.set(true);
+      session.selected.set(null);
+      sfx.play('warp');
+      this.camera.punch(this.time.now, 0.04);
+      return;
+    }
+    this.beginRaid();
+  }
+
+  /** Advances the fast-forward; the raid starts when the clock hits zero. */
+  private tickWarp(now: number): void {
+    const w = this.warp;
+    if (!w) return;
+    const k = Math.min(1, (now - w.t0) / WARP_MS);
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; // ease in, then out
+    session.clock.left.set(Math.max(0, w.from * (1 - e)));
+    if (k < 1) return;
+    this.warp = null;
+    session.warp.set(false);
+    this.camera.punch(now, 0.05);
+    this.beginRaid();
+  }
+
+  private beginRaid(): void {
     if (session.phase.value !== 'build') return;
     const { day, store } = session;
     if (!store.current.house) {
@@ -255,6 +515,8 @@ export class WorldScene extends Phaser.Scene {
     session.repaired.set([]);
     session.cleared.set([]);
     session.draftPicks.set([]);
+    session.kitBonus.set({});
+    session.tutorial.set(null);
     session.selected.set(null);
     session.tool.set('select');
     session.clock.reset(session.day.buildSeconds);
@@ -307,6 +569,7 @@ export class WorldScene extends Phaser.Scene {
       this.cameras.main.shake(110, (0.0006 + 0.0028 * d) * strength);
     };
     thump(1);
+    sfx.play('heartbeat', { vol: 0.5 + 0.5 * d });
     session.beat.set(session.beat.value + 1);
     this.time.delayedCall(170, () => {
       if (session.danger.value > 0) thump(0.55);
@@ -343,6 +606,33 @@ export class WorldScene extends Phaser.Scene {
     const screen = { x: cx - r.left, y: cy - r.top };
     const world = this.camera.toWorld(screen.x, screen.y);
     return { screen, world, tile: pickTile(world.x, world.y) };
+  }
+
+  // ---- the circuit, made visible --------------------------------------------------
+
+  /** Raid: a plate, tripwire or battery firing sends a pulse down its wires to the traps. */
+  private surgeFromSources(events: readonly SimEvent[], time: number): void {
+    const sim = this.raid?.sim;
+    if (!sim) return;
+    for (const e of events) {
+      if (e.type !== 'partFired') continue;
+      const p = sim.parts.find((q) => q.id === e.partId);
+      if (!p || !hasPartDef(p.type) || partDef(p.type).kind !== 'trigger') continue;
+      const actionAt = new Set(sim.parts.filter((q) => hasPartDef(q.type) && partDef(q.type).kind !== 'trigger').map((q) => key(q.x, q.y)));
+      this.surge.start(p, (k) => sim.wire[k] === 1, (k) => actionAt.has(k), time);
+    }
+  }
+
+  /** Build: a trap just got wired to the inlet: the power runs out to it, with a "thunk-zzzt". */
+  private surgeNewlyPowered(c: Contraption): void {
+    const loaded = new Set(this.entities.previewData?.loaded ?? []);
+    const fresh = [...loaded].filter((id) => !this.poweredBefore.has(id));
+    this.poweredBefore = loaded;
+    if (!fresh.length) return;
+    const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
+    const freshAt = new Set(this.entities.placedParts.filter((p) => fresh.includes(p.id)).map((p) => key(p.x, p.y)));
+    this.surge.start(session.day.inlet, (k) => wires.has(k), (k) => freshAt.has(k), this.time.now);
+    sfx.play('powerOn');
   }
 
   // ---- tools ------------------------------------------------------------------
@@ -407,10 +697,13 @@ export class WorldScene extends Phaser.Scene {
 
     this.camera.tick(time);
     if (phase === 'build' && session.clock.tick()) this.startRaid();
+    this.tickWarp(time);
 
     if (this.raid) {
       const events = this.raid.update(delta);
       if (events.length) this.fx.consume(events, time);
+      soundForEvents(events, this.raid.sim);
+      this.surgeFromSources(events, time);
       this.zombies.update(this.raid.sim, this.raid.alpha, t);
       this.updateDanger();
       // The raid clock runs smoothly between sim steps (interpolated), in tenths.
@@ -424,6 +717,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.fx.update(time);
+    this.surge.update(time);
     this.ambient.update(t);
     this.entities.update(t, this.raid?.sim ?? null);
     if (this.raid && !this.raid.done) this.fx.storm(time);
@@ -439,6 +733,7 @@ export class WorldScene extends Phaser.Scene {
       hover: this.hover?.tile ?? null,
       rot: session.rot.value,
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
+      lesson: session.tutorial.value?.stage === 'connect' ? session.tutorial.value : null,
       // The inlet pulses with a red "!" all through building until a trap is wired to it.
       wireHint: phase === 'build' && !inletInUse(session.day, session.store.current),
     });
@@ -498,7 +793,7 @@ export class WorldScene extends Phaser.Scene {
       setFlag('seen-card-hint');
     }
     const last = parts[parts.length - 1];
-    if (session.phase.value === 'build' && !session.cardHintDone.value && !sel && last) {
+    if (session.phase.value === 'build' && !session.cardHintDone.value && !sel && last && !session.tutorial.value) {
       const o = tileOrigin(last.x, last.y);
       const p = worldToScreen(this.camera.current, this.camera.size, o.x + TILE / 2, o.y);
       h = { x: Math.round(p.x), y: Math.round(p.y) };
@@ -542,6 +837,8 @@ export class WorldScene extends Phaser.Scene {
       seconds: r.sim.tick / 10,
     });
     session.phase.set('result');
+    sfx.setAmbience('none');
+    sfx.play(lost ? 'lose' : 'win');
   }
 
   // ---- keys -------------------------------------------------------------------
