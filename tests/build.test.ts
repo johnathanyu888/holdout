@@ -210,3 +210,21 @@ describe('battery in every kit', () => {
     expect(withBattery({ battery: 2, saw_blade: 1 })).toEqual({ battery: 2, saw_blade: 1 });
   });
 });
+
+describe('first-night guide', () => {
+  it('walks sensor, place it, wire, connect, trap, place it, then done', async () => {
+    const { coachStep } = await import('../src/client/core/coach');
+    const d = { ...demoDay, obstacles: [], fixtures: [], kit: { pressure_plate: 2, saw_blade: 2 } };
+    const c0 = { house: null, parts: [], wires: [], walls: [], nextId: 1 };
+    expect(coachStep(d, c0, 'select')).toMatchObject({ id: 'sensor', slot: 'part:pressure_plate' });
+    expect(coachStep(d, c0, 'part:pressure_plate')).toMatchObject({ id: 'placeSensor' });
+    const c1 = { ...c0, parts: [{ id: 1, type: 'pressure_plate', x: 5, y: 9, rot: 0 as const }], nextId: 2 };
+    expect(coachStep(d, c1, 'select')).toMatchObject({ id: 'wire', slot: 'wire' });
+    expect(coachStep(d, c1, 'wire')).toMatchObject({ id: 'connect' });
+    const c2 = { ...c1, wires: [{ x: 6, y: 9 }] };
+    expect(coachStep(d, c2, 'select')).toMatchObject({ id: 'trap', slot: 'part:saw_blade' });
+    expect(coachStep(d, c2, 'part:saw_blade')).toMatchObject({ id: 'placeTrap' });
+    const c3 = { ...c2, parts: [...c2.parts, { id: 2, type: 'saw_blade', x: 7, y: 9, rot: 0 as const }] };
+    expect(coachStep(d, c3, 'select')).toBeNull();
+  });
+});

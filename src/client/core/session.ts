@@ -5,6 +5,8 @@
 import { validate } from '@shared/build/rules';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import type { SimState } from '@shared/sim';
+import { sfx } from './audio';
+import type { CoachStep } from './coach';
 import { type Pick, draftedKit, withBattery } from '@shared/build/draft';
 import { demoDay, sandboxDay } from '@shared/demo/demoDay';
 import type { InitResponse } from '@shared/types/api';
@@ -207,6 +209,8 @@ function createSession() {
     tutorial: new Obs<FirstCircuit | null>(null),
     /** Parts given on top of the kit (the lesson's plate and saw). */
     kitBonus,
+    /** The first-night guide: its current step and (for a lawn tile) where it is on screen. */
+    coach: new Obs<{ step: CoachStep; at: { x: number; y: number } | null } | null>(null),
     /** The opening's caption line, if one is showing. */
     caption: new Obs<string | null>(null),
     /** Fight was pressed early: the clock is racing to zero before the raid starts. */
@@ -251,6 +255,7 @@ export function clearRock(x: number, y: number): string | null {
   }
   session.selected.set(null);
   session.cleared.set([...session.cleared.value, `${r.x},${r.y}`]);
+  sfx.play(r.type === 'tree' ? 'treeFall' : 'rockBreak');
   const got = obstacleYield(r);
   toast(`${r.type === 'tree' ? 'Tree cut down' : 'Rock cleared'}, +${got.n} ${got.material} (−${Math.floor(r.clearSeconds / 60)}:${String(r.clearSeconds % 60).padStart(2, '0')})`);
   return null;

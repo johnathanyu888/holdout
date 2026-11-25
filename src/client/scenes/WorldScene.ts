@@ -12,7 +12,7 @@ import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
 import { CameraController } from '../core/camera';
 import { InputRouter, type PointerInfo } from '../core/input';
 import { RaidRunner } from '../core/raid';
-import { type FirstCircuit, readFlag, session, setFlag, toast } from '../core/session';
+import { readFlag, session, setFlag, toast } from '../core/session';
 import { sfx } from '../core/audio';
 import { soundForEdit, soundForEvents } from '../core/soundDirector';
 import { VIEWPORT_EVENT, type ViewportSize } from '../core/viewport';
@@ -23,13 +23,14 @@ import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
 import { SurgeLayer } from '../render/surge';
 import { inletInUse } from '@shared/build/connect';
+import { coachStep } from '../core/coach';
 import { DEPTH } from '../render/layers';
 import { AmbientLayer } from '../render/ambient';
 import { addWoodsShade } from '../render/woods';
 import { ZombieLayer } from '../render/zombies';
 import { type BuildTool, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
-import { worldToScreen } from '../core/viewMath';
+import { fittedView, worldToScreen } from '../core/viewMath';
 
 /** How long Fight's fast-forward to nightfall takes (ms). */
 const WARP_MS = 1400;
@@ -102,7 +103,6 @@ export class WorldScene extends Phaser.Scene {
         this.entities.sync(c);
         if (session.phase.value === 'build') {
           soundForEdit(prevC, c);
-          this.checkFirstCircuit(c);
           this.surgeNewlyPowered(c);
         } else this.poweredBefore = new Set(this.entities.previewData?.loaded ?? []);
         prevC = c;
@@ -271,9 +271,7 @@ export class WorldScene extends Phaser.Scene {
     at(200, () => sfx.play('heartbeat', { vol: 0.7 }));
     at(1100, () => sfx.play('heartbeat', { vol: 0.85 }));
     at(2000, () => sfx.play('heartbeat', { vol: 1 }));
-    at(300, () => session.caption.set('They come at nightfall.'));
-    at(2100, () => session.caption.set('Build something that kills them.'));
-    at(4100, () => this.endOpening());
+    // the lines are in the speech bubbles now; a tap (or Skip) ends the opening
   }
 
   /** Ends (or skips) the opening: lurkers fade, captions go, the briefing comes up. */
@@ -314,119 +312,39 @@ export class WorldScene extends Phaser.Scene {
   /** Briefing -> Build. */
   private startBuild(): void {
     session.phase.set('build');
-    if (session.mode === 'demo') {
-      session.clock.start();
-      this.setUpFirstCircuit();
-    }
+    if (session.mode === 'demo') session.clock.start();
   }
 
-  // ---- the first circuit ----------------------------------------------------------
+  // ---- the first-night guide --------------------------------------------------------
 
   /**
-   * The very first night only: a plate and a saw already sit on the lawn with one
-   * empty tile between them, and the Wire tool is out. Laying wire across the gap
-   * plays a short demo: a zombie walks over the plate, power runs down the wire,
-   * the saw spins and cuts it down. The two parts are free (on top of the kit).
+   * The guide's next step (or none), recomputed every frame from the build and the
+   * active tool; a step aimed at a lawn tile also gets that tile's screen point,
+   * so the finger can sit on it. Finishing the circuit ends the guide for good.
    */
-  private setUpFirstCircuit(): void {
-    if (readFlag('first-circuit-done')) return;
-    const plate = { x: 4, y: 10 };
-    const gap = { x: 5, y: 10 };
-    const saw = { x: 6, y: 10 };
-    const c = session.store.current;
-    if (c.parts.length || c.wires.length) return;
-    session.kitBonus.set({ pressure_plate: 1, saw_blade: 1 });
-    const id = c.nextId;
-    session.store.load({
-      ...c,
-      parts: [
-        { id, type: 'pressure_plate', x: plate.x, y: plate.y, rot: 0 },
-        { id: id + 1, type: 'saw_blade', x: saw.x, y: saw.y, rot: 0 },
-      ],
-      nextId: id + 2,
-    });
-    session.tutorial.set({ stage: 'connect', plate, gap, saw });
-    session.tool.set('wire');
-  }
-
-  /** Watches the lesson: wired across the gap plays the demo; removing a piece ends it quietly. */
-  private checkFirstCircuit(c: Contraption): void {
-    const t = session.tutorial.value;
-    if (!t || t.stage !== 'connect') return;
-    const has = (p: { x: number; y: number }, type: string) => c.parts.some((q) => q.type === type && q.x === p.x && q.y === p.y);
-    if (!has(t.plate, 'pressure_plate') || !has(t.saw, 'saw_blade')) {
-      session.tutorial.set(null);
-      setFlag('first-circuit-done');
-      return;
+  private updateCoach(): void {
+    const on = session.phase.value === 'build' && session.mode === 'demo' && !readFlag('coach-done');
+    const step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
+    if (on && !step) {
+      setFlag('coach-done');
+      toast("That's a circuit: a sensor, then wire, then a trap");
+      sfx.play('powerOn');
     }
-    if (c.wires.some((w) => w.x === t.gap.x && w.y === t.gap.y)) this.playFirstCircuit(t);
-  }
-
-  private playFirstCircuit(t: FirstCircuit): void {
-    session.tutorial.set({ ...t, stage: 'demo' });
-    session.tool.set('select');
-    const c = session.store.current;
-    const sawPart = c.parts.find((p) => p.x === t.saw.x && p.y === t.saw.y);
-    const sawSprite = sawPart ? this.entities.partSprite(sawPart.id) : undefined;
-    const from = tileToWorld(t.plate.x - 2, t.plate.y);
-    const platePos = tileToWorld(t.plate.x, t.plate.y);
-    const sawPos = tileToWorld(t.saw.x, t.saw.y);
-    // a test zombie, with a health bar, walking in from the left
-    const z = this.add.image(from.x, from.y, TEX.parts, 'shambler_body').setScale(ZOMBIE_SCALE).setDepth(DEPTH.zombies + from.y);
-    const bar = this.add.graphics().setDepth(DEPTH.zombies + from.y + 1);
-    let hp = 1;
-    const drawBar = () => {
-      bar.clear();
-      bar.fillStyle(0x0d1116, 0.8).fillRoundedRect(z.x - 20.5, z.y - 41.5, 41, 9, 3);
-      bar.fillStyle(hp > 0.6 ? 0x7fd66b : hp > 0.3 ? 0xffc46b : 0xff5a4f, 1).fillRoundedRect(z.x - 19, z.y - 40, Math.max(0.01, 38 * hp), 6, 2);
-    };
-    const onUpdate = () => drawBar();
-    sfx.play('groan');
-    this.tweens.add({
-      targets: z,
-      x: platePos.x,
-      duration: 1300,
-      onUpdate,
-      onComplete: () => {
-        // on the plate: click, power runs down the wire, the saw spins up
-        sfx.play('plate');
-        sfx.play('surge');
-        const wires = new Set(session.store.current.wires.map((w) => key(w.x, w.y)));
-        this.surge.start(t.plate, (k) => wires.has(k), (k) => k === key(t.saw.x, t.saw.y), this.time.now);
-        sawSprite?.setData('demoUntil', this.time.now / 1000 + 3);
-        this.tweens.add({
-          targets: z,
-          x: sawPos.x,
-          duration: 1100,
-          onUpdate,
-          onComplete: () => {
-            // on the saw: cut, cut, cut, down
-            let cuts = 0;
-            const cut = this.time.addEvent({
-              delay: 120,
-              repeat: 7,
-              callback: () => {
-                cuts++;
-                hp = Math.max(0, 1 - cuts / 8);
-                sfx.play('saw');
-                sfx.play('hit', { vol: 0.8 });
-                z.setTintFill(0xff2b22);
-                this.time.delayedCall(50, () => z.active && z.clearTint());
-                drawBar();
-                if (cuts < 8) return;
-                cut.remove();
-                sfx.play('death');
-                this.fx.skull(z.x, z.y);
-                this.tweens.add({ targets: [z, bar], alpha: 0, scaleY: ZOMBIE_SCALE * 0.2, duration: 380, onComplete: () => (z.destroy(), bar.destroy()) });
-                session.tutorial.set(null);
-                setFlag('first-circuit-done');
-                toast("That's a circuit: power, then wire, then a trap");
-              },
-            });
-          },
-        });
-      },
-    });
+    let at: { x: number; y: number } | null = null;
+    if (step?.tile) {
+      const o = tileToWorld(step.tile.x, step.tile.y);
+      const p = worldToScreen(this.camera.current, this.camera.size, o.x, o.y);
+      at = { x: Math.round(p.x), y: Math.round(p.y) };
+    }
+    const cur = session.coach.value;
+    const same =
+      cur?.step.id === step?.id &&
+      cur?.step.slot === step?.slot &&
+      cur?.at?.x === at?.x &&
+      cur?.at?.y === at?.y &&
+      cur?.step.tile?.x === step?.tile?.x &&
+      cur?.step.tile?.y === step?.tile?.y;
+    if (!same) session.coach.set(step ? { step, at } : null);
   }
 
   /** The clock racing to zero after Fight was pressed early (null when not warping). */
@@ -608,6 +526,45 @@ export class WorldScene extends Phaser.Scene {
     return { screen, world, tile: pickTile(world.x, world.y) };
   }
 
+  // ---- hearing parts up close -------------------------------------------------------
+
+  /**
+   * Zoomed in well past the fitted view, you hear what's working near the middle
+   * of the screen: live wire humming, saws whirring, tesla coils crackling. The
+   * closer the zoom and the more of them, the louder (fades out as you zoom back).
+   */
+  private listenNearby(): void {
+    const v = this.camera.current;
+    const fit = fittedView(this.camera.size).zoom;
+    const near = Math.max(0, Math.min(1, (v.zoom / fit - 1.5) / 1.3));
+    if (near <= 0 || (session.phase.value !== 'build' && session.phase.value !== 'raid')) {
+      sfx.setNearby(0, 0, 0);
+      return;
+    }
+    // what's within about a third of the screen of the centre
+    const reach = Math.min(this.camera.size.w, this.camera.size.h) / v.zoom / 2.6;
+    const close = (x: number, y: number) => {
+      const c = tileToWorld(x, y);
+      const d = Math.hypot(c.x - v.cx, c.y - v.cy);
+      return d < reach ? 1 - d / reach : 0;
+    };
+    const sim = this.raid?.sim ?? null;
+    const powerC = sim ? sim.powerC : this.entities.previewData?.powerC;
+    let hum = 0;
+    for (const w of session.store.current.wires) if ((powerC?.[key(w.x, w.y)] ?? 0) > 0) hum += close(w.x, w.y);
+    let saw = 0;
+    let zap = 0;
+    const loaded = new Set(this.entities.previewData?.loaded ?? []);
+    for (const p of this.entities.placedParts) {
+      const sp = sim?.parts.find((q) => q.id === p.id);
+      const on = sp ? sp.active : loaded.has(p.id);
+      if (!on) continue;
+      if (p.type === 'saw_blade') saw += close(p.x, p.y);
+      if (p.type === 'tesla_coil') zap += close(p.x, p.y);
+    }
+    sfx.setNearby(near * Math.min(1, hum / 3), near * Math.min(1, saw), near * Math.min(1, zap));
+  }
+
   // ---- the circuit, made visible --------------------------------------------------
 
   /** Raid: a plate, tripwire or battery firing sends a pulse down its wires to the traps. */
@@ -718,6 +675,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.fx.update(time);
     this.surge.update(time);
+    this.listenNearby();
     this.ambient.update(t);
     this.entities.update(t, this.raid?.sim ?? null);
     if (this.raid && !this.raid.done) this.fx.storm(time);
@@ -733,9 +691,9 @@ export class WorldScene extends Phaser.Scene {
       hover: this.hover?.tile ?? null,
       rot: session.rot.value,
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
-      lesson: session.tutorial.value?.stage === 'connect' ? session.tutorial.value : null,
+      coachTile: session.coach.value?.step.tile ?? null,
       // The inlet pulses with a red "!" all through building until a trap is wired to it.
-      wireHint: phase === 'build' && !inletInUse(session.day, session.store.current),
+      wireHint: phase === 'build' && !session.coach.value && !inletInUse(session.day, session.store.current),
     });
 
     // Ghost preview (build only), hover and selection outlines.
@@ -763,6 +721,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.publishSelectionAnchor(sel);
     this.publishCardHint();
+    this.updateCoach();
 
 
     const v = this.camera.current;
@@ -793,7 +752,7 @@ export class WorldScene extends Phaser.Scene {
       setFlag('seen-card-hint');
     }
     const last = parts[parts.length - 1];
-    if (session.phase.value === 'build' && !session.cardHintDone.value && !sel && last && !session.tutorial.value) {
+    if (session.phase.value === 'build' && !session.cardHintDone.value && !sel && last && !session.tutorial.value && !session.coach.value) {
       const o = tileOrigin(last.x, last.y);
       const p = worldToScreen(this.camera.current, this.camera.size, o.x + TILE / 2, o.y);
       h = { x: Math.round(p.x), y: Math.round(p.y) };

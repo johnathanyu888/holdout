@@ -42,7 +42,12 @@ export type SoundId =
   | 'lose'
   | 'title'
   | 'whoosh'
-  | 'warp';
+  | 'warp'
+  | 'treeFall'
+  | 'rockBreak'
+  | 'roar'
+  | 'breath'
+  | 'type';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -55,6 +60,9 @@ const THROTTLE: Partial<Record<SoundId, number>> = {
   plate: 60,
   surge: 80,
   click: 30,
+  roar: 2500,
+  breath: 1800,
+  type: 35,
   wire: 60,
   place: 40,
 };
@@ -224,10 +232,15 @@ class Sound {
       case 'whoosh':
         this.noise(0.45, { vol: 0.12 * v, type: 'bandpass', freq: 300, to: 1800, q: 0.7, attack: 0.15 });
         break;
-      case 'place':
-        this.tone(180 * p, 0.12, { wave: 'sine', vol: 0.35 * v, to: 90 });
-        this.noise(0.05, { vol: 0.12 * v, type: 'bandpass', freq: 1800 });
+      case 'place': {
+        // a placing "thock", like setting a block down: a short knock of filtered
+        // noise over a low thud, a touch higher or lower each time
+        const r = 0.9 + Math.random() * 0.2;
+        this.noise(0.09, { vol: 0.42 * v, type: 'bandpass', freq: 900 * r * p, q: 1.6, attack: 0.002 });
+        this.noise(0.05, { vol: 0.2 * v, type: 'highpass', freq: 2600 * r, attack: 0.001 });
+        this.tone(150 * r * p, 0.11, { wave: 'sine', vol: 0.45 * v, to: 70, attack: 0.002 });
         break;
+      }
       case 'wire':
         this.tone(220 * p, 0.07, { wave: 'square', vol: 0.06 * v, lp: 1400 });
         this.noise(0.04, { vol: 0.06 * v, type: 'highpass', freq: 4000 });
@@ -333,12 +346,42 @@ class Sound {
         [392, 349, 311, 233].forEach((f, i) => this.tone(f, 0.6, { wave: 'sawtooth', vol: 0.07 * v, lp: 1200, delay: i * 0.18 }));
         this.tone(58, 1.4, { wave: 'sine', vol: 0.35 * v, delay: 0.6 });
         break;
+      case 'treeFall':
+        // a creak, a crack, then the crash of branches
+        this.tone(220, 0.5, { wave: 'sawtooth', vol: 0.06 * v, to: 120, lp: 900, vibrato: 9 });
+        this.noise(0.08, { vol: 0.4 * v, type: 'highpass', freq: 2200, delay: 0.45 });
+        this.noise(0.9, { vol: 0.35 * v, type: 'bandpass', freq: 1500, to: 300, q: 0.7, delay: 0.5 });
+        this.tone(60, 0.5, { wave: 'sine', vol: 0.45 * v, to: 32, delay: 0.62 });
+        break;
+      case 'rockBreak':
+        // stone cracking apart and rubble falling
+        this.noise(0.06, { vol: 0.45 * v, type: 'highpass', freq: 3000 });
+        this.tone(90, 0.25, { wave: 'sine', vol: 0.45 * v, to: 40 });
+        for (let i = 0; i < 6; i++) this.noise(0.05, { vol: (0.2 - i * 0.025) * v, type: 'bandpass', freq: 1200 + Math.random() * 1600, q: 3, delay: 0.08 + i * 0.06 + Math.random() * 0.03 });
+        break;
+      case 'roar': {
+        // a zombie's "raaugh": a rough, wavering growl that rises then falls
+        const f = (85 + Math.random() * 35) * p;
+        this.tone(f, 0.9, { wave: 'sawtooth', vol: 0.12 * v, to: f * 0.7, lp: 900, vibrato: 11, attack: 0.08 });
+        this.tone(f * 1.5, 0.8, { wave: 'square', vol: 0.04 * v, to: f, lp: 1200, vibrato: 13, attack: 0.1 });
+        this.noise(0.9, { vol: 0.12 * v, type: 'bandpass', freq: 700, to: 400, q: 1.2, attack: 0.08 });
+        break;
+      }
+      case 'breath':
+        // ragged breathing: in, then out
+        this.noise(0.55, { vol: 0.07 * v, type: 'bandpass', freq: 900, to: 1400, q: 0.8, attack: 0.25 });
+        this.noise(0.7, { vol: 0.08 * v, type: 'bandpass', freq: 1100, to: 600, q: 0.8, attack: 0.2, delay: 0.7 });
+        break;
+      case 'type':
+        this.tone((560 + Math.random() * 160) * p, 0.03, { wave: 'square', vol: 0.035 * v, lp: 2400 });
+        break;
       case 'warp':
-        // time skipping ahead: a rising whine over a rushing sweep, then a soft thump
-        this.tone(140, 1.35, { wave: 'sawtooth', vol: 0.09 * v, to: 1800, lp: 3000, attack: 0.1 });
-        this.tone(210, 1.35, { wave: 'triangle', vol: 0.06 * v, to: 2600, attack: 0.1 });
-        this.noise(1.4, { vol: 0.16 * v, type: 'bandpass', freq: 300, to: 5000, q: 1.2, attack: 0.2 });
-        this.tone(60, 0.5, { wave: 'sine', vol: 0.45 * v, to: 35, delay: 1.35 });
+        // the day sweeping past: a soft rising air sweep, a little sunset chime
+        // going down, then a low gong as night lands
+        this.noise(1.2, { vol: 0.12 * v, type: 'bandpass', freq: 400, to: 2400, q: 0.7, attack: 0.3 });
+        [784, 659, 523, 392].forEach((f, i) => this.tone(f, 0.5, { wave: 'triangle', vol: 0.07 * v, delay: 0.25 + i * 0.18 }));
+        this.tone(98, 1.6, { wave: 'sine', vol: 0.32 * v, delay: 1.25, attack: 0.01 });
+        this.tone(196, 1.2, { wave: 'sine', vol: 0.1 * v, delay: 1.25, attack: 0.01 });
         break;
       case 'title':
         this.tone(55, 2.4, { wave: 'sawtooth', vol: 0.1 * v, lp: 400, attack: 0.6 });
@@ -348,9 +391,93 @@ class Sound {
     }
   }
 
+  // ---- up close: active parts you can hear when zoomed in near them -------------------
+
+  private nearby: { hum: GainNode; saw: GainNode; zap: GainNode } | null = null;
+
+  /**
+   * Levels (0..1) for the three close-up loops: the hum of live wire, saw blades
+   * whirring, and tesla coils crackling. The scene sets these every frame from how
+   * far you're zoomed in and what's working near the middle of the view.
+   */
+  setNearby(hum: number, saw: number, zap: number): void {
+    const c = this.ctx;
+    const bus = this.sfxBus;
+    if (!c || !bus) return;
+    if (!this.nearby) {
+      if (!this.noiseBuf) this.noise(0.01, { vol: 0.0001 });
+      const mk = () => {
+        const g = c.createGain();
+        g.gain.value = 0;
+        g.connect(bus);
+        return g;
+      };
+      const hum = mk();
+      const saw = mk();
+      const zap = mk();
+      // hum: mains-style buzz, two low saws through a lowpass, with a slow throb
+      for (const f of [60, 120]) {
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = f;
+        const lp = c.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 340;
+        const g = c.createGain();
+        g.gain.value = f === 60 ? 0.12 : 0.05;
+        o.connect(lp).connect(g).connect(hum);
+        o.start();
+      }
+      // saw: a high whirr that wavers
+      const so = c.createOscillator();
+      so.type = 'sawtooth';
+      so.frequency.value = 680;
+      const sl = c.createOscillator();
+      sl.frequency.value = 24;
+      const sg = c.createGain();
+      sg.gain.value = 40;
+      sl.connect(sg).connect(so.frequency);
+      const sb = c.createBiquadFilter();
+      sb.type = 'bandpass';
+      sb.frequency.value = 1800;
+      sb.Q.value = 1.4;
+      const sv = c.createGain();
+      sv.gain.value = 0.09;
+      so.connect(sb).connect(sv).connect(saw);
+      so.start();
+      sl.start();
+      // tesla: crackling static, noise through a highpass, chopped by a fast flutter
+      const zn = c.createBufferSource();
+      zn.buffer = this.noiseBuf;
+      zn.loop = true;
+      const zh = c.createBiquadFilter();
+      zh.type = 'highpass';
+      zh.frequency.value = 2600;
+      const zc = c.createGain();
+      zc.gain.value = 0.5;
+      const zl = c.createOscillator();
+      zl.type = 'square';
+      zl.frequency.value = 17;
+      const zlg = c.createGain();
+      zlg.gain.value = 0.5;
+      zl.connect(zlg).connect(zc.gain);
+      const zv = c.createGain();
+      zv.gain.value = 0.18;
+      zn.connect(zh).connect(zc).connect(zv).connect(zap);
+      zn.start();
+      zl.start();
+      this.nearby = { hum, saw, zap };
+    }
+    const t = c.currentTime;
+    const set = (g: GainNode, v: number) => g.gain.setTargetAtTime(this.muted ? 0 : Math.max(0, Math.min(1, v)), t, 0.12);
+    set(this.nearby.hum, hum);
+    set(this.nearby.saw, saw);
+    set(this.nearby.zap, zap);
+  }
+
   // ---- ambience ---------------------------------------------------------------
 
-  /** A looping bed: soft wind while building; wind, crickets and a low drone at night. */
+  /** A looping bed: soft wind while building; wind and a low drone at night. */
   setAmbience(kind: 'none' | 'build' | 'night'): void {
     if (kind === this.ambienceKind) return;
     this.ambienceKind = kind;
@@ -402,13 +529,6 @@ class Sound {
       drone.connect(df).connect(dg).connect(out);
       drone.start();
       nodes.push(drone);
-      // crickets: little bursts of high chirps, now and then
-      const chirp = () => {
-        if (this.ambienceKind !== 'night' || !this.ctx || this.muted) return;
-        const base = 4200 + Math.random() * 600;
-        for (let i = 0; i < 3; i++) this.tone(base, 0.035, { wave: 'sine', vol: 0.025, delay: i * 0.07, bus: this.ambBus });
-      };
-      timer = window.setInterval(chirp, 900);
     }
     this.ambience = {
       stop: () => {

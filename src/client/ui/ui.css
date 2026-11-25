@@ -3343,3 +3343,493 @@ body {
     margin: 0 auto;
   }
 }
+
+/* ---- 0:30: a faint whisper, not a banner ---------------------------------------------- */
+.coming {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: clamp(20px, 5vw, 34px);
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: #f3efe6;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+  animation: whisper 4200ms ease-in-out both;
+}
+@keyframes whisper {
+  0% { opacity: 0; letter-spacing: 0.18em; }
+  25% { opacity: 0.38; letter-spacing: 0.08em; }
+  70% { opacity: 0.3; }
+  100% { opacity: 0; letter-spacing: 0.04em; }
+}
+
+/* ---- title, redone: tap anywhere, an animated HOLDOUT, zombies shambling past ------- */
+.title-screen {
+  justify-content: center;
+  gap: 0;
+  cursor: pointer;
+  outline: none;
+}
+.title-name {
+  display: flex;
+  align-items: center;
+  gap: clamp(2px, 0.8vw, 8px);
+  font-size: clamp(56px, 14vw, 128px);
+  letter-spacing: 0;
+  text-shadow: none;
+  animation: none;
+  margin-top: -6vh;
+}
+.t-letter {
+  display: inline-block;
+  font-weight: 900;
+  color: #f3efe6;
+  text-shadow: 0 5px 0 #0d1116, 0 12px 26px rgba(0, 0, 0, 0.6), 0 0 34px rgba(255, 170, 90, 0.3);
+  animation:
+    letter-drop 700ms cubic-bezier(0.2, 1.5, 0.4, 1) calc(150ms + var(--i) * 110ms) both,
+    letter-sway 3.2s ease-in-out calc(1.2s + var(--i) * 140ms) infinite;
+}
+.t-saw {
+  width: 0.82em;
+  height: 0.82em;
+  filter: drop-shadow(0 5px 0 #0d1116) drop-shadow(0 0 16px rgba(255, 240, 200, 0.35));
+  animation:
+    letter-drop 700ms cubic-bezier(0.2, 1.5, 0.4, 1) calc(150ms + var(--i) * 110ms) both,
+    saw-spin 0.9s linear infinite;
+}
+@keyframes letter-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-12deg) scale(1.3);
+  }
+}
+@keyframes letter-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+@keyframes saw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* the props along the bottom: a tesla coil sparking, spikes, three zombies walking by */
+.title-props {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 70px;
+  height: 90px;
+  pointer-events: none;
+}
+.tp-tesla {
+  position: absolute;
+  right: 12%;
+  bottom: 6px;
+  width: 64px;
+  height: 64px;
+  animation: rise 700ms 1.2s ease-out both;
+}
+.tp-arc {
+  position: absolute;
+  right: calc(12% + 40px);
+  bottom: 46px;
+  width: 70px;
+  height: 3px;
+  background: #e8fbff;
+  box-shadow: 0 0 10px 2px #5fd8ff;
+  transform-origin: right center;
+  opacity: 0;
+  animation: tp-zap 2.4s 2s steps(1) infinite;
+}
+@keyframes tp-zap {
+  0% {
+    opacity: 0;
+    transform: rotate(14deg);
+  }
+  10% {
+    opacity: 1;
+    transform: rotate(18deg);
+  }
+  13% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+    transform: rotate(10deg);
+  }
+  19% {
+    opacity: 0;
+  }
+}
+.tp-spikes {
+  position: absolute;
+  left: 14%;
+  bottom: 4px;
+  width: 56px;
+  height: 56px;
+  animation: rise 700ms 1.3s ease-out both;
+}
+.tp-zombie {
+  position: absolute;
+  left: -70px;
+  bottom: 8px;
+  width: 58px;
+  height: 58px;
+  animation:
+    tp-walk 11s linear calc(1.4s + var(--i) * 3.4s) infinite,
+    tp-bob 0.7s ease-in-out infinite;
+}
+@keyframes tp-walk {
+  from {
+    left: -70px;
+  }
+  to {
+    left: calc(100% + 20px);
+  }
+}
+@keyframes tp-bob {
+  0%,
+  100% {
+    margin-bottom: 0;
+  }
+  50% {
+    margin-bottom: 5px;
+  }
+}
+.title-screen .title-tap {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  letter-spacing: 0.26em;
+  color: rgba(255, 255, 255, 0.8);
+  animation:
+    rise 700ms 1.4s ease-out both,
+    tap-blink 1.6s 2.1s ease-in-out infinite;
+}
+@keyframes tap-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---- the intro: Mags (and a rude zombie) in speech bubbles ---------------------------- */
+.intro {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+.intro-speaker {
+  position: absolute;
+  bottom: 24px;
+  width: clamp(96px, 22vw, 150px);
+  height: clamp(96px, 22vw, 150px);
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5));
+  animation: speaker-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.intro-speaker.mags {
+  left: 16px;
+}
+.intro-speaker.zombie {
+  right: 16px;
+  animation:
+    zombie-pop 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both,
+    zombie-shake 0.12s linear 420ms 6;
+}
+.intro-speaker svg,
+.intro-speaker img {
+  width: 100%;
+  height: 100%;
+}
+@keyframes speaker-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.85);
+  }
+}
+@keyframes zombie-pop {
+  from {
+    opacity: 0;
+    transform: translateY(60px) scale(0.6) rotate(10deg);
+  }
+}
+@keyframes zombie-shake {
+  50% {
+    transform: translateX(4px) rotate(-3deg);
+  }
+}
+.intro-bubble {
+  position: absolute;
+  bottom: calc(24px + clamp(96px, 22vw, 150px) - 20px);
+  max-width: min(420px, calc(100vw - 40px));
+  padding: 12px 16px 14px;
+  border-radius: 16px;
+  background: #f8f4ea;
+  color: #1a1f24;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.25), 0 12px 28px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: bubble-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.intro-bubble.mags {
+  left: calc(16px + clamp(60px, 14vw, 96px));
+}
+.intro-bubble.zombie {
+  right: calc(16px + clamp(60px, 14vw, 96px));
+  background: #d9f2c4;
+}
+.intro-bubble b {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b8463a;
+}
+.intro-bubble.zombie b {
+  color: #4f6b3a;
+}
+.intro-bubble span {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  min-height: 1.35em;
+}
+.intro-bubble.zombie span {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+/* the tail toward the speaker */
+.intro-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -12px;
+  width: 0;
+  height: 0;
+  border: 12px solid transparent;
+  border-bottom: 0;
+}
+.intro-bubble.mags::after {
+  left: 22px;
+  border-top-color: #f8f4ea;
+}
+.intro-bubble.zombie::after {
+  right: 22px;
+  border-top-color: #d9f2c4;
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+}
+.intro-next {
+  align-self: flex-end;
+  font-size: 10.5px;
+  font-weight: 900;
+  font-style: normal;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7a6f60;
+  animation: tap-blink 1.2s ease-in-out infinite;
+}
+.intro-skip {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 6px 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  background: rgba(10, 14, 18, 0.5);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ---- Fight early, redone: the sun arcs over and sets, the moon comes up --------------- */
+.timewarp {
+  animation: none;
+  background: none;
+}
+.tw-sky {
+  position: absolute;
+  inset: 0;
+  animation: tw-sky 1400ms ease-in-out both;
+}
+@keyframes tw-sky {
+  0% {
+    background: rgba(255, 170, 80, 0);
+  }
+  35% {
+    background: rgba(255, 140, 60, 0.22);
+  }
+  70% {
+    background: rgba(60, 50, 120, 0.25);
+  }
+  100% {
+    background: rgba(10, 16, 40, 0);
+  }
+}
+.tw-arc {
+  position: absolute;
+  left: 8%;
+  top: 10%;
+  width: 84%;
+  height: 34%;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+  animation: fade-in 300ms both;
+}
+.tw-sun,
+.tw-moon {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+}
+.tw-sun {
+  background: radial-gradient(circle at 40% 40%, #fff6c8, #ffc24a 55%, #ff8a3a);
+  box-shadow: 0 0 30px 10px rgba(255, 180, 70, 0.6);
+  animation: tw-sun 1100ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+@keyframes tw-sun {
+  0% {
+    left: 14%;
+    top: 40%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    left: 50%;
+    top: 14%;
+  }
+  90% {
+    left: 86%;
+    top: 40%;
+    opacity: 1;
+  }
+  100% {
+    left: 89%;
+    top: 46%;
+    opacity: 0;
+  }
+}
+.tw-moon {
+  background: radial-gradient(circle at 35% 35%, #ffffff, #dfe8ff 60%, #a9b8dc);
+  box-shadow: 0 0 24px 8px rgba(190, 210, 255, 0.5);
+  animation: tw-moon 700ms 750ms ease-out both;
+}
+@keyframes tw-moon {
+  from {
+    left: 18%;
+    top: 46%;
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    left: 24%;
+    top: 26%;
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.tw-night {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translateX(-50%);
+  font-size: clamp(30px, 8vw, 56px);
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #dbe8ff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.7), 0 0 30px rgba(140, 170, 255, 0.5);
+  animation: tw-night 1400ms ease-out both;
+}
+@keyframes tw-night {
+  0%,
+  55% {
+    opacity: 0;
+    letter-spacing: 0.6em;
+  }
+  85% {
+    opacity: 1;
+    letter-spacing: 0.2em;
+  }
+  100% {
+    opacity: 0.9;
+  }
+}
+.pill.clock.warping {
+  animation: none;
+}
+
+/* ---- the first-night guide: a bobbing finger and what to do ---------------------------- */
+.coach {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+}
+.coach.on-tile {
+  /* over a lawn tile: the fingertip lands on the tile's middle */
+  transform: translate(-50%, calc(-100% + 6px));
+}
+.coach-hand {
+  width: 38px;
+  height: 46px;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  animation: coach-bob 0.9s ease-in-out infinite;
+}
+@keyframes coach-bob {
+  0%,
+  100% {
+    transform: translateY(-10px);
+  }
+  50% {
+    transform: translateY(0);
+  }
+}
+.coach-say {
+  max-width: min(280px, 80vw);
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f8f4ea;
+  color: #1a1f24;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-align: center;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25), 0 10px 22px rgba(0, 0, 0, 0.35);
+  animation: bubble-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}

@@ -26,7 +26,7 @@ const MASK = (1 << 21) - 1;
 
 registerPart({
   type: 'delay',
-  label: 'Delay',
+  label: 'Repeater',
   kind: 'chip',
   needs: 0,
   rotatable: true,

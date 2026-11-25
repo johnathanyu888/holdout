@@ -1,5 +1,5 @@
-// Tesla coil (action, needs 3). Damage scales with strength; wears out. Zaps the nearest zombie within 1.5 tiles for 70,
-// and the arc jumps on to the next-nearest zombie within 1.5 tiles of that one.
+// Tesla coil (action, needs 3). Damage scales with strength; wears out. Zaps the nearest zombie within 2.5 tiles for 70,
+// and the arc jumps on to the next-nearest zombie within 2.5 tiles of that one.
 //  Constant power: zaps every 1.5s (15 steps) while anything is in range.
 //  Tick: one zap on the rising edge (if it has recharged).
 // Zombies still walking in from the forest are out of reach. It is solid:
@@ -10,7 +10,7 @@ import type { Zombie } from '../core/types';
 
 export const TESLA_DAMAGE = 70;
 export const TESLA_RECHARGE = 15;
-export const TESLA_RANGE = 1.5;
+export const TESLA_RANGE = 2.5;
 const NEEDS = 3;
 
 function nearest(list: Zombie[], x: number, y: number, skip: Zombie | null): Zombie | null {

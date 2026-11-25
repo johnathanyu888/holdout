@@ -46,8 +46,9 @@ export function App() {
       {phase === 'build' && <InletCard />}
       {phase === 'build' && <RockCard />}
       {phase === 'build' && <CardHint />}
-      {phase === 'build' && session.mode === 'demo' && <BuildGuide />}
+      {phase === 'build' && <CoachFinger />}
       {phase === 'build' && session.mode === 'demo' && <TimeWarning />}
+      {phase === 'build' && session.mode === 'demo' && <ComingWhisper />}
       {phase === 'raid' && <RaidBar />}
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
@@ -100,7 +101,7 @@ const STATS: Record<string, [string, string][]> = {
   latch: [['Power out', '10 (6 if switched on here)'], ['Turns off', 'with power on its side']],
   saw_blade: [['Damage', '60 a second'], ['Hits', 'its own tile']],
   spike_floor: [['Stab', '20, then slows'], ['Pulse', '45 punch'], ['Hits', 'its own tile']],
-  tesla_coil: [['Zap', '70'], ['Reach', '1.5 tiles'], ['Recharge', '1.5s']],
+  tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
   piston: [['Shove', '1 tile'], ['Damage', '10, or 20 into a wall'], ['Blocks', 'zombies']],
 };
 
@@ -110,7 +111,7 @@ const SHORT: Record<string, string> = {
   saw_blade: 'Saw',
   spike_floor: 'Spikes',
   tripwire: 'Tripwire',
-  delay: 'Delay',
+  delay: 'Repeater',
   motion_sensor: 'Motion',
   flame_vent: 'Flame',
   tesla_coil: 'Tesla',
@@ -260,8 +261,36 @@ function TimeWarning() {
 const WARNINGS = [
   { at: 120, text: '2 minutes left' },
   { at: 60, text: '1 minute left' },
-  { at: 30, text: '30 seconds left' },
 ];
+
+/**
+ * At 0:30 there's no banner, just a whisper: "Zombies are coming..." fades up
+ * faintly in the middle of the screen, with a distant groan, and fades away.
+ */
+function ComingWhisper() {
+  const left = useObs(session.clock.left);
+  const prev = useRef(left);
+  const [show, setShow] = useState(0);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = left;
+    if (before > 30 && left <= 30 && !session.warp.value) {
+      setShow(Date.now());
+      sfx.play('groan', { vol: 0.6, pitch: 0.8 });
+    }
+  }, [left]);
+  useEffect(() => {
+    if (!show) return;
+    const t = setTimeout(() => setShow(0), 4200);
+    return () => clearTimeout(t);
+  }, [show]);
+  if (!show) return null;
+  return (
+    <div class="coming" key={show} aria-live="polite">
+      Zombies are coming...
+    </div>
+  );
+}
 
 // ---- briefing -------------------------------------------------------------------
 
@@ -269,28 +298,113 @@ const BRIEFING_SECONDS = 30;
 
 /** The first thing anyone sees: the name, one line, and tap to start (which also turns the sound on). */
 function TitleScreen() {
+  // H, saw, L, D, saw, U, T: each letter drops in on its own beat, then sways
+  const letters = ['H', 'o', 'L', 'D', 'o', 'U', 'T'];
   return (
-    <button class="title-screen" onClick={() => session.actions.beginOpening()}>
-      <span class="title-eyebrow">A DAILY SURVIVAL PUZZLE</span>
-      <span class="title-name">HOLDOUT</span>
-      <span class="title-line">Wire up traps. Survive the night.</span>
-      <span class="title-tap">Tap to start</span>
-    </button>
+    <div class="title-screen" role="button" tabIndex={0} aria-label="Tap anywhere to start" onClick={() => session.actions.beginOpening()}>
+      <div class="title-name" aria-label="Holdout">
+        {letters.map((l, i) =>
+          l === 'o' ? (
+            <img key={i} class="t-saw" style={{ '--i': i }} src={icon('saw_blade')} alt="" />
+          ) : (
+            <span key={i} class="t-letter" style={{ '--i': i }}>
+              {l}
+            </span>
+          ),
+        )}
+      </div>
+      <div class="title-props" aria-hidden="true">
+        <img class="tp-tesla" src={icon('tesla_coil')} alt="" />
+        <i class="tp-arc" />
+        <img class="tp-spikes" src={icon('spike_floor')} alt="" />
+        {[0, 1, 2].map((i) => (
+          <img key={i} class="tp-zombie" style={{ '--i': i }} src={icon('shambler')} alt="" />
+        ))}
+      </div>
+      <span class="title-tap">Tap anywhere to start</span>
+    </div>
   );
 }
 
 /** The opening's lines, over the dusk; a tap anywhere skips ahead. */
 function OpeningCaption() {
-  const text = useObs(session.caption);
+  const [i, setI] = useState(0);
+  const line = INTRO[i];
+  const [typed, setTyped] = useState(0);
+  // the words type out; a tap finishes the line, the next tap moves on
+  useEffect(() => {
+    setTyped(0);
+    if (!line) return;
+    const t = setInterval(() => {
+      setTyped((n) => {
+        if (n >= line.text.length) {
+          clearInterval(t);
+          return n;
+        }
+        if (n % 2 === 0) sfx.play('type', { pitch: line.who === 'zombie' ? 0.5 : 1 });
+        return n + 1;
+      });
+    }, 28);
+    if (line.who === 'zombie') sfx.play('roar', { vol: 1 });
+    return () => clearInterval(t);
+  }, [i]);
+  if (!line) return null;
+  const next = () => {
+    if (typed < line.text.length) return setTyped(line.text.length);
+    if (i + 1 < INTRO.length) setI(i + 1);
+    else session.actions.skipOpening();
+  };
   return (
-    <button class="opening" onClick={() => session.actions.skipOpening()} aria-label="Skip">
-      {text && (
-        <span class="opening-line" key={text}>
-          {text}
-        </span>
-      )}
-      <span class="opening-skip">Tap to skip</span>
-    </button>
+    <div class="intro" role="button" tabIndex={0} onClick={next}>
+      <div class={`intro-speaker ${line.who}`} key={line.who}>
+        {line.who === 'zombie' ? <img src={icon('shambler')} alt="" /> : <SurvivorPortrait />}
+      </div>
+      <div class={`intro-bubble ${line.who}`} key={i}>
+        <b>{line.who === 'zombie' ? '???' : 'Mags'}</b>
+        <span>{line.text.slice(0, typed)}</span>
+        {typed >= line.text.length && <i class="intro-next">{i + 1 < INTRO.length ? 'Tap' : 'Tap to begin'}</i>}
+      </div>
+      <button
+        class="intro-skip"
+        onClick={(e) => {
+          e.stopPropagation();
+          session.actions.skipOpening();
+        }}
+      >
+        Skip
+      </button>
+    </div>
+  );
+}
+
+/** The opening's lines: very short, the why and the goal. */
+const INTRO: { who: 'mags' | 'zombie'; text: string }[] = [
+  { who: 'mags', text: "Psst. Over here. When the sun goes down, they come for the house." },
+  { who: 'mags', text: "We can't fight them. But we can build: traps, wires, power." },
+  { who: 'zombie', text: 'RAAUGH.' },
+  { who: 'mags', text: '...Right. Kill every last one before they reach the door.' },
+];
+
+/** Mags, the survivor: a beanie, goggles pushed up, a scarf. Drawn inline (no atlas art for people). */
+function SurvivorPortrait() {
+  return (
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="62" r="56" fill="#22303a" />
+      <path d="M20 120 C24 92 40 84 60 84 C80 84 96 92 100 120 Z" fill="#4f6b3a" stroke="#1a1f24" stroke-width="3" />
+      <path d="M38 88 C48 98 72 98 82 88 L84 98 C70 108 50 108 36 98 Z" fill="#c9553a" stroke="#1a1f24" stroke-width="3" />
+      <ellipse cx="60" cy="58" rx="27" ry="30" fill="#e8b48c" stroke="#1a1f24" stroke-width="3" />
+      <path d="M31 50 C31 26 89 26 89 50 L89 44 C89 18 31 18 31 44 Z" fill="#b8463a" stroke="#1a1f24" stroke-width="3" />
+      <rect x="29" y="44" width="62" height="9" rx="4" fill="#9a3a30" stroke="#1a1f24" stroke-width="2.5" />
+      <g fill="#7fd6e8" stroke="#1a1f24" stroke-width="2.5">
+        <circle cx="47" cy="40" r="7" />
+        <circle cx="73" cy="40" r="7" />
+      </g>
+      <circle cx="50" cy="62" r="3.4" fill="#1a1f24" />
+      <circle cx="70" cy="62" r="3.4" fill="#1a1f24" />
+      <path d="M44 55 L55 57 M76 55 L65 57" stroke="#1a1f24" stroke-width="3" stroke-linecap="round" />
+      <path d="M52 76 C57 79 63 79 68 76" stroke="#1a1f24" stroke-width="3" fill="none" stroke-linecap="round" />
+      <path d="M40 70 L44 72 M78 72 L82 70" stroke="#c9553a" stroke-width="3" stroke-linecap="round" opacity=".6" />
+    </svg>
   );
 }
 
@@ -597,7 +711,8 @@ function Tray() {
   };
   const ready = !!c.house;
   const steps = buildSteps(session.day, c);
-  const nudgeWire = session.mode === 'demo' && steps.house && steps.trap && !steps.wired && tool !== 'wire';
+  const coach = useObs(session.coach);
+  const nudgeWire = !coach && session.mode === 'demo' && steps.house && steps.trap && !steps.wired && tool !== 'wire';
   // One name tag above the hotbar: the slot under the pointer, else the active one.
   const [hover, setHover] = useState<string | null>(null);
   const tipId = hover ?? (tool !== 'select' || session.mode === 'sandbox' ? tool : null);
@@ -670,7 +785,7 @@ function Tray() {
           {hotbarTools(day, session.mode).map((id, i) => {
             const s = slot(id);
             return (
-              <ToolBtn key={id} id={id} keyHint={slotKey(i)} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={nudgeWire && id === 'wire'} {...s}>
+              <ToolBtn key={id} id={id} keyHint={slotKey(i)} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={(nudgeWire && id === 'wire') || coach?.step.slot === id} {...s}>
                 {s.icon}
               </ToolBtn>
             );
@@ -855,39 +970,43 @@ function CardHint() {
 }
 
 /**
- * The first-steps checklist under the night chip: place the house, place a trap,
- * wire a trap to power. The step you're on is highlighted; done steps tick off.
- * Once all three are done it says so for a moment, then gets out of the way.
+ * The first-night guide's finger: it bobs over the hotbar slot to tap next, or
+ * over the lawn tile to place on, with a short line saying what to do.
  */
-function BuildGuide() {
-  const c = useObs(session.store.contraption);
-  const st = buildSteps(session.day, c);
-  const all = st.house && st.trap && st.wired;
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    if (!all) return setGone(false);
-    const t = setTimeout(() => setGone(true), 2600);
-    return () => clearTimeout(t);
-  }, [all]);
-  if (gone) return null;
-  const steps: [boolean, string][] = [
-    [st.house, 'Place your house'],
-    [st.trap, 'Place a trap'],
-    [st.wired, 'Wire it to the inlet'],
-  ];
-  const now = steps.findIndex(([done]) => !done);
+function CoachFinger() {
+  const coach = useObs(session.coach);
+  const [slotAt, setSlotAt] = useState<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const id = coach?.step.slot;
+    if (!id) return setSlotAt(null);
+    const place = () => {
+      const el = document.querySelector<HTMLElement>(`[data-slot="${id}"]`);
+      if (!el) return setSlotAt(null);
+      const r = el.getBoundingClientRect();
+      setSlotAt({ x: r.left + r.width / 2, y: r.top });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [coach?.step.slot]);
+  if (!coach) return null;
+  const at = coach.step.slot ? slotAt : coach.at;
+  if (!at) return null;
   return (
-    <div class={`build-guide ${all ? 'done' : ''}`}>
-      {all ? (
-        <div class="bg-ready">Ready. Add more, or press Fight.</div>
-      ) : (
-        steps.map(([done, text], i) => (
-          <div key={i} class={`bg-step ${done ? 'done' : ''} ${i === now ? 'now' : ''}`}>
-            <span class="bg-tick">{done ? '✓' : i + 1}</span>
-            {text}
-          </div>
-        ))
-      )}
+    <div class={`coach ${coach.step.slot ? 'on-slot' : 'on-tile'}`} style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-live="polite">
+      <div class="coach-say" key={coach.step.id}>
+        {coach.step.text}
+      </div>
+      <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
+        <path
+          d="M15 4 C15 1.5 19 1.5 19 4 V20 L19.5 14 C19.5 11.5 23.5 11.5 23.5 14 V21 L24 16.5 C24 14 28 14 28 16.5 V23 L28.5 19.5 C28.5 17 32.5 17 32.5 19.5 V31 C32.5 39 27 45 20 45 C14 45 10.5 41.5 8 36 L4 27 C3 24.5 6.5 22.5 8.5 25 L15 32 Z"
+          fill="#fff"
+          stroke="#1a1f24"
+          stroke-width="2.6"
+          stroke-linejoin="round"
+          transform="rotate(180 20 24)"
+        />
+      </svg>
     </div>
   );
 }
@@ -1091,7 +1210,7 @@ function Inspector() {
                 Blink
               </button>
             </div>
-            <div class="insp-seg" role="group" aria-label={blink ? 'Beat' : 'Delay'}>
+            <div class="insp-seg" role="group" aria-label={blink ? 'Beat' : 'Wait'}>
               {DELAY_STEPS.map((d) => (
                 <button key={d} class={d === delay ? 'on' : ''} onClick={() => setCfg({ delay: d })}>
                   {d / 10}s
@@ -1232,10 +1351,13 @@ function TimeWarp() {
   if (!on) return null;
   return (
     <div class="timewarp" aria-hidden="true">
-      <div class="tw-streaks" />
-      <div class="tw-label">
-        <span>&gt;&gt;</span> Skipping to nightfall
-      </div>
+      <div class="tw-sky" />
+      <svg class="tw-arc" viewBox="0 0 100 40" preserveAspectRatio="none">
+        <path d="M6 38 Q50 -8 94 38" />
+      </svg>
+      <div class="tw-sun" />
+      <div class="tw-moon" />
+      <div class="tw-night">Nightfall</div>
     </div>
   );
 }

@@ -55,6 +55,13 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
   }
   // fists on walls
   if (sim.zombies.some((z) => (z.ext.bash ?? 0) > 0)) sfx.play('punch', { vol: 0.7, pitch: 0.9 + Math.random() * 0.2 });
+  // now and then a zombie lets out a "raaugh" (more of them, more often)
+  const n = sim.zombies.length;
+  if (n && Math.random() < 0.004 * Math.min(6, n)) sfx.play('roar', { pitch: 0.85 + Math.random() * 0.3, vol: 0.8 });
+  // and ragged breathing once one is close to the house
+  const hx = sim.house.x + 0.5;
+  const hy = sim.house.y + 0.5;
+  if (sim.zombies.some((z) => (z.x - hx) ** 2 + (z.y - hy) ** 2 < 9) && Math.random() < 0.05) sfx.play('breath');
 }
 
 /** A build edit's sound: placing a part, laying wire, raising a wall, or removing something. */
