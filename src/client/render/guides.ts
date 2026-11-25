@@ -41,6 +41,7 @@ export interface PreviewInfo {
   powerT: Uint8Array;
   inputs: Map<number, PowerIn>;
   loaded: number[];
+  leverPowered?: number[];
 }
 
 export interface GuideInput {

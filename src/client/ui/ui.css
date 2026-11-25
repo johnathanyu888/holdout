@@ -3833,3 +3833,203 @@ body {
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25), 0 10px 22px rgba(0, 0, 0, 0.35);
   animation: bubble-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
+
+/* ---- title: a black outline on HOLDOUT, the tap line centred, a new horde ------------- */
+.t-letter {
+  -webkit-text-stroke: 4px #0d1116;
+  paint-order: stroke fill;
+}
+.title-screen .title-tap {
+  left: 0;
+  right: 0;
+  bottom: 120px;
+  transform: none;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+.title-props .tp-zombie {
+  display: none;
+}
+/* the horde: a row of zombies at the bottom edge, facing up at the title, lurching
+   forward and back out of step (as if pressing in from off screen), darker the
+   further back, each swaying its own way */
+.title-horde {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 120px;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
+  mask-image: linear-gradient(to top, #000 55%, transparent);
+}
+.th-z {
+  position: absolute;
+  bottom: -34px;
+  width: calc(78px * var(--s, 1));
+  height: calc(78px * var(--s, 1));
+  margin-left: calc(-39px * var(--s, 1));
+  animation:
+    horde-rise 900ms cubic-bezier(0.2, 1.2, 0.4, 1) calc(0.6s + var(--d)) both,
+    horde-lurch 2.6s ease-in-out calc(1.6s + var(--d)) infinite;
+}
+.th-z img {
+  width: 100%;
+  height: 100%;
+  /* the art faces right: turn it to face up the screen, at the title */
+  transform: rotate(-90deg);
+  filter: brightness(0.55) saturate(0.8) drop-shadow(0 -4px 8px rgba(0, 0, 0, 0.6));
+  animation: horde-sway 1.3s ease-in-out calc(var(--d) * -1) infinite;
+}
+@keyframes horde-rise {
+  from {
+    transform: translateY(90px);
+  }
+}
+@keyframes horde-lurch {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-16px);
+  }
+  55% {
+    transform: translateY(-12px);
+  }
+}
+@keyframes horde-sway {
+  0%,
+  100% {
+    transform: rotate(-96deg);
+  }
+  50% {
+    transform: rotate(-84deg);
+  }
+}
+
+/* ---- the wizard's hat sparks ---------------------------------------------------------- */
+.wiz-spark {
+  animation: wiz-spark 0.9s steps(2) infinite;
+}
+@keyframes wiz-spark {
+  50% {
+    opacity: 0.2;
+  }
+}
+.intro-speaker svg {
+  overflow: visible;
+}
+
+/* ---- briefing: one step at a time ------------------------------------------------------- */
+.brief-steps-bar {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: -6px 0 14px;
+}
+.brief-steps-bar i {
+  width: 22px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 200ms ease, width 200ms ease;
+}
+.brief-steps-bar i.done {
+  background: var(--gold, #f2c14e);
+}
+.brief-steps-bar i.now {
+  width: 34px;
+  background: rgba(242, 193, 78, 0.7);
+}
+.brief-stage {
+  display: flex;
+  flex-direction: column;
+  animation: stage-in 320ms cubic-bezier(0.2, 1.1, 0.4, 1) both;
+}
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+.stage-title {
+  margin: 4px 0 14px;
+  font-size: 22px;
+}
+.brief-stage .eyebrow {
+  margin-bottom: 6px;
+}
+.brief-stage .big-btn {
+  margin-top: 6px;
+}
+
+/* ---- piston demo: the piston's own head punches across the lane (one pusher) ------------ */
+.zd-piston .zd-part {
+  animation: zd-piston-punch 3.2s linear infinite;
+}
+@keyframes zd-piston-punch {
+  0%,
+  43% {
+    transform: rotate(90deg) translateX(0);
+  }
+  47%,
+  56% {
+    transform: rotate(90deg) translateX(18px);
+  }
+  64%,
+  100% {
+    transform: rotate(90deg) translateX(0);
+  }
+}
+
+/* ---- 0:30: "Zombies are coming...", in red, unsteady ---------------------------------- */
+.coming {
+  color: #ff4433;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: clamp(22px, 5.6vw, 40px);
+  text-shadow:
+    0 0 18px rgba(255, 40, 20, 0.55),
+    0 2px 0 #3a0806,
+    0 6px 18px rgba(0, 0, 0, 0.8);
+  animation:
+    coming 4200ms ease-in-out both,
+    coming-shake 0.11s linear infinite;
+}
+@keyframes coming {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    letter-spacing: 0.3em;
+  }
+  20% {
+    opacity: 0.75;
+    filter: blur(0);
+    letter-spacing: 0.1em;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  60% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+@keyframes coming-shake {
+  0% {
+    margin-left: 0;
+  }
+  50% {
+    margin-left: 1.5px;
+  }
+  100% {
+    margin-left: -1px;
+  }
+}

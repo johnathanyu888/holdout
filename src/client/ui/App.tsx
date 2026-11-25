@@ -36,7 +36,6 @@ export function App() {
   return (
     <>
       {(phase === 'title' || phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
-      {phase === 'build' && <TimeWarp />}
       {phase !== 'title' && phase !== 'opening' && <TopBar />}
       {phase === 'title' && <TitleScreen />}
       {phase === 'opening' && <OpeningCaption />}
@@ -68,6 +67,7 @@ function slotKind(id: string, hasHouse: boolean): { tag: string; cls: string; te
   if (!hasPartDef(type)) return null;
   const d = partDef(type);
   if (type === 'battery') return { tag: 'Power', cls: 'k-power', text: 'stored power, switch it on in the raid' };
+  if (type === 'latch') return { tag: 'Power', cls: 'k-power', text: 'a lever: flip it on for power' };
   if (d.kind === 'trigger') return { tag: 'Power', cls: 'k-power', text: 'a sensor, makes power when zombies trip it' };
   if (d.kind === 'chip') return { tag: 'Logic', cls: 'k-logic', text: type === 'latch' ? 'a switch with memory' : 'shapes power on its way' };
   if (type === 'piston') return { tag: 'Steer', cls: 'k-steer', text: 'pushes zombies, needs power' };
@@ -85,7 +85,7 @@ const WIRING: Record<string, Step[]> = {
   battery: [THIS('battery'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
   tripwire: [THIS('tripwire'), WIRE, { icon: 'spike_floor', role: 'Trap' }],
   delay: [SENSOR(), THIS('delay'), { icon: 'saw_blade', role: 'Trap' }],
-  latch: [SENSOR(), THIS('latch'), { icon: 'saw_blade', role: 'Trap' }],
+  latch: [THIS('latch'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
   saw_blade: [SENSOR(), WIRE, THIS('saw_blade')],
   spike_floor: [SENSOR('tripwire'), WIRE, THIS('spike_floor')],
   tesla_coil: [SENSOR(), WIRE, THIS('tesla_coil')],
@@ -98,7 +98,7 @@ const STATS: Record<string, [string, string][]> = {
   battery: [['Power', '10'], ['Charge', '8s'], ['Use', 'Activate it in the raid']],
   tripwire: [['Power', '10, a short pulse'], ['When', 'a zombie crosses it']],
   delay: [['Wait', '0.5 to 2s'], ['Power out', '10']],
-  latch: [['Power out', '10 (6 if switched on here)'], ['Turns off', 'with power on its side']],
+  latch: [['Power', '10 while on'], ['Flip it', 'here, or any time in the raid']],
   saw_blade: [['Damage', '60 a second'], ['Hits', 'its own tile']],
   spike_floor: [['Stab', '20, then slows'], ['Pulse', '45 punch'], ['Hits', 'its own tile']],
   tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
@@ -118,7 +118,7 @@ const SHORT: Record<string, string> = {
   trapdoor_pit: 'Pit',
   wrecking_ball: 'Ball',
   piston: 'Piston',
-  latch: 'Latch',
+  latch: 'Lever',
   battery: 'Battery',
 };
 
@@ -297,6 +297,18 @@ function ComingWhisper() {
 const BRIEFING_SECONDS = 30;
 
 /** The first thing anyone sees: the name, one line, and tap to start (which also turns the sound on). */
+/** The title's horde: [x %, animation delay s, size]. */
+const HORDE: [number, number, number][] = [
+  [4, 0.2, 0.9],
+  [16, 1.1, 1.1],
+  [29, 0.6, 0.95],
+  [42, 1.6, 1.15],
+  [56, 0.3, 1],
+  [69, 1.3, 1.1],
+  [82, 0.8, 0.95],
+  [94, 1.9, 1.05],
+];
+
 function TitleScreen() {
   // H, saw, L, D, saw, U, T: each letter drops in on its own beat, then sways
   const letters = ['H', 'o', 'L', 'D', 'o', 'U', 'T'];
@@ -317,8 +329,14 @@ function TitleScreen() {
         <img class="tp-tesla" src={icon('tesla_coil')} alt="" />
         <i class="tp-arc" />
         <img class="tp-spikes" src={icon('spike_floor')} alt="" />
-        {[0, 1, 2].map((i) => (
-          <img key={i} class="tp-zombie" style={{ '--i': i }} src={icon('shambler')} alt="" />
+      </div>
+      {/* the horde: a row of zombies at the bottom edge, facing up at the title, lurching
+          forward and back out of step, as if pressing in from off screen */}
+      <div class="title-horde" aria-hidden="true">
+        {HORDE.map(([x, d, s], i) => (
+          <span key={i} class="th-z" style={{ left: `${x}%`, '--d': `${d}s`, '--s': s }}>
+            <img src={icon('shambler')} alt="" />
+          </span>
         ))}
       </div>
       <span class="title-tap">Tap anywhere to start</span>
@@ -360,7 +378,7 @@ function OpeningCaption() {
         {line.who === 'zombie' ? <img src={icon('shambler')} alt="" /> : <SurvivorPortrait />}
       </div>
       <div class={`intro-bubble ${line.who}`} key={i}>
-        <b>{line.who === 'zombie' ? '???' : 'Mags'}</b>
+        <b>{line.who === 'zombie' ? 'Zombie' : '???'}</b>
         <span>{line.text.slice(0, typed)}</span>
         {typed >= line.text.length && <i class="intro-next">{i + 1 < INTRO.length ? 'Tap' : 'Tap to begin'}</i>}
       </div>
@@ -379,31 +397,50 @@ function OpeningCaption() {
 
 /** The opening's lines: very short, the why and the goal. */
 const INTRO: { who: 'mags' | 'zombie'; text: string }[] = [
-  { who: 'mags', text: "Psst. Over here. When the sun goes down, they come for the house." },
-  { who: 'mags', text: "We can't fight them. But we can build: traps, wires, power." },
+  { who: 'mags', text: 'Psst. You! When the sun goes down, THEY come for the house.' },
+  { who: 'mags', text: 'Lucky for you, I built every trap, wire and spark out there. Brilliant, no?' },
   { who: 'zombie', text: 'RAAUGH.' },
-  { who: 'mags', text: '...Right. Kill every last one before they reach the door.' },
+  { who: 'mags', text: '...Yes, yes. Wire them up. Fry every last one before they reach the door!' },
 ];
 
-/** Mags, the survivor: a beanie, goggles pushed up, a scarf. Drawn inline (no atlas art for people). */
+/**
+ * The mad wizard who designed the traps and circuits: a tall starry hat with a
+ * lightning bolt, wild white hair, goggles, a big beard and wide crazy eyes,
+ * with a little spark crackling off the hat. Drawn inline (no atlas art for people).
+ */
 function SurvivorPortrait() {
   return (
     <svg viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="62" r="56" fill="#22303a" />
-      <path d="M20 120 C24 92 40 84 60 84 C80 84 96 92 100 120 Z" fill="#4f6b3a" stroke="#1a1f24" stroke-width="3" />
-      <path d="M38 88 C48 98 72 98 82 88 L84 98 C70 108 50 108 36 98 Z" fill="#c9553a" stroke="#1a1f24" stroke-width="3" />
-      <ellipse cx="60" cy="58" rx="27" ry="30" fill="#e8b48c" stroke="#1a1f24" stroke-width="3" />
-      <path d="M31 50 C31 26 89 26 89 50 L89 44 C89 18 31 18 31 44 Z" fill="#b8463a" stroke="#1a1f24" stroke-width="3" />
-      <rect x="29" y="44" width="62" height="9" rx="4" fill="#9a3a30" stroke="#1a1f24" stroke-width="2.5" />
-      <g fill="#7fd6e8" stroke="#1a1f24" stroke-width="2.5">
-        <circle cx="47" cy="40" r="7" />
-        <circle cx="73" cy="40" r="7" />
+      <circle cx="60" cy="64" r="54" fill="#23203a" />
+      {/* robe */}
+      <path d="M18 120 C22 94 40 88 60 88 C80 88 98 94 102 120 Z" fill="#4a3a8a" stroke="#1a1f24" stroke-width="3" />
+      {/* wild hair */}
+      <path d="M28 66 C16 58 20 44 30 46 C26 36 38 32 42 40 M92 66 C104 58 100 44 90 46 C94 36 82 32 78 40" fill="#f1efe8" stroke="#1a1f24" stroke-width="3" />
+      {/* face */}
+      <ellipse cx="60" cy="64" rx="24" ry="25" fill="#eab993" stroke="#1a1f24" stroke-width="3" />
+      {/* beard */}
+      <path d="M38 70 C40 96 52 106 60 108 C68 106 80 96 82 70 C74 80 46 80 38 70 Z" fill="#f1efe8" stroke="#1a1f24" stroke-width="3" />
+      {/* hat */}
+      <path d="M30 48 L60 4 L90 48 Z" fill="#5a46b0" stroke="#1a1f24" stroke-width="3" stroke-linejoin="round" />
+      <rect x="24" y="44" width="72" height="9" rx="4.5" fill="#3f2f86" stroke="#1a1f24" stroke-width="3" />
+      <path d="M63 16 L54 31 H61 L56 42 L68 26 H61 Z" fill="#f2c14e" stroke="#1a1f24" stroke-width="1.6" stroke-linejoin="round" />
+      <g fill="#f2c14e">
+        <circle cx="46" cy="38" r="1.6" />
+        <circle cx="74" cy="34" r="1.4" />
       </g>
-      <circle cx="50" cy="62" r="3.4" fill="#1a1f24" />
-      <circle cx="70" cy="62" r="3.4" fill="#1a1f24" />
-      <path d="M44 55 L55 57 M76 55 L65 57" stroke="#1a1f24" stroke-width="3" stroke-linecap="round" />
-      <path d="M52 76 C57 79 63 79 68 76" stroke="#1a1f24" stroke-width="3" fill="none" stroke-linecap="round" />
-      <path d="M40 70 L44 72 M78 72 L82 70" stroke="#c9553a" stroke-width="3" stroke-linecap="round" opacity=".6" />
+      {/* goggles on the brow */}
+      <g fill="#7fd6e8" stroke="#1a1f24" stroke-width="2.5">
+        <circle cx="49" cy="58" r="8" />
+        <circle cx="71" cy="58" r="8" />
+      </g>
+      {/* crazy eyes behind them, one bigger */}
+      <circle cx="50" cy="58" r="3.8" fill="#1a1f24" />
+      <circle cx="70" cy="59" r="2.6" fill="#1a1f24" />
+      <circle cx="51.2" cy="56.8" r="1.1" fill="#fff" />
+      {/* wild grin in the beard */}
+      <path d="M50 76 C55 82 65 82 70 76" stroke="#1a1f24" stroke-width="3" fill="#7a2f2a" stroke-linecap="round" />
+      {/* a spark off the hat tip */}
+      <path d="M60 4 L66 -2 M60 4 L68 6 M60 4 L57 -4" stroke="#f2c14e" stroke-width="2.4" stroke-linecap="round" class="wiz-spark" />
     </svg>
   );
 }
@@ -421,18 +458,27 @@ function speedWord(v: number): string {
   return v < 1 ? 'Slow' : v < 1.5 ? 'Steady' : 'Fast';
 }
 
+/**
+ * The briefing, one thing at a time:
+ *   1. picks: the draft, two cards at a time (nothing else on the card)
+ *   2. kit: everything you ended up with, dealt in
+ *   3. zombie: tonight's zombie (rank, stats, ability), then Start building
+ * Each step replaces the last, so there's only ever one thing to read.
+ */
 function Briefing() {
   const picks = useObs(session.draftPicks);
   const draft = session.baseDay.draft;
   const drafting = !!draft && session.mode === 'demo' && picks.length < draft.rounds.length;
-  // The countdown only runs once the draft is done.
+  const [step, setStep] = useState<'kit' | 'zombie'>('kit');
+  const stage = drafting ? 'picks' : step;
+  // The countdown only runs on the last step.
   const [left, setLeft] = useState(BRIEFING_SECONDS);
   useEffect(() => {
-    if (drafting) return;
+    if (stage !== 'zombie') return;
     setLeft(BRIEFING_SECONDS);
     const t = setInterval(() => setLeft((n) => n - 1), 1000);
     return () => clearInterval(t);
-  }, [drafting]);
+  }, [stage]);
   // Leaving: the card lifts away and the night fades out, then building starts.
   const [leaving, setLeaving] = useState(false);
   const go = () => {
@@ -441,30 +487,8 @@ function Briefing() {
     setTimeout(() => session.actions.startBuild(), 380);
   };
   useEffect(() => {
-    if (left <= 0 && !drafting) go();
+    if (left <= 0 && stage === 'zombie') go();
   }, [left]);
-  // On a short screen the card scrolls: a "more below" cue until you reach the end.
-  // The cue never changes the card's height (it overlays the bottom), so the
-  // scroll position can't jump when it fades out.
-  const cardRef = useRef<HTMLDivElement>(null);
-  const startRef = useRef<HTMLButtonElement>(null);
-  const [more, setMore] = useState(false);
-  // Only while the Start button is still hidden below: the cue never covers a button you can see (and tap).
-  const checkMore = () => {
-    const el = cardRef.current;
-    const btn = startRef.current;
-    if (el && btn) setMore(btn.getBoundingClientRect().top > el.getBoundingClientRect().bottom - 24);
-  };
-  useLayoutEffect(() => {
-    checkMore();
-    // and again once the kit has dealt in (it changes the card's height)
-    const t = setTimeout(checkMore, 700);
-    window.addEventListener('resize', checkMore);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('resize', checkMore);
-    };
-  }, [drafting]);
   const { day } = session;
   const z = day.spawns.zombies.reduce((n, g) => n + g.count, 0);
   const mut = day.mutation;
@@ -473,103 +497,97 @@ function Briefing() {
     ...Object.entries(day.kit).map(([type, n]) => ({ key: type, icon: type, label: SHORT[type] ?? partLabel(type), n: `×${n}` })),
     { key: 'wire', icon: 'wire', label: 'Wire', n: `${day.materials.wire}` },
     ...(day.materials.wood > 0 ? [{ key: 'wood', icon: 'wood', label: 'Wood', n: `${day.materials.wood}` }] : []),
+    ...(day.materials.stone > 0 ? [{ key: 'stone', icon: 'stone', label: 'Stone', n: `${day.materials.stone}` }] : []),
   ];
+  const steps = draft && session.mode === 'demo' ? ['picks', 'kit', 'zombie'] : ['kit', 'zombie'];
   return (
     <div class={`modal-wrap ${leaving ? 'leaving' : ''}`}>
-      <div class={`card briefing ${leaving ? 'leaving' : ''}`} ref={cardRef} onScroll={checkMore}>
-        <div class="brief-hero">
-          <div class="brief-portrait">
-            <img src={icon('shambler')} alt="" />
-          </div>
-          <div class="brief-head">
-            <div class="eyebrow">TONIGHT'S ZOMBIE</div>
-            <h1>{day.mutationName}</h1>
-            {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
-          </div>
+      <div class={`card briefing stage-${stage} ${leaving ? 'leaving' : ''}`}>
+        <div class="brief-steps-bar" aria-hidden="true">
+          {steps.map((st) => (
+            <i key={st} class={st === stage ? 'now' : steps.indexOf(st) < steps.indexOf(stage) ? 'done' : ''} />
+          ))}
         </div>
+        <div class="brief-stage" key={stage}>
+          {stage === 'picks' && draft && (
+            <>
+              <div class="eyebrow">BUILD YOUR KIT</div>
+              <DraftRound
+                round={picks.length}
+                total={draft.rounds.length}
+                offers={draft.rounds[picks.length] as [DraftOffer, DraftOffer]}
+                onPick={(p) => session.draftPicks.set([...picks, p])}
+              />
+            </>
+          )}
 
-        <table class="ztable">
-          <tbody>
-            <tr>
-              <th>Zombies</th>
-              <td>{z}</td>
-              <th>Health</th>
-              <td>{zdef?.hp ?? '?'}</td>
-            </tr>
-            <tr>
-              <th>Speed</th>
-              <td>{zdef ? speedWord(zdef.speed) : '?'}</td>
-              <th>Build time</th>
-              <td>{fmtClock(day.buildSeconds)}</td>
-            </tr>
-          </tbody>
-        </table>
-        {mut && (
-          <div class="brief-ability">
-            <span class="ability-label">ABILITY</span>
-            <b class="ability-name">{mut.ability.name}</b>
-            <span>{mut.ability.text}</span>
-          </div>
-        )}
+          {stage === 'kit' && (
+            <>
+              <div class="eyebrow">YOUR KIT</div>
+              <h1 class="stage-title">Everything you've got tonight</h1>
+              {/* the list deals in one by one */}
+              <div class="kit">
+                {kit.map((k, i) => (
+                  <div class="kit-item pop" key={k.key} title={k.label} style={{ animationDelay: `${60 + i * 45}ms` }}>
+                    <img src={icon(k.icon)} alt="" />
+                    <span class="kit-name">{k.label}</span>
+                    <b>{k.n}</b>
+                  </div>
+                ))}
+              </div>
+              <button class="big-btn" onClick={() => setStep('zombie')}>
+                Next
+              </button>
+            </>
+          )}
 
-        {drafting && draft ? (
-          <DraftRound
-            round={picks.length}
-            total={draft.rounds.length}
-            offers={draft.rounds[picks.length] as [DraftOffer, DraftOffer]}
-            onPick={(p) => session.draftPicks.set([...picks, p])}
-          />
-        ) : (
-          <>
-            <div class="section-label">YOUR KIT</div>
-            {/* the list deals in one by one once the picks are done */}
-            <div class="kit">
-              {kit.map((k, i) => (
-                <div class="kit-item pop" key={k.key} title={k.label} style={{ animationDelay: `${60 + i * 45}ms` }}>
-                  <img src={icon(k.icon)} alt="" />
-                  <span class="kit-name">{k.label}</span>
-                  <b>{k.n}</b>
+          {stage === 'zombie' && (
+            <>
+              <div class="brief-hero">
+                <div class="brief-portrait">
+                  <img src={icon('shambler')} alt="" />
                 </div>
-              ))}
-            </div>
-          </>
-        )}
-
-        <div class="section-label">TONIGHT</div>
-        <ol class="brief-steps">
-          <li>
-            <span>Place your house. Zombies head straight for it.</span>
-          </li>
-          <li>
-            <span>Every trap needs power: wire it to a sensor or the inlet.</span>
-          </li>
-          <li>
-            <span>Kill them all before one reaches your house.</span>
-          </li>
-        </ol>
-
-        <button class="big-btn" ref={startRef} onClick={go} disabled={drafting}>
-          {drafting ? 'Finish your picks first' : 'Start building'}
-        </button>
-        {!drafting && (
-          <div class="brief-auto">
-            <div class="brief-bar">
-              <i style={{ width: `${(Math.max(0, left) / BRIEFING_SECONDS) * 100}%` }} />
-            </div>
-            <span>Starts on its own in {Math.max(0, left)}s</span>
-          </div>
-        )}
-        <button
-          class={`brief-more ${more ? 'show' : ''}`}
-          aria-label="Scroll down for more"
-          tabIndex={more ? 0 : -1}
-          onClick={() => cardRef.current?.scrollBy({ top: cardRef.current.clientHeight * 0.7, behavior: 'smooth' })}
-        >
-          <span>More below</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 9 L12 15 L18 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
+                <div class="brief-head">
+                  <div class="eyebrow">TONIGHT'S ZOMBIE</div>
+                  <h1>{day.mutationName}</h1>
+                  {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
+                </div>
+              </div>
+              <table class="ztable">
+                <tbody>
+                  <tr>
+                    <th>Zombies</th>
+                    <td>{z}</td>
+                    <th>Health</th>
+                    <td>{zdef?.hp ?? '?'}</td>
+                  </tr>
+                  <tr>
+                    <th>Speed</th>
+                    <td>{zdef ? speedWord(zdef.speed) : '?'}</td>
+                    <th>Build time</th>
+                    <td>{fmtClock(day.buildSeconds)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {mut && (
+                <div class="brief-ability">
+                  <span class="ability-label">ABILITY</span>
+                  <b class="ability-name">{mut.ability.name}</b>
+                  <span>{mut.ability.text}</span>
+                </div>
+              )}
+              <button class="big-btn" onClick={go}>
+                Start building
+              </button>
+              <div class="brief-auto">
+                <div class="brief-bar">
+                  <i style={{ width: `${(Math.max(0, left) / BRIEFING_SECONDS) * 100}%` }} />
+                </div>
+                <span>Starts on its own in {Math.max(0, left)}s</span>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1115,7 +1133,7 @@ function Inspector() {
     const pct = `${Math.round(powerMul(s) * 100)}% power`;
     if (def.kind === 'action')
       power =
-        s >= def.needs && pv.loaded.includes(selPart.id)
+        s >= def.needs && (pv.loaded.includes(selPart.id) || pv.leverPowered.includes(selPart.id))
           ? { text: `Powered, ${pct}`, ok: true }
           : s >= def.needs
             ? { text: `Inlet full (${INLET_MAX_LOAD} of ${INLET_MAX_LOAD})`, ok: false }
@@ -1187,6 +1205,11 @@ function Inspector() {
         )}
         {WIRING[type] && <PartDemo steps={WIRING[type] as Step[]} />}
         {ZDEMO[type] && <ZombieDemo type={type} />}
+        {selPart.type === 'latch' && raidPhase && live && (
+          <button class="repair-btn batt-go" onClick={() => session.actions.activate(selPart.id)}>
+            {live.s.on ? 'Flip it off' : 'Flip it on'}
+          </button>
+        )}
         {selPart.type === 'battery' && raidPhase && live && <BatteryControl id={selPart.id} charge={live.s.charge ?? 0} on={!!live.s.on} full={(selPart.config?.charge ?? 80) as number} />}
         {latchOn !== null && selPart && (
           <div class="insp-controls">
@@ -1269,11 +1292,6 @@ function ZombieDemo(p: { type: string }) {
       <div class="zd-lane">
         <img class="zd-part" src={icon(p.type)} alt="" />
         {p.type === 'tesla_coil' && <i class="zd-zap" />}
-        {p.type === 'piston' && (
-          <i class="zd-head">
-            <b />
-          </i>
-        )}
         <div class="zd-zombie">
           <span class="zd-hp">
             <i />
@@ -1372,7 +1390,7 @@ const PART_INFO: Record<string, string> = {
   saw_blade: 'Cuts zombies on its tile.',
   spike_floor: 'Stabs and slows zombies on its tile.',
   piston: 'Shoves zombies in front of it.',
-  latch: 'A switch that stays on.',
+  latch: 'A lever. Flip it on and it powers its wire.',
 };
 
 // ---- raid -----------------------------------------------------------------------

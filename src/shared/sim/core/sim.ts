@@ -552,52 +552,75 @@ export function snapshot(st: SimState): SimState {
 export function powerPreview(
   day: DayConfig,
   c: Contraption,
-): { powerC: Uint8Array; powerT: Uint8Array; inputs: Map<number, PowerIn>; loaded: number[] } {
+): { powerC: Uint8Array; powerT: Uint8Array; inputs: Map<number, PowerIn>; loaded: number[]; leverPowered: number[] } {
   const wire = new Uint8Array(TILE_COUNT);
   for (const w of c.wires) wire[key(w.x, w.y)] = 1;
-  const powerC = new Uint8Array(TILE_COUNT);
-  const powerT = new Uint8Array(TILE_COUNT);
   const inlet: Source = { k: key(day.inlet.x, day.inlet.y), layer: 'c', strength: INLET_STRENGTH, inlet: true };
   const all = [...c.parts, ...workingFixtures(day)];
   const chips = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'chip');
-  const passing = new Set<number>();
-  for (let pass = 0; pass <= chips.length; pass++) {
-    const sources: Source[] = [inlet];
-    for (const p of chips)
-      if (passing.has(p.id))
-        sources.push(...partSources(p, { layer: 'c', strength: partDef(p.type).previewStrength?.(p, powerC) ?? SOURCE_STRENGTH }));
-    flood(wire, sources, powerC, powerT);
-    let changed = false;
-    for (const p of chips) {
-      const def = partDef(p.type);
-      const pc = def.passesConstant;
-      const passes = typeof pc === 'function' ? pc({ ...def.defaultConfig, ...p.config }) : pc !== false;
-      const on = def.previewOn ? def.previewOn(p, powerC) : partInput(p, powerC, powerT).c > 0 && passes;
-      if (on !== passing.has(p.id)) {
-        changed = true;
-        if (on) passing.add(p.id);
-        else passing.delete(p.id);
+  // sources already on before the raid (levers that are flipped on)
+  const levers = all.filter((p) => hasPartDef(p.type) && partDef(p.type).previewSource?.(p));
+  const leverSources = levers.flatMap((p) => partSources(p, { layer: 'c', strength: SOURCE_STRENGTH }));
+
+  /** Floods from the inlet (and levers, if asked), letting chips pass steady power on until it settles. */
+  const settle = (withLevers: boolean) => {
+    const powerC = new Uint8Array(TILE_COUNT);
+    const powerT = new Uint8Array(TILE_COUNT);
+    const passing = new Set<number>();
+    for (let pass = 0; pass <= chips.length; pass++) {
+      const sources: Source[] = [inlet, ...(withLevers ? leverSources : [])];
+      for (const p of chips)
+        if (passing.has(p.id))
+          sources.push(...partSources(p, { layer: 'c', strength: partDef(p.type).previewStrength?.(p, powerC) ?? SOURCE_STRENGTH }));
+      flood(wire, sources, powerC, powerT);
+      let changed = false;
+      for (const p of chips) {
+        const def = partDef(p.type);
+        const pc = def.passesConstant;
+        const passes = typeof pc === 'function' ? pc({ ...def.defaultConfig, ...p.config }) : pc !== false;
+        const on = def.previewOn ? def.previewOn(p, powerC) : partInput(p, powerC, powerT).c > 0 && passes;
+        if (on !== passing.has(p.id)) {
+          changed = true;
+          if (on) passing.add(p.id);
+          else passing.delete(p.id);
+        }
       }
+      if (!changed) break;
     }
-    if (!changed) break;
-  }
+    return { powerC, powerT };
+  };
+
+  // What you see: everything that's on. What the inlet carries: without the levers.
+  const shown = settle(true);
+  const fromInlet = levers.length ? settle(false) : shown;
   const inputs = new Map<number, PowerIn>();
-  for (const p of all) inputs.set(p.id, partInput(p, powerC, powerT));
+  for (const p of all) inputs.set(p.id, partInput(p, shown.powerC, shown.powerT));
   // Blinking delays send ticks, not steady power; their beat counts as reaching a part too.
   const beat = new Uint8Array(TILE_COUNT);
-  for (const b of blinkerFloods(c, { powerC, powerT }, day))
+  for (const b of blinkerFloods(c, fromInlet, day))
     for (let k = 0; k < TILE_COUNT; k++) if ((b.powerT[k] as number) > (beat[k] as number)) beat[k] = b.powerT[k] as number;
+  const actions = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action');
   // The inlet's load: the INLET_MAX_LOAD action parts it reaches strongest (ties: placed first).
-  const reach = all
-    .filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action')
+  const reach = actions
     .map((p) => {
-      const got = partInput(p, powerC, beat);
+      const got = partInput(p, fromInlet.powerC, beat);
       return { id: p.id, s: Math.max(got.c, got.t), needs: partDef(p.type).needs };
     })
     .filter((r) => r.s > 0 && r.s >= r.needs)
     .sort((a, b) => b.s - a.s || a.id - b.id);
   const loaded = reach.slice(0, INLET_MAX_LOAD).map((r) => r.id);
-  return { powerC, powerT, inputs, loaded };
+  // Parts a lever (not the inlet) powers: no slot needed, no limit.
+  const leverPowered: number[] = [];
+  if (levers.length) {
+    const lc = new Uint8Array(TILE_COUNT);
+    const lt = new Uint8Array(TILE_COUNT);
+    flood(wire, leverSources, lc, lt);
+    for (const p of actions) {
+      const got = partInput(p, lc, lt);
+      if (Math.max(got.c, got.t) >= partDef(p.type).needs) leverPowered.push(p.id);
+    }
+  }
+  return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered };
 }
 
 // ---- hashing (determinism goldens) ------------------------------------------

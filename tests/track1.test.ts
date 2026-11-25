@@ -305,28 +305,6 @@ describe('piston', () => {
   });
 });
 
-describe('latch', () => {
-  // latch (5, 3) facing east: set on its west (4, 3), reset on its south (5, 4), out east (6, 3).
-  // The inlet at (4, 4) touches both (4, 3) and (5, 4), so wires switch it.
-  const c = build([{ id: 1, type: 'latch', x: 5, y: 3, rot: 0 }], wires([4, 3], [6, 3]));
-  it('switches on from its set pin and stays on when that power goes', () => {
-    const st = createSim(day({ x: 4, y: 4 }), c, { schedule: [] });
-    run(st, 3);
-    expect(st.parts[0]!.active).toBe(true);
-    expect(st.powerC[key(6, 3)]).toBe(9);
-    expect(st.inletC[key(6, 3)]).toBe(9); // the inlet set it, so it's inlet power
-    st.wire[key(4, 3)] = 0; // cut the set wire
-    run(st, 5);
-    expect(st.parts[0]!.active).toBe(true);
-  });
-  it('switches off from its reset pin', () => {
-    const st = createSim(day({ x: 4, y: 4 }), c, { schedule: [] });
-    run(st, 3);
-    st.wire[key(5, 4)] = 1; // reset wire touching the inlet
-    run(st, 3);
-    expect(st.parts[0]!.active).toBe(false);
-  });
-});
 
 describe('rocks', () => {
   const rocky: DayConfig = { ...day({ x: 1, y: 15 }), obstacles: [{ type: 'rock', x: 8, y: 8, clearSeconds: 30 }] };
@@ -371,32 +349,6 @@ describe('big rocks and moving parts', () => {
   });
 });
 
-describe('latch switched on in build mode', () => {
-  // latch (5, 3) facing east, nothing on its pins, flipped on from its card; a saw on its output wire.
-  const c = build(
-    [
-      { id: 1, type: 'latch', x: 5, y: 3, rot: 0, config: { on: 1 } },
-      { id: 2, type: 'saw_blade', x: 7, y: 3, rot: 0 },
-    ],
-    wires([6, 3]),
-  );
-  it("is a power source: the inlet's strength, counted on the inlet's 3 slots", () => {
-    const pv = powerPreview(day({ x: 12, y: 12 }), c);
-    expect(pv.powerC[key(6, 3)]).toBe(5);
-    expect(pv.loaded).toEqual([2]);
-    const st = createSim(day({ x: 12, y: 12 }), c, { schedule: [] });
-    run(st, 3);
-    expect(st.parts[0]!.active).toBe(true);
-    expect(st.parts[1]!.active).toBe(true);
-    expect(st.inletC[key(6, 3)]).toBe(5);
-  });
-  it('off (the default) it sends nothing', () => {
-    const off = { ...c, parts: c.parts.map((p) => (p.id === 1 ? { ...p, config: { on: 0 } } : p)) };
-    const st = createSim(day({ x: 12, y: 12 }), off, { schedule: [] });
-    run(st, 3);
-    expect(st.parts[1]!.active).toBe(false);
-  });
-});
 
 describe('piston: always out on steady power', () => {
   it('is extended (active) the whole time it has steady power', () => {
@@ -504,5 +456,38 @@ describe('zombies never punch trees or rocks', () => {
     expect(punchedTree).toBe(false);
     expect(st.wallHp[key(8, 7)]).toBeGreaterThan(0); // the tree stands
     expect(st.outcome).toBe('lost'); // they went round and broke a wall instead
+  });
+});
+
+describe('lever', () => {
+  // lever (5, 3), wire (6, 3), saw (7, 3); the inlet far away
+  const c = (on: number) =>
+    build(
+      [
+        { id: 1, type: 'latch', x: 5, y: 3, rot: 0, config: { on } },
+        { id: 2, type: 'saw_blade', x: 7, y: 3, rot: 0 },
+      ],
+      wires([6, 3]),
+    );
+  it('flipped on while building, it powers its wire from the start (no inlet slot)', () => {
+    const pv = powerPreview(day({ x: 14, y: 14 }), c(1));
+    expect(pv.powerC[key(6, 3)]).toBe(9);
+    expect(pv.loaded).toEqual([]);
+    expect(pv.leverPowered).toEqual([2]);
+    const st = createSim(day({ x: 14, y: 14 }), c(1), { schedule: [] });
+    run(st, 3);
+    expect(st.parts[1]!.active).toBe(true);
+    expect(st.sensC[key(6, 3)]).toBe(9); // sensor power, not the inlet's
+  });
+  it('off, it does nothing; flipped during the raid it turns on, and flipped again off', () => {
+    const st = createSim(day({ x: 14, y: 14 }), c(0), { schedule: [] });
+    run(st, 3);
+    expect(st.parts[1]!.active).toBe(false);
+    st.activate.push(1);
+    run(st, 3);
+    expect(st.parts[1]!.active).toBe(true);
+    st.activate.push(1);
+    run(st, 3);
+    expect(st.powerC[key(6, 3)]).toBe(0);
   });
 });

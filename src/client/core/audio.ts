@@ -47,7 +47,8 @@ export type SoundId =
   | 'rockBreak'
   | 'roar'
   | 'breath'
-  | 'type';
+  | 'type'
+  | 'houseDestroyed';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -165,6 +166,52 @@ class Sound {
     osc.stop(t + dur + 0.02);
   }
 
+  /**
+   * A groaning voice: a buzzy source (a sawtooth at a low, wavering pitch) shaped
+   * by two vowel formants, so it sounds like a throat, not a synth. `f1`/`f2` pick
+   * the vowel ("uh" around 600/1000 Hz). The pitch sags over the groan.
+   */
+  private voice(pitch: number, dur: number, o: { vol?: number; f1?: number; f2?: number; sag?: number; delay?: number } = {}): void {
+    const c = this.ctx;
+    const bus = this.sfxBus;
+    if (!c || !bus) return;
+    const t = c.currentTime + (o.delay ?? 0);
+    const src = c.createOscillator();
+    src.type = 'sawtooth';
+    src.frequency.setValueAtTime(pitch, t);
+    src.frequency.linearRampToValueAtTime(pitch * (o.sag ?? 0.78), t + dur);
+    // a slow, uneven wobble in the pitch: a creaky throat
+    const wob = c.createOscillator();
+    wob.frequency.value = 5.5 + Math.random() * 2;
+    const wg = c.createGain();
+    wg.gain.value = pitch * 0.05;
+    wob.connect(wg).connect(src.frequency);
+    const env = c.createGain();
+    const vol = o.vol ?? 0.3;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(vol, t + dur * 0.18);
+    env.gain.setValueAtTime(vol, t + dur * 0.6);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const [f, q, g] of [
+      [o.f1 ?? 600, 6, 1],
+      [o.f2 ?? 1000, 8, 0.55],
+      [2500, 10, 0.15],
+    ] as const) {
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = f;
+      bp.Q.value = q;
+      const fg = c.createGain();
+      fg.gain.value = g;
+      src.connect(bp).connect(fg).connect(env);
+    }
+    env.connect(bus);
+    src.start(t);
+    wob.start(t);
+    src.stop(t + dur + 0.05);
+    wob.stop(t + dur + 0.05);
+  }
+
   private noiseBuf: AudioBuffer | null = null;
 
   /** A burst of filtered noise (hiss, crack, crash, rumble). */
@@ -279,17 +326,26 @@ class Sound {
         this.tone(160, 0.5, { wave: 'sawtooth', vol: 0.08 * v, to: 520, lp: 1800, attack: 0.08 });
         this.tone(880, 0.2, { wave: 'triangle', vol: 0.08 * v, delay: 0.42 });
         break;
-      case 'saw':
-        this.tone(620 * p, 0.12, { wave: 'sawtooth', vol: 0.05 * v, lp: 3500, vibrato: 60 });
-        this.noise(0.1, { vol: 0.06 * v, type: 'bandpass', freq: 5000, q: 2 });
+      case 'saw': {
+        // a circular saw biting: a bright metallic whine that drops in pitch as it
+        // cuts, a few harmonics, and the gritty rasp of the teeth
+        const w = 2300 * p;
+        this.tone(w, 0.16, { wave: 'sawtooth', vol: 0.05 * v, to: w * 0.85, lp: 7000 });
+        this.tone(w * 1.5, 0.14, { wave: 'triangle', vol: 0.03 * v, to: w * 1.3 });
+        this.noise(0.14, { vol: 0.12 * v, type: 'bandpass', freq: 3200, q: 3, crackle: true });
         break;
+      }
       case 'spike':
         this.noise(0.08, { vol: 0.25 * v, type: 'highpass', freq: 2500 });
         this.tone(320 * p, 0.08, { wave: 'square', vol: 0.08 * v, to: 160, lp: 2000 });
         break;
       case 'zap':
-        this.noise(0.22, { vol: 0.3 * v, type: 'highpass', freq: 1800, crackle: true });
-        this.tone(1800 * p, 0.18, { wave: 'sawtooth', vol: 0.05 * v, to: 400, lp: 6000 });
+        // a high-voltage arc: the snap of the strike, then a harsh crackling buzz
+        // (mains-like harmonics, chopped at random) that dies away
+        this.noise(0.03, { vol: 0.5 * v, type: 'highpass', freq: 4000, attack: 0.001 });
+        this.tone(120 * p, 0.35, { wave: 'sawtooth', vol: 0.14 * v, lp: 5000, attack: 0.002 });
+        this.tone(240 * p, 0.3, { wave: 'square', vol: 0.06 * v, lp: 4000, attack: 0.002 });
+        this.noise(0.35, { vol: 0.3 * v, type: 'bandpass', freq: 2400, q: 0.8, crackle: true, attack: 0.002 });
         break;
       case 'piston':
         this.tone(70, 0.16, { wave: 'sine', vol: 0.5 * v, to: 40 });
@@ -303,7 +359,9 @@ class Sound {
         this.tone(110 * p, 0.5, { wave: 'sawtooth', vol: 0.06 * v, to: 55, lp: 600, vibrato: 7 });
         break;
       case 'groan':
-        this.tone((95 + Math.random() * 30) * p, 1.1, { wave: 'sawtooth', vol: 0.05 * v, to: 70, lp: 500, vibrato: 5, attack: 0.2 });
+        // "uuuhh": a low moan with the vowel slowly closing
+        this.voice((92 + Math.random() * 18) * p, 1.2, { vol: 0.32 * v, f1: 520, f2: 900 });
+        this.voice((92 + Math.random() * 18) * p * 0.5, 1.1, { vol: 0.12 * v, f1: 400, f2: 800, delay: 0.05 });
         break;
       case 'punch':
         this.tone(95, 0.09, { wave: 'sine', vol: 0.35 * v, to: 55 });
@@ -360,20 +418,25 @@ class Sound {
         for (let i = 0; i < 6; i++) this.noise(0.05, { vol: (0.2 - i * 0.025) * v, type: 'bandpass', freq: 1200 + Math.random() * 1600, q: 3, delay: 0.08 + i * 0.06 + Math.random() * 0.03 });
         break;
       case 'roar': {
-        // a zombie's "raaugh": a rough, wavering growl that rises then falls
-        const f = (85 + Math.random() * 35) * p;
-        this.tone(f, 0.9, { wave: 'sawtooth', vol: 0.12 * v, to: f * 0.7, lp: 900, vibrato: 11, attack: 0.08 });
-        this.tone(f * 1.5, 0.8, { wave: 'square', vol: 0.04 * v, to: f, lp: 1200, vibrato: 13, attack: 0.1 });
-        this.noise(0.9, { vol: 0.12 * v, type: 'bandpass', freq: 700, to: 400, q: 1.2, attack: 0.08 });
+        // "uurgh-hh": a rougher, louder zombie growl in two breaths
+        const f = (100 + Math.random() * 25) * p;
+        this.voice(f, 0.7, { vol: 0.36 * v, f1: 640, f2: 1080, sag: 0.7 });
+        this.voice(f * 0.92, 0.9, { vol: 0.3 * v, f1: 560, f2: 950, sag: 0.75, delay: 0.62 });
+        this.noise(0.6, { vol: 0.05 * v, type: 'bandpass', freq: 900, q: 1.5, attack: 0.1 });
         break;
       }
-      case 'breath':
-        // ragged breathing: in, then out
-        this.noise(0.55, { vol: 0.07 * v, type: 'bandpass', freq: 900, to: 1400, q: 0.8, attack: 0.25 });
-        this.noise(0.7, { vol: 0.08 * v, type: 'bandpass', freq: 1100, to: 600, q: 0.8, attack: 0.2, delay: 0.7 });
-        break;
       case 'type':
-        this.tone((560 + Math.random() * 160) * p, 0.03, { wave: 'square', vol: 0.035 * v, lp: 2400 });
+        // a keyboard key: a sharp little plastic tick and a soft thock under it
+        this.noise(0.018, { vol: 0.12 * v, type: 'highpass', freq: 3800 + Math.random() * 1500, attack: 0.001 });
+        this.noise(0.03, { vol: 0.07 * v, type: 'bandpass', freq: (700 + Math.random() * 250) * p, q: 2, attack: 0.001, delay: 0.004 });
+        break;
+      case 'houseDestroyed':
+        // the house giving way: a deep boom, timbers cracking, debris and glass
+        this.tone(55, 1.2, { wave: 'sine', vol: 0.6 * v, to: 28 });
+        this.noise(1.4, { vol: 0.5 * v, type: 'lowpass', freq: 1600, to: 150, attack: 0.005 });
+        for (let i = 0; i < 5; i++) this.noise(0.07, { vol: 0.3 * v, type: 'highpass', freq: 2200, delay: 0.05 + i * 0.13 + Math.random() * 0.05 });
+        for (let i = 0; i < 6; i++) this.tone(2400 + Math.random() * 2400, 0.12, { wave: 'triangle', vol: 0.05 * v, delay: 0.2 + i * 0.09 });
+        this.groanLater(0.9);
         break;
       case 'warp':
         // the day sweeping past: a soft rising air sweep, a little sunset chime
@@ -431,18 +494,18 @@ class Sound {
       // saw: a high whirr that wavers
       const so = c.createOscillator();
       so.type = 'sawtooth';
-      so.frequency.value = 680;
+      so.frequency.value = 2200;
       const sl = c.createOscillator();
-      sl.frequency.value = 24;
+      sl.frequency.value = 7;
       const sg = c.createGain();
-      sg.gain.value = 40;
+      sg.gain.value = 25;
       sl.connect(sg).connect(so.frequency);
       const sb = c.createBiquadFilter();
       sb.type = 'bandpass';
-      sb.frequency.value = 1800;
-      sb.Q.value = 1.4;
+      sb.frequency.value = 3200;
+      sb.Q.value = 2.5;
       const sv = c.createGain();
-      sv.gain.value = 0.09;
+      sv.gain.value = 0.07;
       so.connect(sb).connect(sv).connect(saw);
       so.start();
       sl.start();
@@ -462,10 +525,21 @@ class Sound {
       zlg.gain.value = 0.5;
       zl.connect(zlg).connect(zc.gain);
       const zv = c.createGain();
-      zv.gain.value = 0.18;
+      zv.gain.value = 0.16;
       zn.connect(zh).connect(zc).connect(zv).connect(zap);
       zn.start();
       zl.start();
+      // under the crackle, the coil's harsh 120 Hz buzz
+      const zb = c.createOscillator();
+      zb.type = 'sawtooth';
+      zb.frequency.value = 120;
+      const zbl = c.createBiquadFilter();
+      zbl.type = 'lowpass';
+      zbl.frequency.value = 3000;
+      const zbg = c.createGain();
+      zbg.gain.value = 0.06;
+      zb.connect(zbl).connect(zbg).connect(zap);
+      zb.start();
       this.nearby = { hum, saw, zap };
     }
     const t = c.currentTime;
@@ -473,6 +547,11 @@ class Sound {
     set(this.nearby.hum, hum);
     set(this.nearby.saw, saw);
     set(this.nearby.zap, zap);
+  }
+
+  /** A zombie's moan a moment after something (the house falling). */
+  private groanLater(sec: number): void {
+    window.setTimeout(() => this.play('roar', { vol: 0.9, pitch: 0.85 }), sec * 1000);
   }
 
   // ---- ambience ---------------------------------------------------------------

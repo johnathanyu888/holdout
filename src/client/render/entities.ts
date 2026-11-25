@@ -255,7 +255,7 @@ export class EntityLayer {
       }
       const rotatable = hasPartDef(part.type) && partDef(part.type).rotatable;
       // The frame is set once at creation: views may swap it (e.g. spikes up/down).
-      s.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y).setData('blink', part.config?.blink ?? 0).setData('home', { x: p.x, y: p.y });
+      s.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y).setData('blink', part.config?.blink ?? 0).setData('home', { x: p.x, y: p.y }).setData('leverOn', (part.config?.on ?? 0) > 0);
       // Spinning parts manage their own rotation; only set it for rotatable ones.
       if (rotatable) s.setAngle(part.rot * 90);
     }
@@ -503,7 +503,7 @@ export class EntityLayer {
 
     // The inlet is always on: a slow breath so it reads as live.
     this.inlet.setScale(PART_SCALE * (1 + 0.035 * Math.sin(time * 3)));
-    const loaded = new Set(this.preview?.loaded ?? []);
+    const loaded = new Set([...(this.preview?.loaded ?? []), ...(this.preview?.leverPowered ?? [])]);
 
     const simParts = sim ? new Map(sim.parts.map((p) => [p.id, p])) : null;
     this.poweredIds.clear();

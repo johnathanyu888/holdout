@@ -185,6 +185,8 @@ export interface PartDef {
   passesConstant?: boolean | ((config: Record<string, number>) => boolean);
   /** Chips: build preview override, from the steady flood (e.g. a latch reads its set and reset pins). */
   previewOn?(part: { x: number; y: number; rot: number; config?: Record<string, number> }, powerC: Uint8Array): boolean;
+  /** Sources that can be on before the raid (a lever): in the build preview, does it power its wires? */
+  previewSource?(part: { config?: Record<string, number> }): boolean;
   /** Chips: the strength it sends in the build preview (default SOURCE_STRENGTH). */
   previewStrength?(part: { x: number; y: number; rot: number; config?: Record<string, number> }, powerC: Uint8Array): number;
   initState(part: SimPart): Record<string, number>;

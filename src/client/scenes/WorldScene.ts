@@ -32,8 +32,8 @@ import { type BuildTool, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
 import { fittedView, worldToScreen } from '../core/viewMath';
 
-/** How long Fight's fast-forward to nightfall takes (ms). */
-const WARP_MS = 1400;
+/** How long the raid's opening zoom-out takes (ms). */
+const RAID_ZOOM_MS = 2200;
 
 /** Delay between the raid's last step and the result card. */
 const RESULT_DELAY_MS = 1200;
@@ -347,39 +347,8 @@ export class WorldScene extends Phaser.Scene {
     if (!same) session.coach.set(step ? { step, at } : null);
   }
 
-  /** The clock racing to zero after Fight was pressed early (null when not warping). */
-  private warp: { from: number; t0: number } | null = null;
-
-  /**
-   * Fight: with build time left (in a normal game), skip ahead first: the clock
-   * races to zero over a moment, with the time-warp effect and a rising whine,
-   * then the raid starts. Out of time (or the sandbox), it starts at once.
-   */
+  /** Fight (or the clock running out): the raid starts at once. */
   private startRaid(): void {
-    if (session.phase.value !== 'build' || this.warp) return;
-    if (session.mode === 'demo' && session.clock.left.value > 1 && session.store.current.house) {
-      session.clock.stop();
-      this.warp = { from: session.clock.left.value, t0: this.time.now };
-      session.warp.set(true);
-      session.selected.set(null);
-      sfx.play('warp');
-      this.camera.punch(this.time.now, 0.04);
-      return;
-    }
-    this.beginRaid();
-  }
-
-  /** Advances the fast-forward; the raid starts when the clock hits zero. */
-  private tickWarp(now: number): void {
-    const w = this.warp;
-    if (!w) return;
-    const k = Math.min(1, (now - w.t0) / WARP_MS);
-    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; // ease in, then out
-    session.clock.left.set(Math.max(0, w.from * (1 - e)));
-    if (k < 1) return;
-    this.warp = null;
-    session.warp.set(false);
-    this.camera.punch(now, 0.05);
     this.beginRaid();
   }
 
@@ -400,7 +369,12 @@ export class WorldScene extends Phaser.Scene {
     this.resultAt = null;
     session.result.set(null);
     session.phase.set('raid');
-    this.camera.fitSmooth(this.time.now);
+    // The raid opens on the house, close, then the camera pulls back smoothly to
+    // show the whole clearing as the night comes down and the first ones arrive.
+    const h = tileToWorld(store.current.house!.x, store.current.house!.y);
+    const fit = fittedView(this.camera.size);
+    this.camera.set({ cx: h.x, cy: h.y, zoom: fit.zoom * 2.3 });
+    this.camera.fitSmooth(this.time.now + 0, RAID_ZOOM_MS);
     this.publishRaid();
   }
 
@@ -441,6 +415,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private endRaidVisuals(): void {
+    // un-freeze (the result screen paused everything)
+    this.tweens.resumeAll();
+    this.time.paused = false;
     this.raid = null;
     session.raidSim = null;
     this.resultAt = null;
@@ -653,8 +630,13 @@ export class WorldScene extends Phaser.Scene {
     const dpr = (this.registry.get('viewport') as ViewportSize).dpr;
 
     this.camera.tick(time);
+    // The round is over: everything behind the result card holds still (no
+    // zombies, effects, wind, leaves or animations moving) until you go on.
+    if (phase === 'result') {
+      sfx.setNearby(0, 0, 0);
+      return;
+    }
     if (phase === 'build' && session.clock.tick()) this.startRaid();
-    this.tickWarp(time);
 
     if (this.raid) {
       const events = this.raid.update(delta);
@@ -796,6 +778,8 @@ export class WorldScene extends Phaser.Scene {
       seconds: r.sim.tick / 10,
     });
     session.phase.set('result');
+    this.tweens.pauseAll();
+    this.time.paused = true;
     sfx.setAmbience('none');
     sfx.play(lost ? 'lose' : 'win');
   }
