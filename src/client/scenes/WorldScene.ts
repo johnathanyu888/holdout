@@ -23,6 +23,8 @@ import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
 import { SurgeLayer } from '../render/surge';
 import { inletInUse } from '@shared/build/connect';
+import { waveDay } from '@shared/build/generate';
+import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
 import { DEPTH } from '../render/layers';
 import { AmbientLayer } from '../render/ambient';
@@ -364,7 +366,14 @@ export class WorldScene extends Phaser.Scene {
     }
     session.clock.stop();
     session.selected.set(null);
-    this.raid = new RaidRunner(day, store.current, session.mode === 'sandbox' ? { schedule: [] } : undefined);
+    // The sandbox spawns by hand, unless a wave is set (the build generator's test run).
+    const wave = session.mode === 'sandbox' ? session.sandboxWave.value : 0;
+    const raidDay = wave > 0 ? waveDay(day, wave) : day;
+    this.raid = new RaidRunner(
+      raidDay,
+      store.current,
+      session.mode === 'sandbox' ? { schedule: wave > 0 ? buildSchedule(raidDay.spawns) : [] } : undefined,
+    );
     session.raidSim = this.raid.sim;
     this.resultAt = null;
     session.result.set(null);

@@ -41,8 +41,10 @@ import {
 export const WALL_HP: Record<WallMaterial, number> = { wood: 120, stone: 300 };
 /** A wire tile's HP: each zombie on it takes 1 a step (about 5 crossings), then it breaks. */
 export const WIRE_HP = 60;
-/** Damage a trapped zombie deals to the wall it's bashing, per step (20 a second). */
-export const WALL_BASH = 2;
+/** Damage of one punch from a trapped zombie on the wall it's up against. */
+export const WALL_BASH = 5;
+/** Steps between a zombie's punches (one every 0.6s: about 8 damage a second). */
+export const PUNCH_EVERY = 6;
 /** Damage a zombie deals to a wall it scrapes past, at most once a second. */
 export const WALL_SCRAPE = 4;
 const SCRAPE_COOLDOWN = 10;
@@ -376,6 +378,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
     z.py = z.ext.pushed ? (z.ext.pfy as number) : z.y;
     z.ext.pushed = 0;
     z.ext.bash = 0; // set again below while it's beating on a wall
+    z.ext.hit = 0; // set on the step a punch lands
     if (z.ext.enter) {
       // Walking in out of the forest: straight to the edge tile, then path as normal.
       const dx = (z.ext.ex as number) - z.x;
@@ -425,13 +428,22 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
         const by = (bk - bx) / GRID;
         if ((st.wallHp[bk] ?? 0) > 0 && !st.wallMat[bk]) continue; // a rock, tree or solid part: not something to punch
         if ((st.wallHp[bk] ?? 0) > 0) {
-          hitWall(st, bk, WALL_BASH, events);
-          // (for the renderer: punching, and which way the wall is)
-          z.ext.bash = 1;
-          z.ext.bdx = bx - cx;
-          z.ext.bdy = by - cy;
-          tx = cx + 0.5 + (bx - cx) * 0.32; // lean on the wall's face
+          tx = cx + 0.5 + (bx - cx) * 0.32; // walk up to the wall's face
           ty = cy + 0.5 + (by - cy) * 0.32;
+          // Only once it's actually up against the wall does it start punching.
+          const gap = 0.5 - ((z.x - cx - 0.5) * (bx - cx) + (z.y - cy - 0.5) * (by - cy));
+          if (gap <= z.radius * 0.6 + 0.03) {
+            // (for the renderer: punching, and which way the wall is)
+            z.ext.bash = 1;
+            z.ext.bdx = bx - cx;
+            z.ext.bdy = by - cy;
+            if ((z.ext.punch ?? 0) > 0) z.ext.punch = (z.ext.punch ?? 0) - 1;
+            else {
+              hitWall(st, bk, WALL_BASH, events);
+              z.ext.punch = PUNCH_EVERY;
+              z.ext.hit = 1;
+            }
+          }
         } else {
           tx = bx + 0.5;
           ty = by + 0.5;

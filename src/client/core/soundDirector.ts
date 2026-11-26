@@ -57,7 +57,7 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
     }
   }
   // fists on walls
-  if (sim.zombies.some((z) => (z.ext.bash ?? 0) > 0)) sfx.play('punch', { vol: 0.7, pitch: 0.9 + Math.random() * 0.2 });
+  if (sim.zombies.some((z) => (z.ext.hit ?? 0) > 0)) sfx.play('punch', { vol: 0.7, pitch: 0.9 + Math.random() * 0.2 });
   // now and then a zombie groans or growls (more of them, more often)
   const n = sim.zombies.length;
   if (n && Math.random() < 0.004 * Math.min(6, n))

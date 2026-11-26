@@ -4329,3 +4329,170 @@ body {
   width: 100%;
   flex-shrink: 0;
 }
+.intro-speaker.mags {
+  height: calc(var(--wz) * 1.2);
+}
+
+/* ---- the hotbar in sections: Tools, Power, Logic, Traps, Steer, Build -------------- */
+.tray-wrap .tray {
+  align-items: stretch;
+  gap: 0;
+  padding: 4px 6px 6px;
+}
+.tray-group {
+  flex: var(--n) 1 0;
+  min-width: 0;
+  max-width: calc(var(--n) * 110px);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 6px;
+}
+.tray-group + .tray-group {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+.tray-label {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+  text-align: center;
+  white-space: nowrap;
+}
+.g-power .tray-label { color: #7fe0f0; }
+.g-logic .tray-label { color: #b9a7ff; }
+.g-traps .tray-label { color: #ff8a7a; }
+.g-steer .tray-label { color: #ffc46b; }
+.g-build .tray-label { color: #d8c49a; }
+.tray-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 5px;
+}
+.tray-wrap .tray-slots .tool {
+  width: 100%;
+  max-width: none;
+}
+@media (max-width: 560px) {
+  .tray-wrap .tray {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .tray-group {
+    flex: var(--n) 1 calc(var(--n) * 46px);
+    padding: 0 4px;
+  }
+  .tray-group + .tray-group {
+    border-left: 0;
+  }
+}
+
+/* ---- inventory: one row per kind, a coloured label on the left, item slots on the right */
+.inv {
+  gap: 0;
+  margin-top: 8px;
+}
+.inv-row {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.inv-row + .inv-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.inv-label {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.inv-row.g-power .inv-label { color: #7fe0f0; }
+.inv-row.g-logic .inv-label { color: #b9a7ff; }
+.inv-row.g-traps .inv-label { color: #ff8a7a; }
+.inv-row.g-steer .inv-label { color: #ffc46b; }
+.inv-row.g-build .inv-label { color: #d8c49a; }
+.inv-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.inv-tile {
+  width: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.inv-slot {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+.inv-slot img {
+  width: 36px;
+  height: 36px;
+}
+.inv-slot b {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #0d1116;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+}
+.inv-tile > span {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- sandbox: the build generator ------------------------------------------------- */
+.sb-gen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 6px;
+}
+.sb-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sb-count input {
+  width: 58px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font: inherit;
+}
+.sb-status {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}

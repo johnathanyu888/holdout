@@ -166,82 +166,123 @@ class Sound {
     osc.stop(t + dur + 0.02);
   }
 
+  /** A few takes of each zombie sound, rendered once and reused (a random take each time). */
+  private zTakes = new Map<string, AudioBuffer[]>();
+
   /**
-   * A zombie's throat: two slightly detuned low sawtooths (a thick, buzzy voice),
-   * pulsed by a slow "vocal fry" flutter so it gurgles and growls, then darkened by
-   * a lowpass and shaped into a vowel by soft formants ("uhh" by default). The
-   * pitch swells a touch, then sags, like a moan. No noise in it: nothing hisses
-   * or scratches.
+   * Renders one take of a zombie's voice, sample by sample, the way a real throat
+   * makes it: a train of glottal pulses whose timing wanders (jitter), whose
+   * loudness changes pulse to pulse (shimmer) and which now and then drops out
+   * (creaky "vocal fry"), mixed with breath noise that puffs with each pulse, then
+   * driven into soft clipping for rasp. Nothing in it is a steady oscillator, which
+   * is what made the old one sound like a synth.
    */
-  private voice(
-    pitch: number,
-    dur: number,
-    o: { vol?: number; f1?: number; f2?: number; sag?: number; delay?: number; fry?: number; swell?: number } = {},
-  ): void {
+  private renderThroat(kind: 'groan' | 'roar' | 'death'): AudioBuffer | null {
+    const c = this.ctx;
+    if (!c) return null;
+    const sr = c.sampleRate;
+    const dur = kind === 'roar' ? 1.5 : kind === 'death' ? 0.85 : 1.35;
+    const n = Math.floor(sr * dur);
+    const buf = c.createBuffer(1, n, sr);
+    const d = buf.getChannelData(0);
+    const base = (kind === 'roar' ? 92 : kind === 'death' ? 88 : 70) * (0.92 + Math.random() * 0.16);
+    let phase = 0;
+    let drift = 0;
+    let amp = 1;
+    let breath = 0;
+    let wob = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const u = t / dur;
+      // pitch contour: a moan swells then sags; a roar starts high and rough; a death falls away
+      let f =
+        kind === 'death'
+          ? base * (1.15 - 0.55 * u)
+          : kind === 'roar'
+            ? base * (1.25 - 0.4 * u + 0.1 * Math.sin(Math.PI * u))
+            : base * (1 + 0.14 * Math.sin(Math.PI * Math.min(1, u * 1.3)) - 0.22 * u);
+      drift += (Math.random() - 0.5) * 0.0025;
+      drift *= 0.9993;
+      f *= 1 + drift * 3;
+      phase += f / sr;
+      if (phase >= 1) {
+        phase -= 1 + Math.random() * 0.06; // jitter: each pulse a little late or early
+        amp = 0.55 + Math.random() * 0.8; // shimmer
+        if (Math.random() < (kind === 'roar' ? 0.25 : 0.15)) amp *= 0.15; // fry: a pulse drops out
+      }
+      const p = Math.max(0, phase);
+      // a glottal pulse: opens slowly, snaps shut
+      const g = p < 0.42 ? 0.5 * (1 - Math.cos((Math.PI * p) / 0.42)) : p < 0.56 ? Math.cos((Math.PI * (p - 0.42)) / 0.28) : 0;
+      breath += (Math.random() * 2 - 1 - breath) * 0.35;
+      let x = g * amp + breath * (0.18 + 0.55 * g);
+      // a roar's growl: the whole voice rattles ~30 times a second
+      if (kind === 'roar') {
+        wob += (30 + Math.random() * 8) / sr;
+        x *= 0.55 + 0.45 * Math.sin(2 * Math.PI * wob);
+      }
+      const env = Math.min(1, t / (kind === 'roar' ? 0.06 : 0.14)) * Math.min(1, (dur - t) / (kind === 'death' ? 0.45 : 0.4));
+      d[i] = Math.tanh(x * 2.6) * env;
+    }
+    let m = 0;
+    for (let i = 0; i < n; i++) m += d[i] as number;
+    m /= n;
+    for (let i = 0; i < n; i++) d[i] = (d[i] as number) - m;
+    return buf;
+  }
+
+  /**
+   * A zombie's voice: one of a few rendered takes, played a touch higher or lower,
+   * through a throat (vowel formants that open "uh" to "ah" and close again) and a
+   * low body. `pitch` shifts it; `delay` waits.
+   */
+  private voice(kind: 'groan' | 'roar' | 'death', o: { vol?: number; pitch?: number; delay?: number } = {}): void {
     const c = this.ctx;
     const bus = this.sfxBus;
     if (!c || !bus) return;
-    const t = c.currentTime + (o.delay ?? 0);
-    const end = t + dur;
-    const oscs: OscillatorNode[] = [];
-    const mix = c.createGain();
-    for (const [mul, g] of [
-      [1, 0.6],
-      [1.012, 0.45],
-      [0.5, 0.35],
-    ] as const) {
-      const osc = c.createOscillator();
-      osc.type = mul === 0.5 ? 'triangle' : 'sawtooth';
-      osc.frequency.setValueAtTime(pitch * mul, t);
-      osc.frequency.linearRampToValueAtTime(pitch * mul * (o.swell ?? 1.08), t + dur * 0.3);
-      osc.frequency.linearRampToValueAtTime(pitch * mul * (o.sag ?? 0.72), end);
-      const og = c.createGain();
-      og.gain.value = g;
-      osc.connect(og).connect(mix);
-      oscs.push(osc);
+    let takes = this.zTakes.get(kind);
+    if (!takes) {
+      takes = [0, 1, 2].map(() => this.renderThroat(kind)).filter((b): b is AudioBuffer => !!b);
+      this.zTakes.set(kind, takes);
     }
-    // the gurgle: the voice's level pulses ~20-30 times a second
-    const fry = c.createGain();
-    fry.gain.value = 0.55;
-    const lfo = c.createOscillator();
-    lfo.frequency.value = o.fry ?? 22 + Math.random() * 8;
-    const lg = c.createGain();
-    lg.gain.value = 0.45;
-    lfo.connect(lg).connect(fry.gain);
-    oscs.push(lfo);
-    mix.connect(fry);
+    const buf = takes[Math.floor(Math.random() * takes.length)];
+    if (!buf) return;
+    const t = c.currentTime + (o.delay ?? 0);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const rate = (o.pitch ?? 1) * (0.9 + Math.random() * 0.2);
+    src.playbackRate.value = rate;
+    const dur = buf.duration / rate;
+    const out = c.createGain();
+    out.gain.value = (o.vol ?? 0.4) * 1.4;
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 70;
+    out.connect(hp).connect(bus);
+    // the body: the voice darkened
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1300;
-    lp.Q.value = 0.7;
-    fry.connect(lp);
-    const env = c.createGain();
-    const vol = o.vol ?? 0.3;
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.12, dur * 0.2));
-    env.gain.setValueAtTime(vol, t + dur * 0.55);
-    env.gain.exponentialRampToValueAtTime(0.0001, end);
-    // the body of the voice, plus two soft vowel formants
-    const body = c.createGain();
-    body.gain.value = 0.55;
-    lp.connect(body).connect(env);
-    for (const [f, q, g] of [
-      [o.f1 ?? 500, 2.5, 0.9],
-      [o.f2 ?? 850, 3, 0.45],
-    ] as const) {
+    lp.frequency.value = 900;
+    const lg = c.createGain();
+    lg.gain.value = 0.5;
+    src.connect(lp).connect(lg).connect(out);
+    // the vowel: "uh" opening to "ah" and closing to "oh"
+    const vowel: [number[], number, number][] = [
+      [[380, 680, 460], 5, 1],
+      [[850, 1150, 820], 6, 0.6],
+      [[2300, 2500, 2300], 8, 0.18],
+    ];
+    for (const [fs, q, g] of vowel) {
       const bp = c.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = f;
       bp.Q.value = q;
+      bp.frequency.setValueAtTime(fs[0] as number, t);
+      bp.frequency.linearRampToValueAtTime(fs[1] as number, t + dur * 0.4);
+      bp.frequency.linearRampToValueAtTime(fs[2] as number, t + dur);
       const fg = c.createGain();
-      fg.gain.value = g;
-      lp.connect(bp).connect(fg).connect(env);
+      fg.gain.value = g * 2.2;
+      src.connect(bp).connect(fg).connect(out);
     }
-    env.connect(bus);
-    for (const osc of oscs) {
-      osc.start(t);
-      osc.stop(end + 0.05);
-    }
+    src.start(t);
   }
 
   private noiseBuf: AudioBuffer | null = null;
@@ -389,12 +430,12 @@ class Sound {
         break;
       case 'death':
         // a dying "uhh..." falling away, and the body hitting the ground
-        this.voice(95 * p, 0.55, { vol: 0.4 * v, f1: 520, f2: 880, swell: 1.02, sag: 0.55, fry: 18 });
+        this.voice('death', { vol: 0.45 * v, pitch: p });
         this.tone(80, 0.18, { wave: 'sine', vol: 0.3 * v, to: 45, delay: 0.35 });
         break;
       case 'groan':
         // "uuuhhh": a long, low moan
-        this.voice((78 + Math.random() * 14) * p, 1.3, { vol: 0.5 * v, f1: 460, f2: 780 });
+        this.voice('groan', { vol: 0.55 * v, pitch: p });
         break;
       case 'punch':
         this.tone(95, 0.09, { wave: 'sine', vol: 0.35 * v, to: 55 });
@@ -454,8 +495,7 @@ class Sound {
         // "uurgh-hh": a rougher, louder zombie growl in two breaths
         // "hrrr... uuurgh": a short growl, then a longer moan
         const f = (88 + Math.random() * 16) * p;
-        this.voice(f * 1.15, 0.38, { vol: 0.45 * v, f1: 560, f2: 950, sag: 0.85, fry: 30 });
-        this.voice(f, 0.95, { vol: 0.5 * v, f1: 480, f2: 820, sag: 0.68, delay: 0.42 });
+        this.voice('roar', { vol: 0.6 * v, pitch: f / 96 });
         break;
       }
       case 'type':

@@ -173,6 +173,8 @@ function createSession() {
     tool: new Obs<ToolId>('select'),
     rot: new Obs<Rot>(0),
     handMode: new Obs(false),
+    /** Sandbox: when above 0, Fight sends a wave of this many zombies (the generator's test); 0 = spawn by hand. */
+    sandboxWave: new Obs(0),
     /** Tile the select tool picked (sandbox spawns use it too). */
     selected: new Obs<{ x: number; y: number } | null>(null),
     /** Screen position of the selected tile's top centre (CSS px) and its size, for the floating part card. */

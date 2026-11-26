@@ -12,6 +12,7 @@ import { clearRock, repairFixture, session, toast } from '../core/session';
 import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps } from '@shared/build/connect';
+import { generateDefence } from '@shared/build/generate';
 import { sfx } from '../core/audio';
 import type { DraftOffer, Pick } from '@shared/build/draft';
 import {
@@ -29,7 +30,7 @@ import {
   IconUndo,
   icon,
 } from './icons';
-import { hotbarTools, slotKey } from './slots';
+import { hotbarGroups, hotbarTools, slotKey } from './slots';
 
 export function App() {
   const phase = useObs(session.phase);
@@ -472,11 +473,11 @@ function Briefing() {
     return kind === 'trigger' ? 0 : kind === 'chip' ? 1 : type === 'piston' ? 3 : 2;
   };
   const groups: { name: string; items: typeof kit }[] = [
-    { name: 'Power & sensors', items: [] },
+    { name: 'Power', items: [] },
     { name: 'Logic', items: [] },
     { name: 'Traps', items: [] },
-    { name: 'Steering', items: [] },
-    { name: 'Materials', items: [] },
+    { name: 'Steer', items: [] },
+    { name: 'Build', items: [] },
   ];
   for (const k of kit) {
     const g = ['wire', 'wood', 'stone'].includes(k.key) ? 4 : section(k.key);
@@ -498,8 +499,6 @@ function Briefing() {
         <div class="brief-stage" key={stage}>
           {stage === 'picks' && draft && (
             <>
-              <h1 class="stage-title">Build your kit</h1>
-              <p class="stage-sub">Pick one card from each pair.</p>
               <DraftRound
                 round={picks.length}
                 total={draft.rounds.length}
@@ -517,18 +516,20 @@ function Briefing() {
                 {groups
                   .filter((g) => g.items.length)
                   .map((g, gi) => (
-                    <section class="inv-group" key={g.name}>
-                      <h2 class="inv-head">{g.name}</h2>
-                      <div class="kit">
+                    <div class={`inv-row g-${g.name.toLowerCase()}`} key={g.name}>
+                      <span class="inv-label">{g.name}</span>
+                      <div class="inv-tiles">
                         {g.items.map((k, i) => (
-                          <div class="kit-item pop" key={k.key} title={k.label} style={{ animationDelay: `${80 + gi * 120 + i * 45}ms` }}>
-                            <img src={icon(k.icon)} alt="" />
-                            <span class="kit-name">{k.label}</span>
-                            <b>{k.n}</b>
+                          <div class="inv-tile pop" key={k.key} title={k.label} style={{ animationDelay: `${80 + gi * 90 + i * 40}ms` }}>
+                            <div class="inv-slot">
+                              <img src={icon(k.icon)} alt="" />
+                              <b>{k.n.replace('×', '')}</b>
+                            </div>
+                            <span>{k.label}</span>
                           </div>
                         ))}
                       </div>
-                    </section>
+                    </div>
                   ))}
               </div>
               <button class="big-btn" onClick={() => setStep('zombie')}>
@@ -829,17 +830,24 @@ function Tray() {
           class="tray"
           role="toolbar"
           aria-label="Build tools"
-          style={{ '--cols': Math.ceil(hotbarTools(day, session.mode).length / 2) }}
           onMouseLeave={() => setHover(null)}
         >
-          {hotbarTools(day, session.mode).map((id, i) => {
-            const s = slot(id);
-            return (
-              <ToolBtn key={id} id={id} keyHint={slotKey(i)} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={(nudgeWire && id === 'wire') || coach?.step.slot === id} {...s}>
-                {s.icon}
-              </ToolBtn>
-            );
-          })}
+          {hotbarGroups(day, session.mode).map((g) => (
+            <div class={`tray-group g-${g.name.toLowerCase()}`} key={g.name} style={{ '--n': g.ids.length }}>
+              <span class="tray-label">{g.name}</span>
+              <div class="tray-slots">
+                {g.ids.map((id) => {
+                  const s = slot(id);
+                  const i = hotbarTools(day, session.mode).indexOf(id);
+                  return (
+                    <ToolBtn key={id} id={id} keyHint={slotKey(i)} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={(nudgeWire && id === 'wire') || coach?.step.slot === id} {...s}>
+                      {s.icon}
+                    </ToolBtn>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
       {dragView && (
@@ -1565,10 +1573,56 @@ function SandboxPanel() {
   const phase = useObs(session.phase);
   const [json, setJson] = useState('');
   const paths = useObs(session.showPaths);
+  const wave = useObs(session.sandboxWave);
+  const [count, setCount] = useState(30);
+  const [gen, setGen] = useState<string | null>(null);
   const raid = phase === 'raid';
+  // Builds on the current setup until a wave of `count` zombies is cleared, one
+  // simulated attempt per frame so the page stays responsive; then loads the
+  // build and sets the wave, so Fight plays that exact raid.
+  const generate = () => {
+    if (gen) return;
+    const it = generateDefence(session.day, session.store.current, count);
+    setGen('Starting...');
+    const tick = () => {
+      const r = it.next();
+      const v = r.value;
+      setGen(`Attempt ${v.attempt}: ${v.report.killed} of ${v.report.total} killed`);
+      if (!r.done) return void setTimeout(tick, 0);
+      session.store.load(v.c);
+      session.sandboxWave.set(count);
+      setGen(null);
+      toast(v.done ? `Built: clears all ${count} (${v.attempt} tries). Press Fight to watch` : `Best try: ${v.report.killed} of ${count}`);
+    };
+    setTimeout(tick, 30);
+  };
   return (
     <div class="sandbox">
       <div class="section-label">SANDBOX</div>
+      {!raid && (
+        <div class="sb-gen">
+          <div class="section-label">BUILD GENERATOR</div>
+          <div class="sb-row">
+            <label class="sb-count">
+              Zombies
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={count}
+                onInput={(e) => setCount(Math.max(1, Math.min(200, Number((e.target as HTMLInputElement).value) || 1)))}
+              />
+            </label>
+            <button class="small-btn on" disabled={!!gen} onClick={generate}>
+              {gen ? 'Working...' : 'Generate'}
+            </button>
+          </div>
+          {gen && <span class="sb-status">{gen}</span>}
+          <button class={`small-btn ${wave ? 'on' : ''}`} onClick={() => session.sandboxWave.set(wave ? 0 : count)}>
+            {wave ? `Fight sends ${wave} zombies` : 'Fight: spawn by hand'}
+          </button>
+        </div>
+      )}
       <div class="sb-row">
         <button class="small-btn" disabled={!raid} onClick={() => session.actions.sandboxSpawn('selected')}>
           Spawn at selected

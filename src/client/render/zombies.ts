@@ -104,7 +104,8 @@ export class ZombieLayer {
       if (bashing) {
         // Fists: alternate punches, left then right, each a fast jab out and a slower pull back,
         // with the body rocking into every blow.
-        const t = time * 11 + z.id;
+        // about one blow every 0.6s, matching the punches that land in the sim
+        const t = time * 5.2 + z.id;
         const jab = (p: number) => {
           const k = ((p % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2);
           return k < 0.25 ? k / 0.25 : Math.max(0, 1 - (k - 0.25) / 0.5);
