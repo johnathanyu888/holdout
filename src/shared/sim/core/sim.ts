@@ -303,8 +303,10 @@ function runFlood(st: SimState): void {
   // Inlet-made and sensor-made power flood separately, so the inlet's load can be capped.
   const sources: Source[] = [{ k: key(st.day.inlet.x, st.day.inlet.y), layer: 'c', strength: INLET_STRENGTH, inlet: true }];
   for (const p of st.parts) if (p.output) sources.push(...partSources(p, p.output));
-  flood(st.wire, sources.filter((s) => !s.inlet), st.sensC, st.sensT);
-  flood(st.wire, sources.filter((s) => s.inlet), st.inletC, st.inletT);
+  // Wires zombies have trampled pass on less (strength scales with what's left of the tile).
+  const wear = { hp: st.wireHp, max: WIRE_HP };
+  flood(st.wire, sources.filter((s) => !s.inlet), st.sensC, st.sensT, wear);
+  flood(st.wire, sources.filter((s) => s.inlet), st.inletC, st.inletT, wear);
   for (let k = 0; k < TILE_COUNT; k++) {
     st.powerC[k] = Math.max(st.sensC[k] as number, st.inletC[k] as number);
     st.powerT[k] = Math.max(st.sensT[k] as number, st.inletT[k] as number);
@@ -552,7 +554,14 @@ export function snapshot(st: SimState): SimState {
 export function powerPreview(
   day: DayConfig,
   c: Contraption,
-): { powerC: Uint8Array; powerT: Uint8Array; inputs: Map<number, PowerIn>; loaded: number[]; leverPowered: number[] } {
+): {
+  powerC: Uint8Array;
+  powerT: Uint8Array;
+  inputs: Map<number, PowerIn>;
+  loaded: number[];
+  leverPowered: number[];
+  otherFed: number[];
+} {
   const wire = new Uint8Array(TILE_COUNT);
   for (const w of c.wires) wire[key(w.x, w.y)] = 1;
   const inlet: Source = { k: key(day.inlet.x, day.inlet.y), layer: 'c', strength: INLET_STRENGTH, inlet: true };
@@ -620,7 +629,17 @@ export function powerPreview(
       if (Math.max(got.c, got.t) >= partDef(p.type).needs) leverPowered.push(p.id);
     }
   }
-  return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered };
+  // Parts wired to a sensor or lever (off or on): they'll get power from it, not the
+  // inlet, so they don't need one of its slots.
+  const otherFed: number[] = [];
+  const triggers = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'trigger');
+  if (triggers.length) {
+    const oc = new Uint8Array(TILE_COUNT);
+    const ot = new Uint8Array(TILE_COUNT);
+    flood(wire, triggers.flatMap((p) => partSources(p, { layer: 'c', strength: SOURCE_STRENGTH })), oc, ot);
+    for (const p of actions) if (partInput(p, oc, ot).c > 0) otherFed.push(p.id);
+  }
+  return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered, otherFed };
 }
 
 // ---- hashing (determinism goldens) ------------------------------------------

@@ -63,11 +63,19 @@ export function neighbours4(k: number): number[] {
   return out;
 }
 
+/** How worn each wire tile is: a worn wire only passes on its share of the power (hp / max). */
+export interface WireWear {
+  hp: Int16Array;
+  max: number;
+}
+
 /** Floods one layer into `out` (cleared first). Bucket queue from the strongest down. */
-export function floodLayer(wire: Uint8Array, sources: readonly Source[], out: Uint8Array): void {
+export function floodLayer(wire: Uint8Array, sources: readonly Source[], out: Uint8Array, wear?: WireWear): void {
   out.fill(0);
   const buckets: number[][] = Array.from({ length: MAX_STRENGTH + 1 }, () => []);
-  const relax = (n: number, v: number) => {
+  const relax = (n: number, v0: number) => {
+    // a damaged wire tile carries less: its strength scales with what's left of it
+    const v = wear && wire[n] ? Math.ceil((v0 * Math.max(0, wear.hp[n] ?? 0)) / wear.max) : v0;
     if (v > 0 && wire[n] && v > (out[n] ?? 0)) {
       out[n] = v;
       buckets[v]?.push(n);
@@ -90,16 +98,19 @@ export function flood(
   sources: readonly Source[],
   outC: Uint8Array,
   outT: Uint8Array,
+  wear?: WireWear,
 ): void {
   floodLayer(
     wire,
     sources.filter((s) => s.layer === 'c'),
     outC,
+    wear,
   );
   floodLayer(
     wire,
     sources.filter((s) => s.layer === 't'),
     outT,
+    wear,
   );
 }
 

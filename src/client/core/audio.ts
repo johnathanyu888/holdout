@@ -167,35 +167,67 @@ class Sound {
   }
 
   /**
-   * A groaning voice: a buzzy source (a sawtooth at a low, wavering pitch) shaped
-   * by two vowel formants, so it sounds like a throat, not a synth. `f1`/`f2` pick
-   * the vowel ("uh" around 600/1000 Hz). The pitch sags over the groan.
+   * A zombie's throat: two slightly detuned low sawtooths (a thick, buzzy voice),
+   * pulsed by a slow "vocal fry" flutter so it gurgles and growls, then darkened by
+   * a lowpass and shaped into a vowel by soft formants ("uhh" by default). The
+   * pitch swells a touch, then sags, like a moan. No noise in it: nothing hisses
+   * or scratches.
    */
-  private voice(pitch: number, dur: number, o: { vol?: number; f1?: number; f2?: number; sag?: number; delay?: number } = {}): void {
+  private voice(
+    pitch: number,
+    dur: number,
+    o: { vol?: number; f1?: number; f2?: number; sag?: number; delay?: number; fry?: number; swell?: number } = {},
+  ): void {
     const c = this.ctx;
     const bus = this.sfxBus;
     if (!c || !bus) return;
     const t = c.currentTime + (o.delay ?? 0);
-    const src = c.createOscillator();
-    src.type = 'sawtooth';
-    src.frequency.setValueAtTime(pitch, t);
-    src.frequency.linearRampToValueAtTime(pitch * (o.sag ?? 0.78), t + dur);
-    // a slow, uneven wobble in the pitch: a creaky throat
-    const wob = c.createOscillator();
-    wob.frequency.value = 5.5 + Math.random() * 2;
-    const wg = c.createGain();
-    wg.gain.value = pitch * 0.05;
-    wob.connect(wg).connect(src.frequency);
+    const end = t + dur;
+    const oscs: OscillatorNode[] = [];
+    const mix = c.createGain();
+    for (const [mul, g] of [
+      [1, 0.6],
+      [1.012, 0.45],
+      [0.5, 0.35],
+    ] as const) {
+      const osc = c.createOscillator();
+      osc.type = mul === 0.5 ? 'triangle' : 'sawtooth';
+      osc.frequency.setValueAtTime(pitch * mul, t);
+      osc.frequency.linearRampToValueAtTime(pitch * mul * (o.swell ?? 1.08), t + dur * 0.3);
+      osc.frequency.linearRampToValueAtTime(pitch * mul * (o.sag ?? 0.72), end);
+      const og = c.createGain();
+      og.gain.value = g;
+      osc.connect(og).connect(mix);
+      oscs.push(osc);
+    }
+    // the gurgle: the voice's level pulses ~20-30 times a second
+    const fry = c.createGain();
+    fry.gain.value = 0.55;
+    const lfo = c.createOscillator();
+    lfo.frequency.value = o.fry ?? 22 + Math.random() * 8;
+    const lg = c.createGain();
+    lg.gain.value = 0.45;
+    lfo.connect(lg).connect(fry.gain);
+    oscs.push(lfo);
+    mix.connect(fry);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1300;
+    lp.Q.value = 0.7;
+    fry.connect(lp);
     const env = c.createGain();
     const vol = o.vol ?? 0.3;
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(vol, t + dur * 0.18);
-    env.gain.setValueAtTime(vol, t + dur * 0.6);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    env.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.12, dur * 0.2));
+    env.gain.setValueAtTime(vol, t + dur * 0.55);
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+    // the body of the voice, plus two soft vowel formants
+    const body = c.createGain();
+    body.gain.value = 0.55;
+    lp.connect(body).connect(env);
     for (const [f, q, g] of [
-      [o.f1 ?? 600, 6, 1],
-      [o.f2 ?? 1000, 8, 0.55],
-      [2500, 10, 0.15],
+      [o.f1 ?? 500, 2.5, 0.9],
+      [o.f2 ?? 850, 3, 0.45],
     ] as const) {
       const bp = c.createBiquadFilter();
       bp.type = 'bandpass';
@@ -203,13 +235,13 @@ class Sound {
       bp.Q.value = q;
       const fg = c.createGain();
       fg.gain.value = g;
-      src.connect(bp).connect(fg).connect(env);
+      lp.connect(bp).connect(fg).connect(env);
     }
     env.connect(bus);
-    src.start(t);
-    wob.start(t);
-    src.stop(t + dur + 0.05);
-    wob.stop(t + dur + 0.05);
+    for (const osc of oscs) {
+      osc.start(t);
+      osc.stop(end + 0.05);
+    }
   }
 
   private noiseBuf: AudioBuffer | null = null;
@@ -329,10 +361,11 @@ class Sound {
       case 'saw': {
         // a circular saw biting: a bright metallic whine that drops in pitch as it
         // cuts, a few harmonics, and the gritty rasp of the teeth
-        const w = 2300 * p;
-        this.tone(w, 0.16, { wave: 'sawtooth', vol: 0.05 * v, to: w * 0.85, lp: 7000 });
-        this.tone(w * 1.5, 0.14, { wave: 'triangle', vol: 0.03 * v, to: w * 1.3 });
-        this.noise(0.14, { vol: 0.12 * v, type: 'bandpass', freq: 3200, q: 3, crackle: true });
+        const w = 440 * p;
+        this.tone(w, 0.22, { wave: 'sawtooth', vol: 0.09 * v, to: w * 0.8, lp: 2200 });
+        this.tone(w * 2, 0.2, { wave: 'sawtooth', vol: 0.035 * v, to: w * 1.6, lp: 2600 });
+        this.noise(0.18, { vol: 0.16 * v, type: 'bandpass', freq: 1100, q: 1.2, attack: 0.004 });
+        this.tone(140, 0.1, { wave: 'sine', vol: 0.2 * v, to: 90 });
         break;
       }
       case 'spike':
@@ -355,13 +388,13 @@ class Sound {
         this.noise(0.07, { vol: 0.14 * v, type: 'lowpass', freq: 700 * p });
         break;
       case 'death':
-        this.noise(0.18, { vol: 0.22 * v, type: 'lowpass', freq: 600, to: 200 });
-        this.tone(110 * p, 0.5, { wave: 'sawtooth', vol: 0.06 * v, to: 55, lp: 600, vibrato: 7 });
+        // a dying "uhh..." falling away, and the body hitting the ground
+        this.voice(95 * p, 0.55, { vol: 0.4 * v, f1: 520, f2: 880, swell: 1.02, sag: 0.55, fry: 18 });
+        this.tone(80, 0.18, { wave: 'sine', vol: 0.3 * v, to: 45, delay: 0.35 });
         break;
       case 'groan':
-        // "uuuhh": a low moan with the vowel slowly closing
-        this.voice((92 + Math.random() * 18) * p, 1.2, { vol: 0.32 * v, f1: 520, f2: 900 });
-        this.voice((92 + Math.random() * 18) * p * 0.5, 1.1, { vol: 0.12 * v, f1: 400, f2: 800, delay: 0.05 });
+        // "uuuhhh": a long, low moan
+        this.voice((78 + Math.random() * 14) * p, 1.3, { vol: 0.5 * v, f1: 460, f2: 780 });
         break;
       case 'punch':
         this.tone(95, 0.09, { wave: 'sine', vol: 0.35 * v, to: 55 });
@@ -419,10 +452,10 @@ class Sound {
         break;
       case 'roar': {
         // "uurgh-hh": a rougher, louder zombie growl in two breaths
-        const f = (100 + Math.random() * 25) * p;
-        this.voice(f, 0.7, { vol: 0.36 * v, f1: 640, f2: 1080, sag: 0.7 });
-        this.voice(f * 0.92, 0.9, { vol: 0.3 * v, f1: 560, f2: 950, sag: 0.75, delay: 0.62 });
-        this.noise(0.6, { vol: 0.05 * v, type: 'bandpass', freq: 900, q: 1.5, attack: 0.1 });
+        // "hrrr... uuurgh": a short growl, then a longer moan
+        const f = (88 + Math.random() * 16) * p;
+        this.voice(f * 1.15, 0.38, { vol: 0.45 * v, f1: 560, f2: 950, sag: 0.85, fry: 30 });
+        this.voice(f, 0.95, { vol: 0.5 * v, f1: 480, f2: 820, sag: 0.68, delay: 0.42 });
         break;
       }
       case 'type':
@@ -491,23 +524,29 @@ class Sound {
         o.connect(lp).connect(g).connect(hum);
         o.start();
       }
-      // saw: a high whirr that wavers
-      const so = c.createOscillator();
-      so.type = 'sawtooth';
-      so.frequency.value = 2200;
+      // saw: an electric motor spinning a blade, a steady mid whine with its
+      // overtone, wavering a little as the blade wobbles
       const sl = c.createOscillator();
-      sl.frequency.value = 7;
+      sl.frequency.value = 6;
       const sg = c.createGain();
-      sg.gain.value = 25;
-      sl.connect(sg).connect(so.frequency);
-      const sb = c.createBiquadFilter();
-      sb.type = 'bandpass';
-      sb.frequency.value = 3200;
-      sb.Q.value = 2.5;
-      const sv = c.createGain();
-      sv.gain.value = 0.07;
-      so.connect(sb).connect(sv).connect(saw);
-      so.start();
+      sg.gain.value = 6;
+      sl.connect(sg);
+      for (const [f, g] of [
+        [400, 0.07],
+        [800, 0.03],
+      ] as const) {
+        const so = c.createOscillator();
+        so.type = 'sawtooth';
+        so.frequency.value = f;
+        sg.connect(so.frequency);
+        const sb = c.createBiquadFilter();
+        sb.type = 'lowpass';
+        sb.frequency.value = 1800;
+        const sv = c.createGain();
+        sv.gain.value = g;
+        so.connect(sb).connect(sv).connect(saw);
+        so.start();
+      }
       sl.start();
       // tesla: crackling static, noise through a highpass, chopped by a fast flutter
       const zn = c.createBufferSource();

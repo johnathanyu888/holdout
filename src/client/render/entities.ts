@@ -182,6 +182,8 @@ export class EntityLayer {
   private readonly wireMask = new Map<number, number>();
   /** Additive overlay: current running along powered wires. */
   private readonly zap: Phaser.GameObjects.Graphics;
+  /** Trampled wires: scuffs, cuts, frayed copper and scorch, drawn over the cable. */
+  private readonly wireDmg: Phaser.GameObjects.Graphics;
   private sparks: { x: number; y: number; until: number; seed: number }[] = [];
   /** Cracks drawn over parts as they wear out (raid only), by part id. */
   private readonly cracks = new Map<number, Phaser.GameObjects.Graphics>();
@@ -196,6 +198,7 @@ export class EntityLayer {
     private readonly day: DayConfig,
   ) {
     this.zap = scene.add.graphics().setDepth(DEPTH.wires + 5_000).setBlendMode(Phaser.BlendModes.ADD);
+    this.wireDmg = scene.add.graphics().setDepth(DEPTH.wires + 4_000);
     const p = tileToWorld(day.inlet.x, day.inlet.y);
     this.inlet = scene.add
       .image(p.x, p.y, TEX.structures, 'power_inlet')
@@ -457,12 +460,12 @@ export class EntityLayer {
       // Raid: a wire zombies have walked through is broken (charred, see-through);
       // a worn one darkens as it goes.
       if (sim && this.wires.has(k) && !sim.wire[k]) {
-        s.setTint(0x3a2620).setAlpha(0.45);
+        s.setTint(0x6a5040).setAlpha(0.9);
         return;
       }
       const worn = sim && this.wires.has(k) ? 1 - (sim.wireHp[k] ?? WIRE_HP) / WIRE_HP : 0;
       if (worn > 0.05 && strength <= 0) {
-        s.setTint(lerpColour(WIRE_DIM, 0x4a3328, worn)).setAlpha(1);
+        s.setTint(lerpColour(WIRE_DIM, 0x6a5040, worn * 0.6)).setAlpha(1);
         return;
       }
       if (strength > 0) {
@@ -477,6 +480,7 @@ export class EntityLayer {
       }
     };
     for (const [k, s] of this.wires) wireLook(s, k);
+    this.drawWireDamage(sim, time, powerC, powerT);
     // Walls: in the raid they darken as they take damage, and vanish once broken;
     // the walls either side of a gap re-join without it (so no stubs point into it).
     if (this.c) this.rejoinWalls(sim);
@@ -567,6 +571,81 @@ export class EntityLayer {
     }
     if (k > 0.7 && Math.random() < 0.04 * k)
       this.sparks.push({ x: s.x + (Math.random() - 0.5) * 34, y: s.y + (Math.random() - 0.5) * 34, until: time + 0.1, seed: Math.random() * 100 });
+  }
+
+  /**
+   * Wires zombies have walked over look it: scuffed dirt first, then the cable's
+   * insulation splits (dark cuts with frayed copper strands poking out), and a
+   * broken wire is cut clean through, with a scorch mark and splayed ends. A badly
+   * damaged wire that still carries power spits the odd spark.
+   */
+  private drawWireDamage(
+    sim: { wire: Uint8Array; wireHp: Int16Array } | null | undefined,
+    time: number,
+    powerC?: Uint8Array,
+    powerT?: Uint8Array,
+  ): void {
+    const g = this.wireDmg;
+    g.clear();
+    if (!sim) return;
+    const half = TILE / 2;
+    // the four arms: N E S W as unit vectors
+    const ARMS: [number, number, number][] = [
+      [1, 0, -1],
+      [2, 1, 0],
+      [4, 0, 1],
+      [8, -1, 0],
+    ];
+    const rnd = (k: number, i: number) => {
+      const v = Math.sin(k * 12.9898 + i * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    for (const [k, mask] of this.wireMask) {
+      const broken = !sim.wire[k];
+      const f = broken ? 1 : 1 - Math.max(0, sim.wireHp[k] ?? WIRE_HP) / WIRE_HP;
+      if (f < 0.08) continue;
+      const c = tileToWorld(k % GRID, Math.floor(k / GRID));
+      const arms = ARMS.filter(([bit]) => mask & bit);
+      if (!arms.length) arms.push([0, 1, 0]);
+      // scuffs: muddy footprints across the tile
+      const scuffs = Math.min(5, 1 + Math.floor(f * 6));
+      for (let i = 0; i < scuffs; i++) {
+        const sx = c.x + (rnd(k, i) - 0.5) * TILE * 0.7;
+        const sy = c.y + (rnd(k, i + 9) - 0.5) * TILE * 0.7;
+        g.fillStyle(0x3b2a1c, 0.18 + 0.2 * f).fillEllipse(sx, sy, 9 + 5 * rnd(k, i + 3), 5 + 3 * rnd(k, i + 4));
+      }
+      // cuts along the cable: one at 35% worn, two at 65%
+      const cuts = broken ? 1 : f > 0.65 ? 2 : f > 0.35 ? 1 : 0;
+      for (let i = 0; i < cuts; i++) {
+        const [, ax, ay] = arms[Math.floor(rnd(k, 20 + i) * arms.length)] as [number, number, number];
+        const along = broken ? 0.18 : 0.22 + 0.5 * rnd(k, 30 + i);
+        const px = c.x + ax * half * along;
+        const py = c.y + ay * half * along;
+        // across the cable
+        const nx = -ay;
+        const ny = ax;
+        const w = broken ? 9 : 4 + 3 * f;
+        // the split in the insulation
+        g.fillStyle(0x16100c, 0.95).fillRect(px - Math.abs(ax) * w / 2 - Math.abs(nx) * 9, py - Math.abs(ay) * w / 2 - Math.abs(ny) * 9, Math.abs(ax) * w + Math.abs(nx) * 18, Math.abs(ay) * w + Math.abs(ny) * 18);
+        // frayed copper strands poking out of both lips of the cut
+        for (let j = 0; j < 5; j++) {
+          const o = (j - 2) * 3;
+          const side = j % 2 ? 1 : -1;
+          const len = 4 + 5 * rnd(k, 40 + i * 7 + j) + (broken ? 4 : 0);
+          const bx0 = px + nx * o + ax * side * (w / 2);
+          const by0 = py + ny * o + ay * side * (w / 2);
+          const spread = (rnd(k, 50 + j) - 0.5) * 1.4;
+          g.lineStyle(1.6, 0xe08a3a, 1).lineBetween(bx0, by0, bx0 + (ax * side + nx * spread) * len, by0 + (ay * side + ny * spread) * len);
+        }
+      }
+      if (broken) {
+        // scorched where it snapped
+        g.fillStyle(0x120c08, 0.35).fillCircle(c.x, c.y, TILE * 0.3);
+        g.fillStyle(0x120c08, 0.35).fillCircle(c.x + 4, c.y - 3, TILE * 0.18);
+      } else if (f > 0.5 && Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0) > 0 && Math.random() < 0.03 * f) {
+        this.sparks.push({ x: c.x + (Math.random() - 0.5) * 20, y: c.y + (Math.random() - 0.5) * 20, until: time + 0.1, seed: Math.random() * 100 });
+      }
+    }
   }
 
   /**
@@ -750,6 +829,7 @@ export class EntityLayer {
 
   destroy(): void {
     for (const g of this.cracks.values()) g.destroy();
+    this.wireDmg.destroy();
     this.rangeG?.destroy();
     this.rangeFx?.destroy();
     for (const s of this.rocks.values()) s.destroy();

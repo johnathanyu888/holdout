@@ -491,3 +491,39 @@ describe('lever', () => {
     expect(st.powerC[key(6, 3)]).toBe(0);
   });
 });
+
+describe('worn wires', () => {
+  // lever (5, 3) on, wires (6..8, 3), saw (9, 3)
+  const c = build(
+    [
+      { id: 1, type: 'latch', x: 5, y: 3, rot: 0, config: { on: 1 } },
+      { id: 2, type: 'saw_blade', x: 9, y: 3, rot: 0 },
+    ],
+    wires([6, 3], [7, 3], [8, 3]),
+  );
+  it('a half-worn wire tile passes on half the power', () => {
+    const st = createSim(day({ x: 14, y: 14 }), c, { schedule: [] });
+    run(st, 2);
+    expect(st.sensC[key(6, 3)]).toBe(9);
+    expect(st.sensC[key(8, 3)]).toBe(7);
+    st.wireHp[key(6, 3)] = (st.wireHp[key(6, 3)] as number) / 2;
+    run(st, 2);
+    expect(st.sensC[key(6, 3)]).toBe(5);
+    expect(st.sensC[key(8, 3)]).toBe(3);
+  });
+});
+
+describe('fed by something other than the inlet', () => {
+  it('a trap wired to a pressure plate is listed as fed elsewhere (no inlet slot needed)', () => {
+    const c = build(
+      [
+        { id: 1, type: 'pressure_plate', x: 5, y: 3, rot: 0 },
+        { id: 2, type: 'saw_blade', x: 7, y: 3, rot: 0 },
+      ],
+      wires([6, 3]),
+    );
+    const pv = powerPreview(day({ x: 14, y: 14 }), c);
+    expect(pv.otherFed).toEqual([2]);
+    expect(pv.loaded).toEqual([]);
+  });
+});

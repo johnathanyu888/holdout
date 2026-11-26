@@ -41,7 +41,8 @@ export interface PreviewInfo {
   powerT: Uint8Array;
   inputs: Map<number, PowerIn>;
   loaded: number[];
-  leverPowered?: number[];
+  leverPowered: number[];
+  otherFed: number[];
 }
 
 export interface GuideInput {
@@ -282,6 +283,8 @@ export class GuideLayer {
         g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, 11);
         g.fillStyle(CYAN, 1).fillCircle(bx, by, 8.5);
         this.labelAt(bx, by, String(slot + 1), 0x0d1116, 13, false);
+      } else if (pv.leverPowered.includes(p.id) || pv.otherFed.includes(p.id)) {
+        // fed by a lever or a sensor: no inlet slot needed, no badge
       } else if (s >= def.needs && !loadedSet.has(p.id)) {
         // Reachable, but the inlet has no slot left: a red unplugged badge.
         g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, 11);

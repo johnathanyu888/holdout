@@ -10,7 +10,7 @@ import { PART_SCALE } from '../../core/assets';
 import { registerPartView } from '../registry';
 
 /** The body's front face, from its centre (world px). */
-const FACE = TILE * 0.36;
+const FACE = TILE * 0.32;
 /** The pusher plate's thickness. */
 const PLATE = 10;
 /** Fully out, the plate's outer face sits on the far edge of the tile in front. */
@@ -46,12 +46,15 @@ registerPartView({
     g.clear().setPosition(sprite.x, sprite.y).setRotation(sprite.rotation).setDepth(sprite.depth - 0.5);
     const face = FACE;
     const len = ext * REACH;
-    if (len > 1) {
-      // rod
-      g.fillStyle(0x2b3038, 1).fillRect(face - 4, -5, len + 4, 10);
-      g.fillStyle(0x9aa3ad, 1).fillRect(face - 4, -3.5, len + 4, 7);
-      g.fillStyle(0xd8dee5, 0.7).fillRect(face - 4, -3.5, len + 4, 2);
-      // pusher plate
+    // The rod (only once it's coming out) and the pusher plate, which rests flush
+    // against the housing's front and is the one thing that moves.
+    g.setDepth(sprite.depth + 0.5);
+    {
+      if (len > 1) {
+        g.fillStyle(0x2b3038, 1).fillRect(face - 4, -5, len + 4, 10);
+        g.fillStyle(0x9aa3ad, 1).fillRect(face - 4, -3.5, len + 4, 7);
+        g.fillStyle(0xd8dee5, 0.7).fillRect(face - 4, -3.5, len + 4, 2);
+      }
       const px = face + len;
       g.fillStyle(0x2b3038, 1).fillRoundedRect(px, -TILE * 0.4, PLATE, TILE * 0.8, 3);
       g.fillStyle(0xc9a24a, 1).fillRoundedRect(px + 2, -TILE * 0.38, PLATE - 4, TILE * 0.76, 2);

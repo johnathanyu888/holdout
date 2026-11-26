@@ -1,5 +1,6 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
+import { Wizard } from './Wizard';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { WALL_COST, configurePart } from '@shared/build/rules';
@@ -47,7 +48,6 @@ export function App() {
       {phase === 'build' && <CardHint />}
       {phase === 'build' && <CoachFinger />}
       {phase === 'build' && session.mode === 'demo' && <TimeWarning />}
-      {phase === 'build' && session.mode === 'demo' && <ComingWhisper />}
       {phase === 'raid' && <RaidBar />}
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
@@ -409,40 +409,7 @@ const INTRO: { who: 'mags' | 'zombie'; text: string }[] = [
  * with a little spark crackling off the hat. Drawn inline (no atlas art for people).
  */
 function SurvivorPortrait() {
-  return (
-    <svg viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="64" r="54" fill="#23203a" />
-      {/* robe */}
-      <path d="M18 120 C22 94 40 88 60 88 C80 88 98 94 102 120 Z" fill="#4a3a8a" stroke="#1a1f24" stroke-width="3" />
-      {/* wild hair */}
-      <path d="M28 66 C16 58 20 44 30 46 C26 36 38 32 42 40 M92 66 C104 58 100 44 90 46 C94 36 82 32 78 40" fill="#f1efe8" stroke="#1a1f24" stroke-width="3" />
-      {/* face */}
-      <ellipse cx="60" cy="64" rx="24" ry="25" fill="#eab993" stroke="#1a1f24" stroke-width="3" />
-      {/* beard */}
-      <path d="M38 70 C40 96 52 106 60 108 C68 106 80 96 82 70 C74 80 46 80 38 70 Z" fill="#f1efe8" stroke="#1a1f24" stroke-width="3" />
-      {/* hat */}
-      <path d="M30 48 L60 4 L90 48 Z" fill="#5a46b0" stroke="#1a1f24" stroke-width="3" stroke-linejoin="round" />
-      <rect x="24" y="44" width="72" height="9" rx="4.5" fill="#3f2f86" stroke="#1a1f24" stroke-width="3" />
-      <path d="M63 16 L54 31 H61 L56 42 L68 26 H61 Z" fill="#f2c14e" stroke="#1a1f24" stroke-width="1.6" stroke-linejoin="round" />
-      <g fill="#f2c14e">
-        <circle cx="46" cy="38" r="1.6" />
-        <circle cx="74" cy="34" r="1.4" />
-      </g>
-      {/* goggles on the brow */}
-      <g fill="#7fd6e8" stroke="#1a1f24" stroke-width="2.5">
-        <circle cx="49" cy="58" r="8" />
-        <circle cx="71" cy="58" r="8" />
-      </g>
-      {/* crazy eyes behind them, one bigger */}
-      <circle cx="50" cy="58" r="3.8" fill="#1a1f24" />
-      <circle cx="70" cy="59" r="2.6" fill="#1a1f24" />
-      <circle cx="51.2" cy="56.8" r="1.1" fill="#fff" />
-      {/* wild grin in the beard */}
-      <path d="M50 76 C55 82 65 82 70 76" stroke="#1a1f24" stroke-width="3" fill="#7a2f2a" stroke-linecap="round" />
-      {/* a spark off the hat tip */}
-      <path d="M60 4 L66 -2 M60 4 L68 6 M60 4 L57 -4" stroke="#f2c14e" stroke-width="2.4" stroke-linecap="round" class="wiz-spark" />
-    </svg>
-  );
+  return <Wizard />;
 }
 
 const RANK_NAME: Record<string, string> = {
@@ -499,19 +466,40 @@ function Briefing() {
     ...(day.materials.wood > 0 ? [{ key: 'wood', icon: 'wood', label: 'Wood', n: `${day.materials.wood}` }] : []),
     ...(day.materials.stone > 0 ? [{ key: 'stone', icon: 'stone', label: 'Stone', n: `${day.materials.stone}` }] : []),
   ];
+  // The inventory in sections: power and sensors, logic, traps, steering, materials.
+  const section = (type: string) => {
+    const kind = hasPartDef(type) ? partDef(type).kind : 'action';
+    return kind === 'trigger' ? 0 : kind === 'chip' ? 1 : type === 'piston' ? 3 : 2;
+  };
+  const groups: { name: string; items: typeof kit }[] = [
+    { name: 'Power & sensors', items: [] },
+    { name: 'Logic', items: [] },
+    { name: 'Traps', items: [] },
+    { name: 'Steering', items: [] },
+    { name: 'Materials', items: [] },
+  ];
+  for (const k of kit) {
+    const g = ['wire', 'wood', 'stone'].includes(k.key) ? 4 : section(k.key);
+    groups[g]!.items.push(k);
+  }
   const steps = draft && session.mode === 'demo' ? ['picks', 'kit', 'zombie'] : ['kit', 'zombie'];
+  const STEP_NAME: Record<string, string> = { picks: 'Pick cards', kit: 'Inventory', zombie: 'Zombie' };
   return (
     <div class={`modal-wrap ${leaving ? 'leaving' : ''}`}>
       <div class={`card briefing stage-${stage} ${leaving ? 'leaving' : ''}`}>
-        <div class="brief-steps-bar" aria-hidden="true">
-          {steps.map((st) => (
-            <i key={st} class={st === stage ? 'now' : steps.indexOf(st) < steps.indexOf(stage) ? 'done' : ''} />
+        <div class="brief-steps" aria-hidden="true">
+          {steps.map((st, i) => (
+            <span key={st} class={st === stage ? 'now' : steps.indexOf(st) < steps.indexOf(stage) ? 'done' : ''}>
+              <i>{steps.indexOf(st) < steps.indexOf(stage) ? '✓' : i + 1}</i>
+              {STEP_NAME[st]}
+            </span>
           ))}
         </div>
         <div class="brief-stage" key={stage}>
           {stage === 'picks' && draft && (
             <>
-              <div class="eyebrow">BUILD YOUR KIT</div>
+              <h1 class="stage-title">Build your kit</h1>
+              <p class="stage-sub">Pick one card from each pair.</p>
               <DraftRound
                 round={picks.length}
                 total={draft.rounds.length}
@@ -523,17 +511,25 @@ function Briefing() {
 
           {stage === 'kit' && (
             <>
-              <div class="eyebrow">YOUR KIT</div>
-              <h1 class="stage-title">Everything you've got tonight</h1>
-              {/* the list deals in one by one */}
-              <div class="kit">
-                {kit.map((k, i) => (
-                  <div class="kit-item pop" key={k.key} title={k.label} style={{ animationDelay: `${60 + i * 45}ms` }}>
-                    <img src={icon(k.icon)} alt="" />
-                    <span class="kit-name">{k.label}</span>
-                    <b>{k.n}</b>
-                  </div>
-                ))}
+              <h1 class="stage-title">Your Inventory</h1>
+              {/* each section deals in one item at a time */}
+              <div class="inv">
+                {groups
+                  .filter((g) => g.items.length)
+                  .map((g, gi) => (
+                    <section class="inv-group" key={g.name}>
+                      <h2 class="inv-head">{g.name}</h2>
+                      <div class="kit">
+                        {g.items.map((k, i) => (
+                          <div class="kit-item pop" key={k.key} title={k.label} style={{ animationDelay: `${80 + gi * 120 + i * 45}ms` }}>
+                            <img src={icon(k.icon)} alt="" />
+                            <span class="kit-name">{k.label}</span>
+                            <b>{k.n}</b>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
               </div>
               <button class="big-btn" onClick={() => setStep('zombie')}>
                 Next
@@ -573,7 +569,8 @@ function Briefing() {
                 <div class="brief-ability">
                   <span class="ability-label">ABILITY</span>
                   <b class="ability-name">{mut.ability.name}</b>
-                  <span>{mut.ability.text}</span>
+                  <AbilityDemo name={mut.ability.name} />
+                  <span class="ability-text">{mut.ability.text}</span>
                 </div>
               )}
               <button class="big-btn" onClick={go}>
@@ -589,6 +586,43 @@ function Briefing() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A tiny looping scene that shows tonight's ability. Swarm: groups of two or
+ * three zombies closing on the house from every side at once. Anything else: a
+ * zombie walking up to the house.
+ */
+function AbilityDemo(p: { name: string }) {
+  const swarm = p.name === 'Swarm';
+  // [from side, offset along that side, delay] for each zombie
+  const zs: [string, number, number][] = swarm
+    ? [
+        ['l', -14, 0],
+        ['l', 10, 0.12],
+        ['r', -8, 0.5],
+        ['r', 14, 0.6],
+        ['r', 2, 0.72],
+        ['t', -12, 1.0],
+        ['t', 12, 1.1],
+        ['b', -6, 1.4],
+        ['b', 10, 1.5],
+      ]
+    : [['l', 0, 0]];
+  return (
+    <div class={`ability-demo ${swarm ? 'swarm' : 'plain'}`} aria-hidden="true">
+      <img class="ad-house" src={icon('home')} alt="" />
+      {zs.map(([side, off, d], i) => (
+        <img
+          key={i}
+          class={`ad-z from-${side}`}
+          src={icon('shambler')}
+          alt=""
+          style={{ '--o': `${off}px`, animationDelay: `${d}s` } as Record<string, string>}
+        />
+      ))}
     </div>
   );
 }
@@ -614,10 +648,8 @@ function DraftRound(p: { round: number; total: number; offers: [DraftOffer, Draf
         <span class="draft-count" key={p.round}>
           Pick {p.round + 1} of {p.total}
         </span>
-        <span class="draft-dots" aria-hidden="true">
-          {Array.from({ length: p.total }, (_, i) => (
-            <i key={i} class={i < p.round ? 'done' : i === p.round ? 'now' : ''} />
-          ))}
+        <span class="draft-progress" aria-hidden="true">
+          <i style={{ width: `${(p.round / p.total) * 100}%` }} />
         </span>
       </div>
       <div class="draft-cards" key={p.round}>
@@ -1292,6 +1324,11 @@ function ZombieDemo(p: { type: string }) {
       <div class="zd-lane">
         <img class="zd-part" src={icon(p.type)} alt="" />
         {p.type === 'tesla_coil' && <i class="zd-zap" />}
+        {p.type === 'piston' && (
+          <i class="zd-head">
+            <b />
+          </i>
+        )}
         <div class="zd-zombie">
           <span class="zd-hp">
             <i />
