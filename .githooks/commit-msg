@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Holdout commit-msg: no co-author or generated-by trailers in this repo.
+if grep -qiE '^(co-authored-by:|.*generated with \[?claude)' "$1"; then
+  echo "commit-msg: remove the Co-Authored-By / generated-with line (house rule)."
+  exit 1
+fi
+exit 0

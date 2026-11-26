@@ -1,0 +1,36 @@
+name: CI
+
+# Every push to the work branches, and every pull request: bake the art, then
+# typecheck, test (including "today's kit can clear the day") and build.
+on:
+  push:
+    branches: [main, track-1]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Bake art atlases
+        run: npm run bake
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Balance report
+        run: npm run balance
+      - name: Build
+        run: npm run build
+      - name: No interpunct in source
+        run: |
+          if grep -rn $'\xc2\xb7' src --include='*.ts' --include='*.tsx' --include='*.css' --include='*.html'; then
+            echo "Found the banned '·' interpunct in src (house rule)."
+            exit 1
+          fi

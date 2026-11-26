@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Holdout pre-commit: refuses commits that break the house rules.
+#   1. nothing under mockups/ (never committed)
+#   2. no "·" (interpunct) added to source under src/
+set -u
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+if printf '%s\n' "$staged" | grep -q '^mockups/'; then
+  echo "pre-commit: mockups/ must never be committed."
+  echo "  unstage it with: git restore --staged mockups"
+  exit 1
+fi
+
+dot=$'\xc2\xb7'
+hits=$(git diff --cached -U0 --diff-filter=ACMR -- 'src/*.ts' 'src/*.tsx' 'src/*.css' 'src/*.html' | LC_ALL=C grep -n "^+.*$dot" || true)
+if [ -n "$hits" ]; then
+  echo "pre-commit: the '$dot' interpunct isn't allowed (house rule). Added lines:"
+  printf '%s\n' "$hits" | head -10
+  exit 1
+fi
+
+exit 0

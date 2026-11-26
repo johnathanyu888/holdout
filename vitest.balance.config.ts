@@ -1,0 +1,19 @@
+// Config for `npm run balance` only: the balance report, kept out of `npm test`.
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@shared': r('./src/shared'),
+      '@client': r('./src/client'),
+    },
+  },
+  test: {
+    include: ['scripts/balance-report.test.ts'],
+    environment: 'node',
+    silent: false,
+  },
+});
