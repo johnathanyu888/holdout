@@ -37,9 +37,9 @@ const D4 = [
 
 /** The next step, or null once a trap is wired to a sensor (done). */
 export function coachStep(day: DayConfig, c: Contraption, tool: string): CoachStep | null {
-  const sensor = (day.kit.pressure_plate ?? 0) > 0 ? 'pressure_plate' : 'tripwire';
+  const sensor = 'pressure_plate';
   const trap = (day.kit.saw_blade ?? 0) > 0 ? 'saw_blade' : 'spike_floor';
-  const sensorName = sensor === 'pressure_plate' ? 'pressure plate' : 'tripwire';
+  const sensorName = 'pressure plate';
   const trapName = trap === 'saw_blade' ? 'saw blade' : 'spike floor';
   const free = (x: number, y: number) => x >= 1 && y >= 1 && x < GRID - 1 && y < GRID - 1 && occupantAt(day, c, x, y).kind === 'empty';
 

@@ -199,9 +199,9 @@ describe('raid', () => {
     }
     expect(plateWasOn).toBe(true);
     expect(st.parts[1]!.input.c).toBe(0); // off again after the hold
-    // crossing the plate tile (~11 steps) + the 5-step hold
-    expect(sawOnSteps).toBeGreaterThan(10);
-    expect(sawOnSteps).toBeLessThan(25);
+    // crossing the plate tile (~11 steps) + the 30-step hold
+    expect(sawOnSteps).toBeGreaterThan(35);
+    expect(sawOnSteps).toBeLessThan(50);
   });
 
   it('the demo day is deterministic: same build -> same hash, every step', () => {

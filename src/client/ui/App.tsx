@@ -13,6 +13,7 @@ import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps } from '@shared/build/connect';
 import { generateDefence } from '@shared/build/generate';
+import { demoDay } from '@shared/demo/demoDay';
 import { sfx } from '../core/audio';
 import type { DraftOffer, Pick } from '@shared/build/draft';
 import {
@@ -84,26 +85,24 @@ const THIS = (icon: string): Step => ({ icon, role: 'This' });
 const WIRING: Record<string, Step[]> = {
   pressure_plate: [THIS('pressure_plate'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
   battery: [THIS('battery'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
-  tripwire: [THIS('tripwire'), WIRE, { icon: 'spike_floor', role: 'Trap' }],
   delay: [SENSOR(), THIS('delay'), { icon: 'saw_blade', role: 'Trap' }],
   latch: [THIS('latch'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
   saw_blade: [SENSOR(), WIRE, THIS('saw_blade')],
-  spike_floor: [SENSOR('tripwire'), WIRE, THIS('spike_floor')],
+  spike_floor: [SENSOR('pressure_plate'), WIRE, THIS('spike_floor')],
   tesla_coil: [SENSOR(), WIRE, THIS('tesla_coil')],
   piston: [{ icon: 'power_inlet', role: 'Power' }, WIRE, THIS('piston')],
 };
 
 /** Each part's key numbers, as label and value rows of the table on its card. */
 const STATS: Record<string, [string, string][]> = {
-  pressure_plate: [['Power', '10'], ['When', 'a zombie is on it']],
+  pressure_plate: [['Power', '10'], ['When', 'stepped on, and 3s after']],
   battery: [['Power', '10'], ['Charge', '8s'], ['Use', 'Activate it in the raid']],
-  tripwire: [['Power', '10, a short pulse'], ['When', 'a zombie crosses it']],
   delay: [['Wait', '0.5 to 2s'], ['Power out', '10']],
   latch: [['Power', '10 while on'], ['Flip it', 'here, or any time in the raid']],
-  saw_blade: [['Damage', '60 a second'], ['Hits', 'its own tile']],
-  spike_floor: [['Stab', '20, then slows'], ['Pulse', '45 punch'], ['Hits', 'its own tile']],
+  saw_blade: [['Damage', '60 a second'], ['Wears', 'while it spins']],
+  spike_floor: [['Punch', '35 every second'], ['Slows', 'by half']],
   tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
-  piston: [['Shove', '1 tile'], ['Damage', '10, or 20 into a wall'], ['Blocks', 'zombies']],
+  piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
 };
 
 /** Tray labels: short enough to fit under a 64px button. */
@@ -111,7 +110,6 @@ const SHORT: Record<string, string> = {
   pressure_plate: 'Plate',
   saw_blade: 'Saw',
   spike_floor: 'Spikes',
-  tripwire: 'Tripwire',
   delay: 'Repeater',
   motion_sensor: 'Motion',
   flame_vent: 'Flame',
@@ -1314,7 +1312,7 @@ function SignalMeter(p: { s: number; needs?: number }) {
 /** What each trap does to a zombie, for the card's demo: the damage numbers that pop. */
 const ZDEMO: Record<string, { hits: string[] }> = {
   saw_blade: { hits: ['-66'] },
-  spike_floor: { hits: ['-20'] },
+  spike_floor: { hits: ['-35'] },
   tesla_coil: { hits: ['-70', '-70'] },
   piston: { hits: ['-10'] },
 };
@@ -1427,14 +1425,13 @@ function TimeWarp() {
 
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
-  pressure_plate: 'Makes power while a zombie stands on it.',
+  pressure_plate: 'Powers its wire while stepped on, and for 3s after: traps beyond it run as the zombie walks through.',
   battery: 'Stored power. Switch it on when you choose.',
-  tripwire: 'Sends a pulse when a zombie walks through.',
   delay: 'Passes power on after a wait.',
   tesla_coil: 'Zaps the nearest zombie in reach.',
-  saw_blade: 'Cuts zombies on its tile.',
-  spike_floor: 'Stabs and slows zombies on its tile.',
-  piston: 'Shoves zombies in front of it.',
+  saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
+  spike_floor: 'Punches every second and slows zombies on its tile.',
+  piston: 'Shoves zombies 2 tiles and stuns them: push them onto a saw.',
   latch: 'A lever. Flip it on and it powers its wire.',
 };
 
@@ -1582,17 +1579,23 @@ function SandboxPanel() {
   // build and sets the wave, so Fight plays that exact raid.
   const generate = () => {
     if (gen) return;
-    const it = generateDefence(session.day, session.store.current, count);
+    // Today's item set: the day's own kit and materials, not the sandbox's unlimited ones.
+    const todays = { ...session.day, kit: { ...demoDay.kit }, materials: { ...demoDay.materials } };
+    const it = generateDefence(todays, session.store.current, count);
     setGen('Starting...');
     const tick = () => {
       const r = it.next();
       const v = r.value;
-      setGen(`Attempt ${v.attempt}: ${v.report.killed} of ${v.report.total} killed`);
+      setGen(`Try ${v.attempt} (${v.stage}): ${v.report.killed} of ${v.report.total} killed`);
       if (!r.done) return void setTimeout(tick, 0);
       session.store.load(v.c);
       session.sandboxWave.set(count);
       setGen(null);
-      toast(v.done ? `Built: clears all ${count} (${v.attempt} tries). Press Fight to watch` : `Best try: ${v.report.killed} of ${count}`);
+      toast(
+        v.done
+          ? `Clears all ${count} with ${v.c.parts.length} parts, ${v.c.walls.length} walls, ${v.c.wires.length} wire. Press Fight`
+          : `Today's kit can't clear ${count}: best was ${v.report.killed}`,
+      );
     };
     setTimeout(tick, 30);
   };

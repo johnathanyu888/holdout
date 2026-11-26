@@ -148,10 +148,10 @@ describe('draft', () => {
   it('the kit is the base plus each pick, in a stable order', async () => {
     const { draftedKit } = await import('@shared/build/draft');
     const d = demoDay.draft!;
-    expect(draftedKit(d, [])).toEqual({ kit: { pressure_plate: 2, tripwire: 1, battery: 1 }, materials: { wire: 24, wood: 36, stone: 18 } });
+    expect(draftedKit(d, [])).toEqual({ kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 36, stone: 18 } });
     const k = draftedKit(d, [0, 1, 0, 1, 0, 1, 0]);
-    expect(Object.keys(k.kit)).toEqual(['pressure_plate', 'tripwire', 'battery', 'saw_blade', 'spike_floor', 'delay', 'latch']);
-    expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, delay: 3, latch: 1, pressure_plate: 5, tripwire: 2 });
+    expect(Object.keys(k.kit)).toEqual(['pressure_plate', 'battery', 'saw_blade', 'spike_floor', 'delay', 'latch']);
+    expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, delay: 3, latch: 1, pressure_plate: 7, battery: 1 });
     expect(k.materials).toEqual({ wire: 44, wood: 63, stone: 33 });
   });
   it('every way through the draft ends with 2 or 3 attack picks', async () => {

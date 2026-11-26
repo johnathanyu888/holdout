@@ -34,7 +34,7 @@ export function canStep(blocked: Int16Array, x: number, y: number, dx: number, d
  * Distance field to `goal`. `blocked` is the wall HP grid (> 0 = blocked).
  * O(n^2) selection Dijkstra: 576 tiles, recomputed only on wall changes.
  */
-export function computeField(blocked: Int16Array, goalX: number, goalY: number, out: Int32Array): void {
+export function computeField(blocked: Int16Array, goalX: number, goalY: number, out: Int32Array, extra?: Int16Array): void {
   out.fill(FIELD_INF);
   const done = new Uint8Array(TILE_COUNT);
   out[goalY * GRID + goalX] = 0;
@@ -58,7 +58,8 @@ export function computeField(blocked: Int16Array, goalX: number, goalY: number, 
       const ny = y + dy;
       if (!open(blocked, nx, ny) || !canStep(blocked, nx, ny, -dx, -dy)) continue;
       const n = ny * GRID + nx;
-      const nd = bestD + cost;
+      // (extra: what stepping onto `best` costs on top, like a tile zombies saw others die on)
+      const nd = bestD + cost + (extra ? (extra[best] as number) : 0);
       if (nd < (out[n] as number)) out[n] = nd;
     }
   }

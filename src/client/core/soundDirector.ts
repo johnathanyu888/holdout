@@ -10,7 +10,6 @@ import { sfx } from './audio';
 /** The sounds a part makes when it fires (partFired). Sources also surge down the wire. */
 const FIRE: Record<string, Parameters<typeof sfx.play>[0][]> = {
   pressure_plate: ['plate', 'surge'],
-  tripwire: ['tripwire', 'surge'],
   battery: ['battery', 'surge'],
   spike_floor: ['spike'],
   piston: ['piston'],

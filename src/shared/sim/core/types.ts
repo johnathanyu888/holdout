@@ -132,6 +132,12 @@ export interface SimState {
   scheduleIdx: number;
   /** Flow-field distance to the house per tile (FIELD_INF = unreachable). */
   field: Int32Array;
+  /** How much zombies have learned to fear each tile (they saw others die there). */
+  danger: Int16Array;
+  /** The flow field for wary zombies: the same, with feared tiles costing extra. */
+  wfield: Int32Array;
+  /** The danger map changed: recompute wfield. */
+  dangerDirty: boolean;
   fieldDirty: boolean;
   outcome: Outcome;
   stats: { spawned: number; killed: number; breachBy: number | null };

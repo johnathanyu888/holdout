@@ -17,8 +17,7 @@ export const demoDay: DayConfig = {
   inlet: { x: 10, y: 5 },
   houseBand: 2,
   kit: {
-    pressure_plate: 4,
-    tripwire: 3,
+    pressure_plate: 6,
     delay: 2,
     saw_blade: 3,
     spike_floor: 3,
@@ -42,12 +41,12 @@ export const demoDay: DayConfig = {
   // Rounds 1 and 4 are attack against attack, round 6 is attack against wire: so
   // every draft ends with 2 or 3 attack cards.
   draft: {
-    base: { kit: { pressure_plate: 2, tripwire: 1, battery: 1 }, materials: { wire: 24, wood: 36, stone: 18 } },
+    base: { kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 36, stone: 18 } },
     rounds: [
       [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
       [{ parts: { piston: 2 } }, { parts: { delay: 2 } }],
-      [{ parts: { pressure_plate: 3 } }, { parts: { tripwire: 3 } }],
-      [{ parts: { saw_blade: 3, pressure_plate: 1 } }, { parts: { spike_floor: 4, tripwire: 1 } }],
+      [{ parts: { pressure_plate: 3 } }, { parts: { battery: 1, pressure_plate: 1 } }],
+      [{ parts: { saw_blade: 3, pressure_plate: 1 } }, { parts: { spike_floor: 4, pressure_plate: 1 } }],
       [{ parts: { latch: 1, delay: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }],
       [{ parts: { saw_blade: 3 } }, { materials: { wire: 20 } }],
       [{ materials: { wood: 27, stone: 15 } }, { materials: { wire: 12 }, parts: { pressure_plate: 1 } }],

@@ -553,7 +553,7 @@ export class WorldScene extends Phaser.Scene {
 
   // ---- the circuit, made visible --------------------------------------------------
 
-  /** Raid: a plate, tripwire or battery firing sends a pulse down its wires to the traps. */
+  /** Raid: a plate or battery firing sends a pulse down its wires to the traps. */
   private surgeFromSources(events: readonly SimEvent[], time: number): void {
     const sim = this.raid?.sim;
     if (!sim) return;

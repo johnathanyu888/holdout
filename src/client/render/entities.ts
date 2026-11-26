@@ -666,7 +666,7 @@ export class EntityLayer {
       const s = strength(k);
       if (s <= 0) continue;
       live.push(k);
-      // Constant power runs cyan; a tick (tripwire pulse) runs amber.
+      // Constant power runs cyan; a tick (a repeater beat) runs amber.
       const tick = (powerT?.[k] ?? 0) > (powerC?.[k] ?? 0);
       const glow = tick ? 0xffa53a : 0x3fd8ff;
       const core = tick ? 0xfff0c8 : 0xd8fbff;

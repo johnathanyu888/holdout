@@ -4496,3 +4496,89 @@ body {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.7);
 }
+
+/* the wizard bust: its box matches the art (200 x 210) */
+.intro-speaker.mags {
+  height: calc(var(--wz) * 1.05);
+}
+
+/* ---- phones: every hotbar slot the same size, sections packed into centred rows --- */
+@media (max-width: 560px) {
+  .tray-wrap .tray {
+    --slot: min(46px, calc((100vw - 96px) / 7));
+    justify-content: center;
+    column-gap: 4px;
+    row-gap: 4px;
+    padding: 4px;
+  }
+  .tray-group {
+    flex: 0 0 auto;
+    max-width: none;
+    padding: 0 4px;
+  }
+  .tray-slots {
+    grid-template-columns: repeat(var(--n), var(--slot));
+    gap: 4px;
+  }
+  .tray-wrap .tray-slots .tool {
+    width: var(--slot);
+    height: var(--slot);
+    aspect-ratio: 1;
+  }
+  .tray-label {
+    font-size: 8.5px;
+  }
+
+  /* briefing: a little tighter, and the step names on one line */
+  .card.briefing {
+    padding: 18px 16px 18px;
+  }
+  .brief-steps {
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
+  }
+  .brief-steps span {
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .brief-steps i {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+  }
+  .card.briefing .stage-title {
+    font-size: 22px;
+  }
+  .inv-row {
+    grid-template-columns: 50px 1fr;
+    gap: 8px;
+    padding: 9px 0;
+  }
+  .inv-tiles {
+    gap: 8px;
+  }
+  .inv-tile {
+    width: 52px;
+  }
+  .inv-slot {
+    width: 46px;
+    height: 46px;
+  }
+  .inv-slot img {
+    width: 30px;
+    height: 30px;
+  }
+  .draft-cards {
+    gap: 12px;
+  }
+  .draft-card {
+    min-height: 132px;
+    padding: 14px 8px;
+  }
+  .brief-stage .big-btn {
+    margin-top: 16px;
+  }
+}

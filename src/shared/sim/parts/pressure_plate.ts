@@ -1,10 +1,12 @@
-// Pressure plate: constant power (strength 10) while a zombie stands on it,
-// held on for at least 0.5s (5 steps) after the last one leaves.
+// Pressure plate: constant power (strength 10) while a zombie stands on it, and
+// for 3s (30 steps) after the last one steps off: long enough for the traps
+// further along the path to keep running while that zombie walks through them.
+// Traps on a plate only run (and wear) while zombies are about.
 
 import { registerPart } from '../core/registry';
 import { SOURCE_STRENGTH } from '../core/types';
 
-export const PLATE_HOLD_STEPS = 5;
+export const PLATE_HOLD_STEPS = 30;
 
 registerPart({
   type: 'pressure_plate',

@@ -1,5 +1,5 @@
 // The circuit, made visible: when power starts flowing (a plate is stepped on, a
-// tripwire crossed, a battery switched on, or a trap gets wired to the inlet while
+// a battery switched on, or a trap gets wired to the inlet while
 // building), a bright pulse runs out from the source along the wire, tile by
 // tile, and every part it reaches flares with a ring. Drawn additively over the
 // wires.

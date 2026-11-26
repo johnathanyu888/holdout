@@ -30,25 +30,6 @@ function run(st: SimState, steps: number, each?: (st: SimState, ev: SimEvent[]) 
   return all;
 }
 
-describe('tripwire', () => {
-  it('sends one 0.5s tick when a zombie walks through it', () => {
-    const c = build([{ id: 1, type: 'tripwire', x: 12, y: 4, rot: 0 }], []);
-    const st = createSim(day({ x: 1, y: 15 }), c, { schedule: one });
-    let onSteps = 0;
-    const ev = run(st, 300, (s) => {
-      if (s.parts[0]!.active) onSteps++;
-    });
-    expect(ev.filter((e) => e.type === 'partFired' && e.partId === 1)).toHaveLength(1);
-    expect(onSteps).toBe(5);
-  });
-  it('ignores a zombie walking along the cord instead of across it', () => {
-    // Cord runs north-south (rot 1) on the zombie's own line: it never crosses x = 12.5.
-    const c = build([{ id: 1, type: 'tripwire', x: 12, y: 4, rot: 1 }], []);
-    const st = createSim(day({ x: 1, y: 15 }), c, { schedule: one });
-    const ev = run(st, 300);
-    expect(ev.filter((e) => e.type === 'partFired')).toHaveLength(0);
-  });
-});
 
 describe('delay', () => {
   it('passes constant power on after its delay, refreshed to strength 10', () => {
@@ -82,21 +63,6 @@ describe('delay', () => {
     run(st, 30);
     expect(st.parts[1]!.active).toBe(false);
   });
-  it('turns a tripwire tick into a late spike punch that lands on the zombie', () => {
-    const c = build(
-      [
-        { id: 1, type: 'tripwire', x: 12, y: 4, rot: 0 },
-        { id: 2, type: 'delay', x: 14, y: 4, rot: 0, config: { delay: 20 } },
-        { id: 3, type: 'spike_floor', x: 12, y: 6, rot: 0 },
-      ],
-      wires([13, 4], [15, 4], [15, 5], [15, 6], [14, 6], [13, 6]),
-    );
-    const st = createSim(day({ x: 1, y: 15 }), c, { schedule: one });
-    const ev = run(st, 300);
-    const punches = ev.filter((e) => e.type === 'hit' && e.partId === 3);
-    expect(punches).toHaveLength(1);
-    expect((punches[0] as { amount: number }).amount).toBe(25); // 5 wire tiles from the delay: 45 x 5/9
-  });
   it('shows up in the build preview: constant power through a delay reaches the saw', () => {
     const c = build(
       [
@@ -129,11 +95,16 @@ describe('delay: blink mode', () => {
     const beat = out.join('').replace(/^0+/, '');
     expect(beat.slice(0, 20)).toBe('11111000001111100000');
   });
-  it('a spike floor fed by a blinker punches on every beat', () => {
+  it('a spike floor fed by a blinker raises its spikes on every beat', () => {
     const st = createSim(day({ x: 3, y: 3 }), blinker(5), { schedule: [] });
-    const ev = run(st, 60);
-    // beats start every 10 steps; the spike's 10-step cooldown lets every one through
-    expect(ev.filter((e) => e.type === 'partFired' && e.partId === 2).length).toBeGreaterThanOrEqual(5);
+    let ups = 0;
+    let was = false;
+    run(st, 60, (s) => {
+      const on = s.parts[1]!.active;
+      if (on && !was) ups++;
+      was = on;
+    });
+    expect(ups).toBeGreaterThanOrEqual(5);
   });
   it('stops when its power goes away, and the build preview shows it as a blinker', () => {
     const c = blinker(10);
@@ -151,7 +122,7 @@ describe('delay: blink mode', () => {
 });
 
 describe('spike floor', () => {
-  it('held up on the inlet: one stab per zombie (20 at full power, 11 at the inlet\'s 5), and it crosses at half speed', () => {
+  it('on steady power it punches every second (35 at full power, 19 at the inlet\'s 5), and the zombie crosses at half speed', () => {
     const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], wires([13, 5]));
     const st = createSim(day({ x: 14, y: 5 }), c, { schedule: one });
     let onTile = 0;
@@ -160,13 +131,13 @@ describe('spike floor', () => {
       if (z && Math.floor(z.x) === 12 && Math.floor(z.y) === 5) onTile++;
     });
     const hits = ev.filter((e) => e.type === 'hit' && e.partId === 1);
-    expect(hits).toHaveLength(1);
-    expect((hits[0] as { amount: number }).amount).toBe(11); // round(20 * 5 / 9)
+    expect(hits.length).toBeGreaterThanOrEqual(2);
+    expect((hits[0] as { amount: number }).amount).toBe(19); // round(35 * 5 / 9)
     // A shambler crosses a tile in ~11 steps; at half speed it takes ~22.
     expect(onTile).toBeGreaterThanOrEqual(18);
   });
   it('a tick only punches once per cooldown', () => {
-    // A clock-like source: tripwire ticks can't repeat this fast, so drive the tick layer directly.
+    // Drive the tick layer directly, with a zombie standing on it the whole time.
     const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], wires([13, 5]));
     const st = createSim(day({ x: 1, y: 15 }), c, { schedule: [] });
     const p = st.parts[0]!;
@@ -176,7 +147,8 @@ describe('spike floor', () => {
       p.input = { c: 0, t: i % 2 === 0 ? 9 : 0 };
       const events: SimEvent[] = [];
       // call act through one sim-style ctx
-      const ctx: SimCtx = { state: st, emit: (e) => events.push(e), zombiesOn: () => [], damage: () => {}, wear: () => {} };
+      const z = { slowMul: 1 } as unknown as SimState['zombies'][number];
+      const ctx: SimCtx = { state: st, emit: (e) => events.push(e), zombiesOn: () => [z], damage: () => {}, wear: () => {} };
       partDef('spike_floor').act?.(ctx, p, p.input);
       if (events.some((e) => e.type === 'partFired')) punches++;
     }
@@ -263,7 +235,7 @@ describe('strength: damage and wear', () => {
   it('a part past its durability wears out and stops for the raid', () => {
     const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], wires([13, 5]));
     const st = createSim(day({ x: 14, y: 5 }), c, { schedule: one });
-    st.parts[0]!.s.wear = 598; // durability 600: the next stab (11 x 5/9 = 6.1 wear) finishes it
+    st.parts[0]!.s.wear = 895; // durability 900: the next punch (19 x 5/9 = 10.6 wear) finishes it
     const ev = run(st, 400);
     expect(ev.filter((e) => e.type === 'worn')).toEqual([{ type: 'worn', partId: 1 }]);
     expect(st.parts[0]!.active).toBe(false);
@@ -278,7 +250,7 @@ describe('strength: damage and wear', () => {
     );
     const a = run(createSim(day({ x: 1, y: 15 }), plate, { schedule: one }), 300);
     const amounts = a.filter((e) => e.type === 'hit' && e.partId === 2).map((e) => (e as { amount: number }).amount);
-    expect(Math.max(...amounts)).toBe(5); // plate 10 -> wire 9 -> wire 8: 6 x 8/9
+    expect(Math.max(...amounts)).toBe(6); // touching the plate: 10 - 1 = 9, so the full 6
     const inlet = build([{ id: 2, type: 'saw_blade', x: 12, y: 5, rot: 0 }], wires([13, 5]));
     const b = run(createSim(day({ x: 14, y: 5 }), inlet, { schedule: one }), 300);
     expect(b.find((e) => e.type === 'hit' && e.partId === 2)).toMatchObject({ amount: 3 }); // 6 x 5/9
@@ -286,14 +258,28 @@ describe('strength: damage and wear', () => {
 });
 
 describe('piston', () => {
-  it('shoves a zombie on the tile in front one tile on when power arrives', () => {
+  it('shoves a zombie on the tile in front two tiles on when power arrives, and stuns it', () => {
     // piston (11, 5) facing east, powered by the inlet at (10, 4) through (11, 4)
     const c = build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4]));
     const st = createSim(day({ x: 10, y: 4 }), c, { schedule: [] });
     spawnZombie(st, 'shambler', 12, 5);
     const ev = step(st);
     expect(ev.some((e) => e.type === 'push')).toBe(true);
+    expect(Math.floor(st.zombies[0]!.x)).toBe(14);
+    // dazed: it doesn't move for a moment
+    const x = st.zombies[0]!.x;
+    const y = st.zombies[0]!.y;
+    run(st, 5);
+    expect(st.zombies[0]!.x).toBe(x);
+    expect(st.zombies[0]!.y).toBe(y);
+  });
+  it('stopped short by a wall a tile on, it moves one and slams into it', () => {
+    const c = { ...build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4])), walls: [{ x: 14, y: 5, material: 'stone' as const }] };
+    const st = createSim(day({ x: 10, y: 4 }), c, { schedule: [] });
+    spawnZombie(st, 'shambler', 12, 5);
+    const ev = step(st);
     expect(Math.floor(st.zombies[0]!.x)).toBe(13);
+    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 17 }); // 30 x 5/9
   });
   it('slams a zombie into a wall instead of pushing it through', () => {
     const c = { ...build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4])), walls: [{ x: 13, y: 5, material: 'stone' as const }] };
@@ -301,7 +287,7 @@ describe('piston', () => {
     spawnZombie(st, 'shambler', 12, 5);
     const ev = step(st);
     expect(ev.some((e) => e.type === 'push')).toBe(false);
-    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 11 }); // 20 x 5/9
+    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 17 }); // 30 x 5/9
   });
 });
 
@@ -323,13 +309,13 @@ describe('rocks', () => {
 describe('piston on steady power', () => {
   it('fires on a zombie that walks onto the tile in front', () => {
     // piston (11, 5) facing east onto (12, 5), on the inlet at (10, 4) via (11, 4);
-    // the shambler walks down x = 12.5 and gets shoved east to x = 13.
+    // the shambler walks down x = 12.5 and gets shoved east to x = 14.
     const c = build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4]));
     const st = createSim(day({ x: 10, y: 4 }), c, { schedule: one });
     const ev = run(st, 200);
     const push = ev.find((e) => e.type === 'push');
     expect(push).toBeDefined();
-    expect(Math.floor((push as { x: number }).x)).toBe(13);
+    expect(Math.floor((push as { x: number }).x)).toBe(14);
   });
 });
 
@@ -525,5 +511,51 @@ describe('fed by something other than the inlet', () => {
     const pv = powerPreview(day({ x: 14, y: 14 }), c);
     expect(pv.otherFed).toEqual([2]);
     expect(pv.loaded).toEqual([]);
+  });
+});
+
+describe('touching: no wire needed', () => {
+  it('a lever right beside a saw powers it (preview and raid), and a plate beside one counts as feeding it', () => {
+    const c = build(
+      [
+        { id: 1, type: 'latch', x: 5, y: 3, rot: 0, config: { on: 1 } },
+        { id: 2, type: 'saw_blade', x: 6, y: 3, rot: 0 },
+        { id: 3, type: 'pressure_plate', x: 9, y: 3, rot: 0 },
+        { id: 4, type: 'spike_floor', x: 9, y: 4, rot: 0 },
+      ],
+      [],
+    );
+    const pv = powerPreview(day({ x: 14, y: 14 }), c);
+    expect(pv.leverPowered).toContain(2);
+    expect(pv.inputs.get(2)).toEqual({ c: 9, t: 0 });
+    expect(pv.otherFed).toContain(4);
+    const st = createSim(day({ x: 14, y: 14 }), c, { schedule: [] });
+    run(st, 4);
+    expect(st.parts[1]!.active).toBe(true);
+    expect(st.parts[1]!.input.c).toBe(9);
+  });
+});
+
+describe('zombies learn', () => {
+  it('a death makes that spot feared, and zombies that saw it turn wary (ones far off don\'t)', () => {
+    const c = build(
+      [
+        { id: 1, type: 'latch', x: 5, y: 3, rot: 0, config: { on: 1 } },
+        { id: 2, type: 'saw_blade', x: 6, y: 3, rot: 0 },
+      ],
+      [],
+    );
+    const st = createSim(day({ x: 14, y: 14 }), c, { schedule: [] });
+    const victim = spawnZombie(st, 'shambler', 6, 3);
+    victim.speed = 0; // stands on the saw
+    const near = spawnZombie(st, 'shambler', 6, 6);
+    const far = spawnZombie(st, 'shambler', 0, 14);
+    run(st, 40);
+    expect(victim.dead).toBe(true);
+    expect(st.danger[key(6, 3)]).toBeGreaterThan(0);
+    expect(near.ext.wary).toBe(1);
+    expect(far.ext.wary ?? 0).toBe(0);
+    // the wary field charges extra for stepping onto the feared tile: from beside it, the way on costs more
+    expect([key(6, 2), key(7, 3), key(6, 4)].some((k) => st.wfield[k]! > st.field[k]!)).toBe(true);
   });
 });

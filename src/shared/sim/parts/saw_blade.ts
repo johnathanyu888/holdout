@@ -1,13 +1,19 @@
 // Saw blade (needs strength 1). Constant power: spins non-stop, 60 DPS at full
 // power (6 per step, scaled by strength) to every zombie on its tile after a
-// 0.2s (2-step) spin-up. Tick power: one 0.5s (5-step) spin. Wears out.
+// 0.2s (2-step) spin-up. Tick power: one 0.5s (5-step) spin. Wears out: by the
+// damage it does, and a little every step it spins with nothing on it (so a saw
+// left running all raid on a lever burns itself out; a plate only runs it when
+// zombies come).
 
 
 import { registerPart } from '../core/registry';
+import { powerMul } from '../core/types';
 
 export const SAW_DAMAGE_PER_STEP = 6;
 export const SAW_SPIN_UP_STEPS = 2;
 export const SAW_TICK_STEPS = 5;
+/** Wear per step spinning empty, at full power (about 80s of idle spinning in all). */
+export const SAW_IDLE_WEAR = 1.5;
 const NEEDS = 1;
 
 registerPart({
@@ -16,7 +22,7 @@ registerPart({
   kind: 'action',
   needs: NEEDS,
   rotatable: false,
-  durability: 800,
+  durability: 1200,
   initState: () => ({ spin: 0, window: 0, lastT: 0 }),
   act(ctx, p, input) {
     const needs = NEEDS;
@@ -35,6 +41,8 @@ registerPart({
     p.active = true;
     p.s.spin = (p.s.spin ?? 0) + 1;
     if ((p.s.spin ?? 0) <= SAW_SPIN_UP_STEPS) return;
-    for (const z of ctx.zombiesOn(p.x, p.y)) ctx.damage(z, SAW_DAMAGE_PER_STEP, p.id);
+    const on = ctx.zombiesOn(p.x, p.y);
+    if (!on.length) ctx.wear(p, SAW_IDLE_WEAR * powerMul(p.s.pw ?? 0));
+    for (const z of on) ctx.damage(z, SAW_DAMAGE_PER_STEP, p.id);
   },
 });

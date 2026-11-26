@@ -1,68 +1,89 @@
-// "???", the mad wizard who designed every trap and circuit. Drawn in the game's
-// own flat .io style: bold dark outlines, flat fills with one shade tone each,
-// simple round shapes. A tall crooked hat with a lightning bolt, goggles up on
-// the brim, a big white beard, wild eyes, and a hand up with a spark.
+// "???", the mad wizard who designed every trap and circuit. A head-and-shoulders
+// bust in the game's flat .io style: bold dark outlines, flat fills with one
+// darker shade on the side away from the light (top left), simple round shapes.
+// A tall crooked hat with a lightning bolt and goggles on its brim, wild white
+// hair, a big wavy beard, one wide mad eye, and a robe with a gold collar and
+// a glowing amulet.
 
 const INK = '#1a1f24';
+const ROBE = '#6a4fd0';
+const ROBE_DARK = '#5440b0';
+const GOLD = '#f2c14e';
+const SKIN = '#f0c19a';
+const SKIN_DARK = '#dfa47c';
+const WHITE = '#f4f1ea';
+const WHITE_DARK = '#d8d3c8';
 
 export function Wizard() {
   return (
-    <svg viewBox="0 0 200 240" aria-hidden="true" class="wizard">
-      <g stroke={INK} stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-        {/* robe */}
-        <path d="M22 244 C26 200 54 184 100 184 C146 184 174 200 178 244 Z" fill="#6a4fd0" />
-        <path d="M100 184 C146 184 174 200 178 244 L140 244 C138 214 124 194 100 190 Z" fill="#5440b0" stroke="none" />
-        {/* raised arm and hand */}
-        <path d="M146 200 C162 190 170 172 170 152" fill="none" stroke-width="22" />
-        <path d="M146 200 C162 190 170 172 170 152" fill="none" stroke="#6a4fd0" stroke-width="13" />
-        <circle cx="171" cy="140" r="14" fill="#f0c19a" />
-        <path d="M166 128 L164 114 M175 127 L178 113" fill="none" stroke-width="10" />
-        <path d="M166 128 L164 114 M175 127 L178 113" fill="none" stroke="#f0c19a" stroke-width="5" />
-        {/* hair */}
-        <path d="M64 92 C44 90 38 108 46 118 C40 126 50 136 62 132 Z" fill="#f4f1ea" />
-        <path d="M136 92 C156 90 162 108 154 118 C160 126 150 136 138 132 Z" fill="#f4f1ea" />
+    <svg viewBox="0 0 200 210" aria-hidden="true" class="wizard">
+      <g stroke={INK} stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+        {/* robe: rounded shoulders */}
+        <path d="M14 214 C14 176 40 154 76 148 L124 148 C160 154 186 176 186 214 Z" fill={ROBE} />
+        <path d="M124 148 C160 154 186 176 186 214 L150 214 C148 186 138 166 118 156 Z" fill={ROBE_DARK} stroke="none" />
+        {/* collar: two lapels with gold edges */}
+        <path d="M72 148 L100 196 L82 200 L58 158 Z" fill={ROBE_DARK} />
+        <path d="M128 148 L100 196 L118 200 L142 158 Z" fill={ROBE_DARK} />
+        <path d="M72 148 L100 196 L128 148" fill="none" stroke={GOLD} stroke-width="5" />
+        {/* hair: wild tufts out from under the hat */}
+        <path d="M66 70 C46 66 36 80 42 92 C34 98 40 112 52 110 C48 120 58 128 68 120 Z" fill={WHITE} />
+        <path d="M134 70 C154 66 164 80 158 92 C166 98 160 112 148 110 C152 120 142 128 132 120 Z" fill={WHITE} />
+        {/* ears */}
+        <ellipse cx="66" cy="98" rx="7" ry="10" fill={SKIN} />
+        <ellipse cx="134" cy="98" rx="7" ry="10" fill={SKIN} />
         {/* face */}
-        <circle cx="100" cy="112" r="38" fill="#f0c19a" />
-        {/* beard */}
-        <path d="M64 116 C62 162 82 196 100 206 C118 196 138 162 136 116 C126 136 114 142 100 142 C86 142 74 136 64 116 Z" fill="#f4f1ea" />
-        <path d="M100 206 C118 196 138 162 136 116 C132 126 128 132 122 136 C124 164 114 186 100 206 Z" fill="#d9d5cc" stroke="none" />
-        {/* moustache */}
-        <path d="M100 128 C90 122 74 124 72 134 C82 132 90 136 100 134 C110 136 118 132 128 134 C126 124 110 122 100 128 Z" fill="#f4f1ea" />
+        <circle cx="100" cy="96" r="34" fill={SKIN} />
+        <path d="M120 70 C132 80 136 98 130 114 C126 104 124 88 112 76 Z" fill={SKIN_DARK} stroke="none" />
+        {/* beard: big and wavy, ending in three locks */}
+        <path d="M66 98 C62 130 72 158 86 170 Q92 164 100 178 Q108 164 114 170 C128 158 138 130 134 98 C126 118 114 124 100 124 C86 124 74 118 66 98 Z" fill={WHITE} />
+        <path d="M134 98 C138 130 128 158 114 170 Q110 166 106 168 C120 150 128 128 126 108 C130 106 132 102 134 98 Z" fill={WHITE_DARK} stroke="none" />
+        {/* moustache: two curls */}
+        <path d="M100 116 C92 108 78 108 72 116 C70 122 76 126 80 122 C86 120 94 122 100 122 Z" fill={WHITE} />
+        <path d="M100 116 C108 108 122 108 128 116 C130 122 124 126 120 122 C114 120 106 122 100 122 Z" fill={WHITE} />
         {/* nose */}
-        <ellipse cx="100" cy="120" rx="8" ry="7" fill="#e8a57f" />
-        {/* hat */}
-        <path d="M60 80 C70 52 82 30 100 14 C114 2 136 0 150 12 C132 14 122 28 120 48 C118 62 128 74 140 80 Z" fill="#6a4fd0" />
-        <path d="M120 48 C122 28 132 14 150 12 C138 6 120 6 108 16 C114 30 116 52 112 80 L140 80 C128 74 118 62 120 48 Z" fill="#5440b0" stroke="none" />
-        <rect x="42" y="74" width="116" height="16" rx="8" fill="#5440b0" />
-        <path d="M98 30 L88 50 H97 L91 66 L108 44 H99 Z" fill="#f2c14e" stroke-width="3.5" />
-        {/* goggles on the brim */}
-        <circle cx="84" cy="88" r="11" fill="#f2c14e" stroke-width="4" />
-        <circle cx="116" cy="88" r="11" fill="#f2c14e" stroke-width="4" />
-        <circle cx="84" cy="88" r="6" fill="#7fe0f0" stroke-width="3" />
-        <circle cx="116" cy="88" r="6" fill="#7fe0f0" stroke-width="3" />
+        <ellipse cx="100" cy="106" rx="8" ry="7" fill={SKIN_DARK} />
+        {/* hat: a tall cone leaning and flopping to the right */}
+        <path d="M62 64 C70 40 80 22 96 10 C110 0 132 -2 152 8 C134 10 122 20 118 36 C114 50 124 58 138 64 Z" fill={ROBE} />
+        <path d="M118 36 C122 20 134 10 152 8 C140 2 124 2 110 10 C116 22 116 44 112 64 L138 64 C124 58 114 50 118 36 Z" fill={ROBE_DARK} stroke="none" />
+        <path d="M66 58 C88 64 112 64 134 58 L136 66 C112 72 88 72 64 66 Z" fill={GOLD} />
+        <ellipse cx="100" cy="68" rx="60" ry="10" fill={ROBE_DARK} />
+        <path d="M100 18 L90 36 H98 L92 52 L110 30 H101 Z" fill={GOLD} stroke-width="3.5" />
+        {/* goggles pushed up on the brim */}
+        <path d="M70 76 C84 72 116 72 130 76" fill="none" stroke-width="6" />
+        <circle cx="86" cy="76" r="10" fill={GOLD} stroke-width="4" />
+        <circle cx="114" cy="76" r="10" fill={GOLD} stroke-width="4" />
+        <circle cx="86" cy="76" r="5.5" fill="#7fe0f0" stroke-width="3" />
+        <circle cx="114" cy="76" r="5.5" fill="#7fe0f0" stroke-width="3" />
+        {/* amulet below the beard */}
+        <circle cx="100" cy="190" r="9" fill={GOLD} stroke-width="4" />
+        <circle cx="100" cy="190" r="4.5" fill="#7fe0f0" stroke-width="2.5" class="wiz-spark" />
       </g>
-      {/* goggle glints */}
-      <circle cx="82" cy="86" r="2" fill="#fff" />
-      <circle cx="114" cy="86" r="2" fill="#fff" />
-      {/* brows: one cocked high */}
-      <path d="M78 104 L94 100" stroke={INK} stroke-width="5" stroke-linecap="round" />
-      <path d="M106 98 L122 92" stroke={INK} stroke-width="5" stroke-linecap="round" />
-      {/* eyes: one small, one wide and mad */}
-      <circle cx="86" cy="110" r="4.5" fill={INK} />
-      <circle cx="114" cy="108" r="8" fill="#fff" stroke={INK} stroke-width="4" />
-      <circle cx="115" cy="109" r="3.5" fill={INK} />
-      <circle cx="87.5" cy="108.5" r="1.4" fill="#fff" />
-      {/* grin */}
-      <path d="M88 140 C94 148 106 148 112 140 Z" fill="#7a2f2a" stroke={INK} stroke-width="4" stroke-linejoin="round" />
-      {/* hat stars */}
-      <circle cx="80" cy="60" r="2.5" fill="#f2c14e" />
-      <circle cx="132" cy="24" r="2" fill="#f2c14e" />
-      {/* the spark in his hand, and off the hat's tip */}
-      <g class="wiz-spark" stroke-linecap="round" stroke-linejoin="round" fill="none">
-        <circle cx="171" cy="104" r="12" fill="#7fe0f0" opacity="0.35" />
-        <path d="M168 112 L174 102 L168 100 L174 90" stroke="#d8fbff" stroke-width="3.5" />
-        <path d="M150 12 L160 6 M150 12 L160 16 M150 12 L152 2" stroke="#f2c14e" stroke-width="3.5" />
+      {/* goggle glints and gold highlights */}
+      <circle cx="84" cy="74" r="1.8" fill="#fff" />
+      <circle cx="112" cy="74" r="1.8" fill="#fff" />
+      <path d="M70 61 C86 66 98 66 110 65" stroke="#ffe39a" stroke-width="2" fill="none" stroke-linecap="round" />
+      {/* brows: one cocked high in surprise */}
+      <path d="M76 90 C80 86 88 85 94 88" stroke={INK} stroke-width="5" fill="none" stroke-linecap="round" />
+      <path d="M106 84 C112 78 120 78 126 82" stroke={INK} stroke-width="5" fill="none" stroke-linecap="round" />
+      {/* eyes: one small and squinting, one wide and staring */}
+      <circle cx="86" cy="97" r="4.2" fill={INK} />
+      <circle cx="87.3" cy="95.6" r="1.3" fill="#fff" />
+      <circle cx="114" cy="95" r="8" fill="#fff" stroke={INK} stroke-width="4" />
+      <circle cx="115" cy="96" r="3.6" fill={INK} />
+      <circle cx="116.4" cy="94.4" r="1.2" fill="#fff" />
+      {/* a grin peeking out under the moustache */}
+      <path d="M90 126 C95 133 105 133 110 126 Z" fill="#7a2f2a" stroke={INK} stroke-width="3.5" stroke-linejoin="round" />
+      {/* cheeks */}
+      <circle cx="78" cy="110" r="5" fill="#e88a7a" opacity="0.45" />
+      <circle cx="124" cy="108" r="5" fill="#e88a7a" opacity="0.45" />
+      {/* stars on the hat and robe */}
+      <g fill={GOLD}>
+        <circle cx="82" cy="46" r="2.4" />
+        <circle cx="130" cy="16" r="2" />
+        <circle cx="40" cy="190" r="2.6" />
+        <circle cx="162" cy="184" r="2.2" />
       </g>
+      <path d="M152 8 L162 2 M152 8 L162 14 M152 8 L154 -2" stroke={GOLD} stroke-width="3.5" stroke-linecap="round" class="wiz-spark" />
     </svg>
   );
 }

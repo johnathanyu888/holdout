@@ -1,21 +1,28 @@
-// Sandbox build generator: given the current build and a number of zombies, it
-// adds to the build until a raid of that many zombies is cleared without the
-// house being touched, checking every attempt by running the real sim.
+// Build generator (sandbox): with only the day's own kit and materials, finds the
+// smallest build it can that clears a wave of n zombies without the house being
+// touched. Every attempt is checked by running the real sim, which is
+// deterministic, so a build that wins here wins the same way when you press Fight.
 //
-// How it builds: it runs the raid and counts how much zombie traffic crosses
-// each tile (with extra weight on the route of whichever zombie reached the
-// house). Then it puts saw blades on the busiest open tiles of those routes, each
-// with power: either a live wire already beside it, or a short spur of wire to a
-// lever switched on (levers power any number of parts, and don't use an inlet
-// slot). Saws don't block, so the zombies keep their routes and walk through more
-// and more blades, until a run comes back clean. Since the sim is deterministic,
-// the same wave in the sandbox plays out exactly as it did here.
+// How it searches:
+//   1. Funnels. It tries the open map, and walls ringed round the house (2 or 3
+//      tiles out) with one gap, on each side in turn: every zombie then has to
+//      come through that gap, so a few traps can cover them all.
+//   2. Traps where they walk. For each funnel it runs the raid, counts how many
+//      zombie-steps land on each tile, and puts saws (then spikes) on the busiest
+//      open tiles. Each trap gets power the cheap way: a pressure plate just up
+//      the path from it (with a tile of wire between), so it only runs, and only
+//      wears, while zombies come by; failing that, the lever.
+//      Then it runs the raid again and repeats until it's cleared or the kit
+//      runs out.
+//   3. Smallest wins. Of the funnels that clear the wave, it keeps the one that
+//      uses the fewest things, then takes away every part, wire and wall the win
+//      doesn't need, re-checking each removal with the sim.
 
 import { GRID, TILE_COUNT, edgeDistance, inLawn, key } from '../grid';
-import { buildSchedule, createSim, powerPreview, step } from '../sim';
+import { buildSchedule, createSim, step } from '../sim';
 import type { Contraption } from '../types/build';
 import type { DayConfig, SpawnSpec } from '../types/day';
-import { checkHouse, eraseAt, occupantAt, placeHouse, placePart, placeWall, placeWires } from './rules';
+import { WALL_COST, checkHouse, eraseAt, occupantAt, placeHouse, placePart, placeWall, placeWires, remaining } from './rules';
 
 /** The spawn spec for a wave of `n` shamblers, in the day's pattern (groups from every side). */
 export function waveSpawns(day: DayConfig, n: number): SpawnSpec {
@@ -36,8 +43,8 @@ export interface RunReport {
   total: number;
   /** Zombie-steps spent on each tile. */
   traffic: Float32Array;
-  /** Tiles the zombie that reached the house walked over. */
-  breach: Set<number>;
+  /** Distance to the house along the zombies' paths, per tile (bigger = further up the path). */
+  field: Int32Array;
 }
 
 /** Runs the wave against a build and reports what happened. */
@@ -45,7 +52,8 @@ export function runWave(day: DayConfig, c: Contraption, n: number): RunReport {
   const d = waveDay(day, n);
   const st = createSim(d, c, { schedule: buildSchedule(d.spawns) });
   const traffic = new Float32Array(TILE_COUNT);
-  const walked = new Map<number, Set<number>>();
+  step(st);
+  const field = Int32Array.from(st.field);
   while (st.outcome === 'running') {
     step(st);
     for (const z of st.zombies) {
@@ -55,31 +63,25 @@ export function runWave(day: DayConfig, c: Contraption, n: number): RunReport {
       if (!inLawn(x, y)) continue;
       const k = key(x, y);
       traffic[k] = (traffic[k] ?? 0) + 1;
-      let w = walked.get(z.id);
-      if (!w) walked.set(z.id, (w = new Set()));
-      w.add(k);
     }
   }
-  const breachBy = st.stats.breachBy;
-  return {
-    won: st.outcome === 'won',
-    killed: st.stats.killed,
-    total: n,
-    traffic,
-    breach: breachBy !== null ? (walked.get(breachBy) ?? new Set()) : new Set(),
-  };
+  return { won: st.outcome === 'won', killed: st.stats.killed, total: n, traffic, field };
 }
 
 export interface GenProgress {
+  /** Sim runs so far. */
   attempt: number;
+  /** What it's doing, in a few words. */
+  stage: string;
   report: RunReport;
   c: Contraption;
+  /** Finished, and the build clears the wave. */
   done: boolean;
 }
 
-/** Inside the lawn and off its edge row: zombies walk in over the edge tiles, so nothing goes there. */
-function inner(x: number, y: number): boolean {
-  return inLawn(x, y) && edgeDistance(x, y) >= 1;
+/** Things a build uses (parts, wire tiles, walls): what the generator keeps small. */
+export function buildSize(c: Contraption): number {
+  return c.parts.length + c.wires.length + c.walls.length;
 }
 
 const N4: [number, number][] = [
@@ -88,6 +90,13 @@ const N4: [number, number][] = [
   [0, 1],
   [-1, 0],
 ];
+
+/** Inside the lawn and off its edge row: zombies walk in over the edge tiles, so nothing goes there. */
+function inner(x: number, y: number): boolean {
+  return inLawn(x, y) && edgeDistance(x, y) >= 1;
+}
+
+const isEmpty = (day: DayConfig, c: Contraption, x: number, y: number) => inner(x, y) && occupantAt(day, c, x, y).kind === 'empty';
 
 /** Where the house goes if there isn't one yet: the open tile nearest the middle. */
 function centreHouse(day: DayConfig, c: Contraption): Contraption {
@@ -105,129 +114,274 @@ function centreHouse(day: DayConfig, c: Contraption): Contraption {
 }
 
 /**
- * The core of the defence, in rings around the house (only on open tiles):
- *   ring 1: saw blades (the last thing before the door)
- *   ring 2: a loop of wire, with a lever switched on at each corner
- *   ring 3: saw blades, fed by ring 2 (stone walls on the corners, which no wire reaches)
- *   ring 4: another wire loop with corner levers
- *   ring 5: saw blades fed by ring 4 (walls on the corners)
- * so every zombie walks through three rings of spinning blades.
+ * Walls ringed round the house, `r` tiles out, with one gap on side `side`
+ * (0 N, 1 E, 2 S, 3 W). Stone goes beside the gap (where the crowd presses),
+ * wood elsewhere, while there's material. Null if it can't close the ring.
  */
-export function fortress(day: DayConfig, c: Contraption, rings = 5): Contraption {
-  if (!c.house) return c;
-  const hx = c.house.x;
-  const hy = c.house.y;
-  const ring = (d: number) => {
-    const out: [number, number, boolean][] = [];
-    for (let dy = -d; dy <= d; dy++)
-      for (let dx = -d; dx <= d; dx++)
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === d) out.push([hx + dx, hy + dy, Math.abs(dx) === d && Math.abs(dy) === d]);
-    return out;
-  };
-  let next = c;
-  const open = (x: number, y: number) => inner(x, y) && occupantAt(day, next, x, y).kind === 'empty';
-  const put = (r: { ok: true; c: Contraption } | { ok: false }) => {
-    if (r.ok) next = r.c;
-  };
-  for (let d = 1; d <= rings; d++) {
-    const wireRing = d % 2 === 0;
-    for (const [x, y, corner] of ring(d)) {
-      if (!open(x, y)) continue;
-      if (wireRing) put(corner ? placePart(day, next, 'latch', x, y, 0, { on: 1 }) : placeWires(day, next, [{ x, y }]));
-      else if (corner && d > 1) put(placeWall(day, next, 'stone', x, y));
-      else put(placePart(day, next, 'saw_blade', x, y));
+function funnel(day: DayConfig, c: Contraption, r: number, side: number): Contraption | null {
+  if (!c.house) return null;
+  const [gx, gy] = N4[side] as [number, number];
+  const gap = { x: c.house.x + gx * r, y: c.house.y + gy * r };
+  const ring: { x: number; y: number; near: number }[] = [];
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = c.house.x + dx;
+      const y = c.house.y + dy;
+      if (x === gap.x && y === gap.y) continue;
+      ring.push({ x, y, near: Math.abs(x - gap.x) + Math.abs(y - gap.y) });
     }
+  ring.sort((a, b) => a.near - b.near);
+  let next = c;
+  for (const t of ring) {
+    const o = inLawn(t.x, t.y) ? occupantAt(day, next, t.x, t.y).kind : 'edge';
+    if (o === 'rock' || o === 'fixture' || o === 'wall') continue; // already solid
+    if (o !== 'empty' || !inner(t.x, t.y)) return null; // can't close it here
+    const left = remaining(day, next).materials;
+    const mat = left.stone >= WALL_COST && t.near <= 2 ? 'stone' : left.wood >= WALL_COST ? 'wood' : left.stone >= WALL_COST ? 'stone' : null;
+    if (!mat) return null;
+    const w = placeWall(day, next, mat, t.x, t.y);
+    if (!w.ok) return null;
+    next = w.c;
+  }
+  // the gap itself has to be open ground
+  return isEmpty(day, next, gap.x, gap.y) ? next : null;
+}
+
+/**
+ * A kill lane: the walled ring 2 tiles out (gap on `side`), plus a lane walled on
+ * both sides running out from the gap, so every zombie walks one straight line of
+ * tiles into the house. Along that line, counting out from the house: traps on
+ * the odd tiles, pressure plates on the even ones (the gap is a plate). Each plate
+ * touches the trap either side of it, so the zombie stepping on it switches on
+ * the trap it's about to cross and the one it just left, and nothing runs (or
+ * wears) between waves. No wire at all.
+ */
+function killLane(day: DayConfig, c: Contraption, side: number): Contraption | null {
+  const ring = funnel(day, c, 2, side);
+  if (!ring || !ring.house) return null;
+  let next: Contraption = ring;
+  const house = ring.house;
+  const [dx, dy] = N4[side] as [number, number];
+  const hx = house.x;
+  const hy = house.y;
+  // the lane's walls, out from the ring, while there's room and material
+  let len = 2;
+  for (let k = 3; ; k++) {
+    const x = hx + dx * k;
+    const y = hy + dy * k;
+    if (!isEmpty(day, next, x, y)) break;
+    let ok = true;
+    for (const sgn of [-1, 1]) {
+      const wx = x + -dy * sgn;
+      const wy = y + dx * sgn;
+      const o = inLawn(wx, wy) ? occupantAt(day, next, wx, wy).kind : 'edge';
+      if (o === 'wall' || o === 'rock' || o === 'fixture') continue;
+      const left = remaining(day, next).materials;
+      const mat = left.stone >= WALL_COST ? 'stone' : left.wood >= WALL_COST ? 'wood' : null;
+      const w = mat && inner(wx, wy) && o === 'empty' ? placeWall(day, next, mat, wx, wy) : null;
+      if (!w || !w.ok) {
+        ok = false;
+        break;
+      }
+      next = w.c;
+    }
+    if (!ok) break;
+    len = k;
+  }
+  // traps on odd tiles (spikes nearest the door, then saws), plates on even ones
+  for (let k = 1; k <= len + 1; k++) {
+    const x = hx + dx * k;
+    const y = hy + dy * k;
+    if (!isEmpty(day, next, x, y)) break;
+    const left = remaining(day, next).parts;
+    let type: string | null;
+    if (k % 2 === 0) type = (left.pressure_plate ?? 0) > 0 ? 'pressure_plate' : null;
+    else if (k === 1) type = (left.spike_floor ?? 0) > 0 ? 'spike_floor' : (left.saw_blade ?? 0) > 0 ? 'saw_blade' : null;
+    else type = (left.saw_blade ?? 0) > 0 ? 'saw_blade' : (left.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+    if (!type) break;
+    const p = placePart(day, next, type, x, y);
+    if (!p.ok) break;
+    next = p.c;
   }
   return next;
 }
 
-/** How many saw blades have power. */
-function poweredSaws(day: DayConfig, c: Contraption): number {
-  const pv = powerPreview(day, c);
-  return c.parts.filter((p) => p.type === 'saw_blade' && (pv.inputs.get(p.id)?.c ?? 0) > 0).length;
+/** Wire tiles joined (through other wire) to something that makes power: a plate, a lever, a battery or the inlet. */
+function feedingWires(day: DayConfig, c: Contraption): Set<number> {
+  const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
+  const sources = [
+    key(day.inlet.x, day.inlet.y),
+    ...c.parts.filter((p) => p.type === 'pressure_plate' || p.type === 'latch' || p.type === 'battery').map((p) => key(p.x, p.y)),
+  ];
+  const out = new Set<number>();
+  const queue: number[] = [];
+  const visit = (x: number, y: number) => {
+    const k = key(x, y);
+    if (inLawn(x, y) && wires.has(k) && !out.has(k)) {
+      out.add(k);
+      queue.push(k);
+    }
+  };
+  for (const s of sources) {
+    const sx = s % GRID;
+    const sy = (s - sx) / GRID;
+    for (const [dx, dy] of N4) visit(sx + dx, sy + dy);
+  }
+  while (queue.length) {
+    const k = queue.pop() as number;
+    const x = k % GRID;
+    const y = (k - x) / GRID;
+    for (const [dx, dy] of N4) visit(x + dx, y + dy);
+  }
+  return out;
 }
 
 /**
- * Adds one powered saw on tile (x, y): fed by a live wire beside it if there is
- * one, else by a new wire spur to a lever that's switched on. `quiet(k)` ranks
- * tiles for the wire and lever (lower = fewer zombies walk there). Null if it
- * doesn't fit.
+ * Puts one powered trap on (x, y): a saw if any are left, else spikes. Power, in
+ * order of preference (cheapest first): a powered wire or a plate/lever already
+ * touching it; a new plate touching it, on the tile just up the path (so it runs
+ * only while zombies come); the same with a tile of wire between; the lever
+ * (switched on) touching it, or one wire away. Null if it can't.
  */
-function addSaw(day: DayConfig, c: Contraption, x: number, y: number, live: Uint8Array, quiet: (k: number) => number): Contraption | null {
-  const empty = (tx: number, ty: number) => inner(tx, ty) && occupantAt(day, c, tx, ty).kind === 'empty';
-  // A busy wire tile (zombies stand on it, say, punching a wall) can become a saw,
-  // as long as every saw that had power still has it and the new one gets some.
-  if (inner(x, y) && occupantAt(day, c, x, y).kind === 'wire') {
-    const before = poweredSaws(day, c);
-    const e = eraseAt(day, c, x, y);
-    if (!e.ok) return null;
-    const p = placePart(day, e.c, 'saw_blade', x, y);
-    if (!p.ok) return null;
-    return poweredSaws(day, p.c) > before ? p.c : null;
-  }
-  if (!empty(x, y)) return null;
-  const placed = placePart(day, c, 'saw_blade', x, y);
+function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunReport): Contraption | null {
+  if (!isEmpty(day, c, x, y)) return null;
+  const left = remaining(day, c).parts;
+  const type = (left.saw_blade ?? 0) > 0 ? 'saw_blade' : (left.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+  if (!type) return null;
+  const placed = placePart(day, c, type, x, y);
   if (!placed.ok) return null;
-  let next = placed.c;
-  // already a live wire beside it: nothing else needed
-  if (N4.some(([dx, dy]) => inLawn(x + dx, y + dy) && (live[key(x + dx, y + dy)] ?? 0) > 0)) return next;
-  const byQuiet = (tiles: [number, number][]) => tiles.sort((a, b) => quiet(key(a[0], a[1])) - quiet(key(b[0], b[1])));
-  const spots = byQuiet(N4.map(([dx, dy]) => [x + dx, y + dy] as [number, number]).filter(([tx, ty]) => empty(tx, ty)));
+  const next = placed.c;
+  const fed = feedingWires(day, next);
+  if (N4.some(([dx, dy]) => fed.has(key(x + dx, y + dy)))) return next;
+  const SOURCES = ['pressure_plate', 'latch', 'battery'];
+  if (N4.some(([dx, dy]) => next.parts.some((p) => p.x === x + dx && p.y === y + dy && SOURCES.includes(p.type)))) return next;
+  const traffic = (k: number) => rep.traffic[k] ?? 0;
+  const up = (k: number) => rep.field[k] ?? 0;
+  const here = up(key(x, y));
+  const besideTrap = N4.map(([dx, dy]) => [x + dx, y + dy] as [number, number]).filter(([sx, sy]) => isEmpty(day, next, sx, sy));
+  // a plate touching it, up the path
+  if ((remaining(day, next).parts.pressure_plate ?? 0) > 0) {
+    const plate = besideTrap
+      .filter(([sx, sy]) => up(key(sx, sy)) > here && traffic(key(sx, sy)) > 0)
+      .sort((a, b) => traffic(key(b[0], b[1])) - traffic(key(a[0], a[1])))[0];
+    if (plate) {
+      const p = placePart(day, next, 'pressure_plate', plate[0], plate[1]);
+      if (p.ok) return p.c;
+    }
+  }
+  // the wire tile beside the trap: the quietest one
+  const spots = N4.map(([dx, dy]) => [x + dx, y + dy] as [number, number])
+    .filter(([wx, wy]) => isEmpty(day, next, wx, wy))
+    .sort((a, b) => traffic(key(a[0], a[1])) - traffic(key(b[0], b[1])));
   for (const [wx, wy] of spots) {
-    const lever = byQuiet(
-      N4.map(([dx, dy]) => [wx + dx, wy + dy] as [number, number]).filter(
-        ([lx, ly]) => !(lx === x && ly === y) && inner(lx, ly) && occupantAt(day, next, lx, ly).kind === 'empty',
-      ),
-    )[0];
-    if (!lever) continue;
     const w = placeWires(day, next, [{ x: wx, y: wy }]);
     if (!w.ok) continue;
-    const l = placePart(day, w.c, 'latch', lever[0], lever[1], 0, { on: 1 });
-    if (!l.ok) continue;
-    next = l.c;
-    return next;
+    const around = N4.map(([dx, dy]) => [wx + dx, wy + dy] as [number, number]).filter(
+      ([sx, sy]) => !(sx === x && sy === y) && isEmpty(day, w.c, sx, sy),
+    );
+    const rest = remaining(day, w.c).parts;
+    // a plate up the path, on the busiest tile there
+    if ((rest.pressure_plate ?? 0) > 0) {
+      const plate = around
+        .filter(([sx, sy]) => up(key(sx, sy)) > here && traffic(key(sx, sy)) > 0)
+        .sort((a, b) => traffic(key(b[0], b[1])) - traffic(key(a[0], a[1])))[0];
+      if (plate) {
+        const p = placePart(day, w.c, 'pressure_plate', plate[0], plate[1]);
+        if (p.ok) return p.c;
+      }
+    }
+    // else the lever: touching the trap if there's room, else beside this wire
+    if ((rest.latch ?? 0) > 0) {
+      const touch = besideTrap.filter(([sx, sy]) => isEmpty(day, next, sx, sy)).sort((a, b) => traffic(key(a[0], a[1])) - traffic(key(b[0], b[1])))[0];
+      if (touch) {
+        const l = placePart(day, next, 'latch', touch[0], touch[1], 0, { on: 1 });
+        if (l.ok) return l.c;
+      }
+      const spot = around.sort((a, b) => traffic(key(a[0], a[1])) - traffic(key(b[0], b[1])))[0];
+      if (spot) {
+        const l = placePart(day, w.c, 'latch', spot[0], spot[1], 0, { on: 1 });
+        if (l.ok) return l.c;
+      }
+    }
   }
   return null;
 }
 
 /**
- * Builds up a defence against `n` zombies, one attempt per call of the returned
- * iterator's next() (so the caller can keep its page responsive between them).
- * Stops when a run is won, or after `maxAttempts`.
+ * Generates a build for `n` zombies from the day's kit, starting from `base`
+ * (its house is kept if it has one; everything else is built fresh). One sim run
+ * per next(), so a page can stay responsive between them.
  */
-export function* generateDefence(day: DayConfig, base: Contraption, n: number, maxAttempts = 60): Generator<GenProgress, GenProgress> {
-  let c = centreHouse(day, base);
-  // Start from the fortress unless it's already strong enough without it.
-  if (!runWave(day, c, n).won) c = fortress(day, c);
-  let last: GenProgress | null = null;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (!c.house) break;
-    const report = runWave(day, c, n);
-    last = { attempt, report, c, done: report.won };
-    if (report.won) return last;
-    yield last;
-    // Rank the open tiles by traffic, the breaching zombie's route counting triple.
-    const score = (k: number) => (report.traffic[k] ?? 0) * (report.breach.has(k) ? 3 : 1);
-    const hk = key(c.house.x, c.house.y);
-    const tiles: number[] = [];
-    for (let k = 0; k < TILE_COUNT; k++) if (k !== hk && (report.traffic[k] ?? 0) > 0) tiles.push(k);
-    tiles.sort((a, b) => score(b) - score(a));
-    // More saws per attempt the more zombies got through.
-    const want = Math.min(8, 2 + Math.floor((report.total - report.killed) / 4));
-    let added = 0;
-    for (const k of tiles) {
-      if (added >= want) break;
-      const x = k % GRID;
-      const y = (k - x) / GRID;
-      const live = powerPreview(day, c).powerC;
-      const next = addSaw(day, c, x, y, live, (q) => report.traffic[q] ?? 0);
-      if (next) {
-        c = next;
-        added++;
+export function* generateDefence(day: DayConfig, base: Contraption, n: number): Generator<GenProgress, GenProgress> {
+  const start = centreHouse(day, { house: base.house, parts: [], wires: [], walls: [], nextId: base.nextId });
+  let runs = 0;
+  type Found = { c: Contraption; report: RunReport };
+  let best: Found | null = null;
+  let closest: Found | null = null;
+  const better = (a: Found, b: Found | null) =>
+    !b || (a.report.won && !b.report.won) || (a.report.won === b.report.won && (a.report.won ? buildSize(a.c) < buildSize(b.c) : a.report.killed > b.report.killed));
+
+  // 1 + 2: each funnel, filled with traps until it holds or the kit runs out
+  const funnels: { name: string; c: Contraption | null }[] = [
+    ...[0, 1, 2, 3].map((s) => ({ name: `kill lane ${'NESW'[s]}`, c: killLane(day, start, s) })),
+    { name: 'open map', c: start },
+    ...[2, 3].flatMap((r) => [0, 1, 2, 3].map((s) => ({ name: `walls ${r} out, gap ${'NESW'[s]}`, c: funnel(day, start, r, s) }))),
+  ];
+  for (const f of funnels) {
+    if (!f.c) continue;
+    let c = f.c;
+    for (let round = 0; round < 25; round++) {
+      const report = runWave(day, c, n);
+      runs++;
+      const cur = { c, report };
+      if (better(cur, closest)) closest = cur;
+      yield { attempt: runs, stage: f.name, report, c, done: false };
+      if (report.won) {
+        if (better(cur, best)) best = cur;
+        break;
       }
+      // a build already as big as the best win can't beat it
+      if (best && buildSize(c) >= buildSize(best.c)) break;
+      const hk = c.house ? key(c.house.x, c.house.y) : -1;
+      const tiles: number[] = [];
+      for (let k = 0; k < TILE_COUNT; k++) if (k !== hk && (report.traffic[k] ?? 0) > 0) tiles.push(k);
+      tiles.sort((a, b) => (report.traffic[b] ?? 0) - (report.traffic[a] ?? 0));
+      let added = 0;
+      for (const k of tiles) {
+        if (added >= 2) break;
+        const x = k % GRID;
+        const next = addTrap(day, c, x, (k - x) / GRID, report);
+        if (next) {
+          c = next;
+          added++;
+        }
+      }
+      if (!added) break; // kit spent, or nowhere left to put a trap
     }
-    if (!added) break; // nowhere left to put anything
   }
-  const report = last?.report ?? runWave(day, c, n);
-  return { attempt: last?.attempt ?? 0, report, c, done: report.won };
+
+  if (!best) {
+    const r = closest ?? { c: start, report: runWave(day, start, n) };
+    return { attempt: runs, stage: 'no build clears it with this kit', report: r.report, c: r.c, done: false };
+  }
+
+  // 3: take away everything the win doesn't need
+  let c = best.c;
+  let report = best.report;
+  const tryWithout = function* (x: number, y: number): Generator<GenProgress, void> {
+    const e = eraseAt(day, c, x, y);
+    if (!e.ok) return;
+    const r = runWave(day, e.c, n);
+    runs++;
+    yield { attempt: runs, stage: 'trimming', report: r, c: e.c, done: false };
+    if (r.won) {
+      c = e.c;
+      report = r;
+    }
+  };
+  for (const p of [...c.parts].reverse()) yield* tryWithout(p.x, p.y);
+  for (const w of [...c.walls]) yield* tryWithout(w.x, w.y);
+  for (const w of [...c.wires]) yield* tryWithout(w.x, w.y);
+  return { attempt: runs, stage: 'done', report, c, done: true };
 }

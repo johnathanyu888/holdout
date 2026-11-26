@@ -1,7 +1,8 @@
 // Piston (action, needs 1, rotatable). Shoves every zombie on the tile in front
-// of it one tile further on, in the direction it faces. If a wall, rock or the
-// lawn edge is in the way, the zombie slams into it instead and takes 20; a
-// normal shove does 10 (both scaled by strength).
+// of it two tiles further on, in the direction it faces, and stuns it for 1s
+// (it can't move). If a wall, rock or the lawn edge stops it short, it slams
+// into it and takes 30; a clean shove does 10 (both scaled by strength).
+// Shove them onto a saw or spikes and they sit there, stunned, being cut.
 //  Steady power: armed. It fires whenever a zombie is on the front tile, then
 //    needs 1s (10 steps) to reset.
 //  Tick: one shot on the rising edge, if anything is in front.
@@ -13,7 +14,11 @@ import { GRID, key } from '../../grid';
 import { registerPart } from '../core/registry';
 import { powerMul } from '../core/types';
 
-export const PISTON_SLAM = 20;
+export const PISTON_SLAM = 30;
+/** Tiles a shove moves a zombie. */
+export const PISTON_REACH = 2;
+/** Steps a shoved zombie stands dazed (1s). */
+export const PISTON_STUN = 10;
 /** Every shove hurts a little too (scaled by strength). */
 export const PISTON_SHOVE = 10;
 export const PISTON_COOLDOWN = 10;
@@ -48,12 +53,19 @@ registerPart({
       p.s.cool = PISTON_COOLDOWN;
       p.s.show = SHOW_STEPS;
       ctx.emit({ type: 'partFired', partId: p.id });
-      const tx = fx + dx;
-      const ty = fy + dy;
       const st = ctx.state;
-      const blocked = tx < 0 || ty < 0 || tx >= GRID || ty >= GRID || (st.wallHp[key(tx, ty)] ?? 0) > 0;
+      const blockedAt = (n: number) => {
+        const tx = fx + dx * n;
+        const ty = fy + dy * n;
+        return tx < 0 || ty < 0 || tx >= GRID || ty >= GRID || (st.wallHp[key(tx, ty)] ?? 0) > 0;
+      };
+      // how far it can go: up to PISTON_REACH tiles, stopping short of anything solid
+      let reach = 0;
+      while (reach < PISTON_REACH && !blockedAt(reach + 1)) reach++;
+      const slam = reach < PISTON_REACH;
       for (const z of inFront) {
-        if (blocked) {
+        z.ext.stun = PISTON_STUN;
+        if (reach === 0) {
           ctx.damage(z, PISTON_SLAM, p.id);
           continue;
         }
@@ -65,10 +77,10 @@ registerPart({
           z.ext.pfx = fromX;
           z.ext.pfy = fromY;
         }
-        z.x += dx;
-        z.y += dy;
+        z.x += dx * reach;
+        z.y += dy * reach;
         ctx.emit({ type: 'push', id: z.id, partId: p.id, fromX, fromY, x: z.x, y: z.y });
-        ctx.damage(z, PISTON_SHOVE, p.id);
+        ctx.damage(z, slam ? PISTON_SLAM : PISTON_SHOVE, p.id);
       }
       ctx.wear(p, PISTON_WEAR * powerMul(p.s.pw ?? 0));
     }

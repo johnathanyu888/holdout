@@ -16,7 +16,7 @@ import type { Contraption, WallMaterial } from '../../types/build';
 import type { DayConfig } from '../../types/day';
 import type { SimEvent } from './events';
 import { DIRS, FIELD_INF, computeBashField, computeField, nextTile } from './pathing';
-import { type Source, flood, floodLayer, inputAt, inputFromSides, sideKey } from './power';
+import { type Source, flood, floodLayer, inputAt, inputFromSides, neighbours4, sideKey } from './power';
 import { ROCK_HP, rockTiles } from '../../build/rocks';
 import { hasPartDef, partDef, zombieDef } from './registry';
 import { seedRng } from './rng';
@@ -125,6 +125,9 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     scheduleIdx: 0,
     field: new Int32Array(TILE_COUNT),
     fieldDirty: true,
+    danger: new Int16Array(TILE_COUNT),
+    wfield: new Int32Array(TILE_COUNT),
+    dangerDirty: false,
     outcome: 'running',
     stats: { spawned: 0, killed: 0, breachBy: null },
     activate: [],
@@ -134,6 +137,8 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
 }
 
 function refreshField(st: SimState): void {
+  if (st.fieldDirty || st.dangerDirty) computeField(st.wallHp, st.house.x, st.house.y, st.wfield, st.danger);
+  st.dangerDirty = false;
   if (!st.fieldDirty) return;
   computeField(st.wallHp, st.house.x, st.house.y, st.field);
   // Breaking through: a wall costs more the tougher it is; rocks and solid parts never give.
@@ -186,9 +191,42 @@ function makeCtx(st: SimState, events: SimEvent[]): SimCtx {
         z.dead = true;
         st.stats.killed++;
         events.push({ type: 'death', id: z.id, partId, x: z.x, y: z.y });
+        learnFromDeath(st, z);
       }
     },
   };
+}
+
+/** Zombies this close (tiles) to one that dies see it, and steer clear of that spot from then on. */
+export const WITNESS_RANGE = 5;
+/** Path cost added to the tile a zombie died on (a straight step costs 10), and half that around it. */
+export const DEATH_FEAR = 40;
+const MAX_FEAR = 200;
+
+/**
+ * A zombie died: the tile it died on (and the tiles round it) become feared, and
+ * every zombie close enough to see it turns wary. Wary zombies path with the fear
+ * counted in, so they take another way round if there's one not much longer; if
+ * there isn't, they still come through.
+ */
+function learnFromDeath(st: SimState, dead: Zombie): void {
+  const cx = Math.floor(dead.x);
+  const cy = Math.floor(dead.y);
+  if (cx < 0 || cy < 0 || cx >= GRID || cy >= GRID) return;
+  for (const [dx, dy, w] of [[0, 0, 1], [1, 0, 0.5], [-1, 0, 0.5], [0, 1, 0.5], [0, -1, 0.5]] as const) {
+    const x = cx + dx;
+    const y = cy + dy;
+    if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+    const k = key(x, y);
+    st.danger[k] = Math.min(MAX_FEAR, (st.danger[k] as number) + Math.round(DEATH_FEAR * w));
+  }
+  st.dangerDirty = true;
+  for (const z of st.zombies) {
+    if (z.dead || z.ext.enter) continue;
+    const ddx = z.x - dead.x;
+    const ddy = z.y - dead.y;
+    if (ddx * ddx + ddy * ddy <= WITNESS_RANGE * WITNESS_RANGE) z.ext.wary = 1;
+  }
 }
 
 /** How far out in the forest (tiles past the lawn edge) walking-in zombies start. */
@@ -324,6 +362,21 @@ function runFlood(st: SimState): void {
       p.input = { c: Math.max(s.c, i.c), t: Math.max(s.t, i.t) };
     }
   }
+  // Touching: a plate, lever, battery or repeater right beside a trap powers it
+  // with no wire between (one less than its strength), like redstone.
+  for (const p of st.parts) {
+    if (!p.output) continue;
+    for (const src of partSources(p, p.output)) {
+      if (src.inlet) continue; // inlet power always goes through wire (and its 3-part limit)
+      const v = Math.max(0, src.strength - 1);
+      for (const n of src.to !== undefined ? [src.to] : neighbours4(src.k)) {
+        const i = st.partAt[n] ?? -1;
+        const q = i >= 0 ? st.parts[i] : undefined;
+        if (!q || q === p || !hasPartDef(q.type) || partDef(q.type).kind !== 'action') continue;
+        q.input = src.layer === 'c' ? { c: Math.max(q.input.c, v), t: q.input.t } : { c: q.input.c, t: Math.max(q.input.t, v) };
+      }
+    }
+  }
 }
 
 /** Where a part's output goes: all four sides, or only its `out` pins. */
@@ -379,6 +432,11 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
     z.ext.pushed = 0;
     z.ext.bash = 0; // set again below while it's beating on a wall
     z.ext.hit = 0; // set on the step a punch lands
+    // Shoved by a piston: dazed, it stands where it landed for a moment.
+    if ((z.ext.stun ?? 0) > 0) {
+      z.ext.stun = (z.ext.stun ?? 0) - 1;
+      continue;
+    }
     if (z.ext.enter) {
       // Walking in out of the forest: straight to the edge tile, then path as normal.
       const dx = (z.ext.ex as number) - z.x;
@@ -403,7 +461,8 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       tx = hx;
       ty = hy;
     } else {
-      const nt = nextTile(st.field, st.wallHp, cx, cy);
+      // Wary zombies (they saw one die) steer round the feared tiles if they can.
+      const nt = (z.ext.wary ? nextTile(st.wfield, st.wallHp, cx, cy) : null) ?? nextTile(st.field, st.wallHp, cx, cy);
       if (nt) {
         tx = nt[0] + 0.5;
         ty = nt[1] + 0.5;
@@ -616,6 +675,18 @@ export function powerPreview(
   const fromInlet = levers.length ? settle(false) : shown;
   const inputs = new Map<number, PowerIn>();
   for (const p of all) inputs.set(p.id, partInput(p, shown.powerC, shown.powerT));
+  // what touches what: action parts right beside a source part
+  const at = new Map(all.map((p) => [key(p.x, p.y), p]));
+  const touching = (src: { x: number; y: number; rot: number; type: string }) =>
+    partSources(src, { layer: 'c', strength: SOURCE_STRENGTH })
+      .flatMap((q) => (q.to !== undefined ? [q.to] : neighbours4(q.k)))
+      .map((n) => at.get(n))
+      .filter((q): q is (typeof all)[number] => !!q && hasPartDef(q.type) && partDef(q.type).kind === 'action');
+  for (const l of levers)
+    for (const q of touching(l)) {
+      const cur = inputs.get(q.id) ?? { c: 0, t: 0 };
+      inputs.set(q.id, { c: Math.max(cur.c, SOURCE_STRENGTH - 1), t: cur.t });
+    }
   // Blinking delays send ticks, not steady power; their beat counts as reaching a part too.
   const beat = new Uint8Array(TILE_COUNT);
   for (const b of blinkerFloods(c, fromInlet, day))
@@ -631,25 +702,25 @@ export function powerPreview(
     .sort((a, b) => b.s - a.s || a.id - b.id);
   const loaded = reach.slice(0, INLET_MAX_LOAD).map((r) => r.id);
   // Parts a lever (not the inlet) powers: no slot needed, no limit.
-  const leverPowered: number[] = [];
+  const leverPowered: number[] = levers.flatMap((l) => touching(l).map((q) => q.id));
   if (levers.length) {
     const lc = new Uint8Array(TILE_COUNT);
     const lt = new Uint8Array(TILE_COUNT);
     flood(wire, leverSources, lc, lt);
     for (const p of actions) {
       const got = partInput(p, lc, lt);
-      if (Math.max(got.c, got.t) >= partDef(p.type).needs) leverPowered.push(p.id);
+      if (Math.max(got.c, got.t) >= partDef(p.type).needs && !leverPowered.includes(p.id)) leverPowered.push(p.id);
     }
   }
   // Parts wired to a sensor or lever (off or on): they'll get power from it, not the
   // inlet, so they don't need one of its slots.
-  const otherFed: number[] = [];
   const triggers = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'trigger');
+  const otherFed: number[] = [...new Set(triggers.flatMap((t) => touching(t).map((q) => q.id)))];
   if (triggers.length) {
     const oc = new Uint8Array(TILE_COUNT);
     const ot = new Uint8Array(TILE_COUNT);
     flood(wire, triggers.flatMap((p) => partSources(p, { layer: 'c', strength: SOURCE_STRENGTH })), oc, ot);
-    for (const p of actions) if (partInput(p, oc, ot).c > 0) otherFed.push(p.id);
+    for (const p of actions) if (partInput(p, oc, ot).c > 0 && !otherFed.includes(p.id)) otherFed.push(p.id);
   }
   return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered, otherFed };
 }
