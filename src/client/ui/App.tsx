@@ -44,6 +44,8 @@ export function App() {
       {phase === 'opening' && <OpeningCaption />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && <Tray />}
+      {phase === 'build' && <HousePrompt />}
+      <ReplayBars />
       {(phase === 'build' || phase === 'raid') && <Inspector />}
       {phase === 'build' && <InletCard />}
       {phase === 'build' && <RockCard />}
@@ -103,7 +105,7 @@ const STATS: Record<string, [string, string][]> = {
   saw_blade: [['Damage', '60 a second'], ['Wears', 'while it spins']],
   spike_floor: [['Punch', '35 every second'], ['Slows', 'by half']],
   tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
-  mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power']],
+  mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power'], ['Shells', '1 stone each']],
   piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
 };
 
@@ -298,6 +300,25 @@ function ComingWhisper() {
 
 const BRIEFING_SECONDS = 30;
 
+/** The saw blade alone (no mounting bar), for the spinning O's in the title. */
+function TitleSaw() {
+  return (
+    <svg class="t-saw" viewBox="0 0 96 96" aria-hidden="true">
+      <path
+        d="M84 48 L74.4 57.2 L80.4 63.6 L67.8 67.8 L70.4 76.1 L57.2 74.4 L56 83.1 L44.9 75.8 L40 83.1 L33.1 71.7 L25.6 76.1 L24.3 62.9 L15.6 63.6 L20.2 51.1 L12 48 L21.6 38.8 L15.6 32.4 L28.2 28.2 L25.6 19.9 L38.8 21.6 L40 12.9 L51.1 20.2 L56 12.9 L62.9 24.3 L70.4 19.9 L71.7 33.1 L80.4 32.4 L75.8 44.9 Z"
+        fill="#C9D0D8"
+        stroke="#25282C"
+        stroke-width="3"
+        stroke-linejoin="round"
+      />
+      <circle cx="48" cy="48" r="22" fill="#AEB6BF" />
+      <path d="M30 40 A20 20 0 0 1 42 28" fill="none" stroke="#EEF2F5" stroke-width="3.5" stroke-linecap="round" />
+      <circle cx="48" cy="48" r="10" fill="#5E6670" stroke="#25282C" stroke-width="3" />
+      <circle cx="48" cy="48" r="3.5" fill="#C9D0D8" />
+    </svg>
+  );
+}
+
 /** The first thing anyone sees: the name, one line, and tap to start (which also turns the sound on). */
 function TitleScreen() {
   // H, saw, L, D, saw, U, T: each letter drops in on its own beat, then sways
@@ -308,7 +329,7 @@ function TitleScreen() {
         {letters.map((l, i) =>
           l === 'o' ? (
             <span key={i} class="t-saw-wrap" style={{ '--i': i }}>
-              <img class="t-saw" src={icon('saw_blade')} alt="" />
+              <TitleSaw />
             </span>
           ) : (
             <span key={i} class="t-letter" style={{ '--i': i }}>
@@ -477,25 +498,24 @@ function Briefing() {
           {stage === 'kit' && (
             <>
               <h1 class="stage-title">Your Inventory</h1>
-              {/* each section deals in one item at a time */}
-              <div class="inv">
+              {/* everything you've got, set out on a little lawn, category by category */}
+              <div class="lawn-inv">
                 {groups
                   .filter((g) => g.items.length)
-                  .map((g, gi) => (
-                    <div class={`inv-row g-${g.name.toLowerCase()}`} key={g.name}>
-                      <span class="inv-label">{g.name}</span>
-                      <div class="inv-tiles">
-                        {g.items.map((k, i) => (
-                          <div class="inv-tile pop" key={k.key} title={k.label} style={{ animationDelay: `${80 + gi * 90 + i * 40}ms` }}>
-                            <div class="inv-slot">
-                              <img src={icon(k.icon)} alt="" />
-                              <b>{k.n.replace('×', '')}</b>
-                            </div>
-                            <span>{k.label}</span>
-                          </div>
-                        ))}
-                      </div>
+                  .flatMap((g) => g.items.map((k) => ({ k, g: g.name })))
+                  .map(({ k, g }, i) => (
+                    <div class={`lawn-cell pop g-${g.toLowerCase()}`} key={k.key} title={`${k.label} (${g})`} style={{ animationDelay: `${60 + i * 35}ms` }}>
+                      <img src={icon(k.icon)} alt="" />
+                      <b>{k.n.replace('×', '')}</b>
+                      <span>{k.label}</span>
                     </div>
+                  ))}
+              </div>
+              <div class="lawn-key" aria-hidden="true">
+                {groups
+                  .filter((g) => g.items.length)
+                  .map((g) => (
+                    <span key={g.name} class={`g-${g.name.toLowerCase()}`}>{g.name}</span>
                   ))}
               </div>
               <button class="big-btn" onClick={() => setStep('zombie')}>
@@ -506,40 +526,33 @@ function Briefing() {
 
           {stage === 'zombie' && (
             <>
-              <div class="brief-hero">
-                <div class="brief-portrait">
-                  <img src={icon('shambler')} alt="" />
-                </div>
-                <div class="brief-head">
-                  <div class="eyebrow">TONIGHT'S ZOMBIE</div>
+              <div class="yard-hero">
+                <AbilityDemo name={mut?.ability.name ?? ''} extra={day.spawns.zombies.some((g) => g.type === 'screamer')} />
+                {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
+                <div class="yard-title">
+                  <span>Tonight</span>
                   <h1>{day.mutationName}</h1>
-                  {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
                 </div>
               </div>
-              <table class="ztable">
-                <tbody>
-                  <tr>
-                    <th>Zombies</th>
-                    <td>{z}</td>
-                    <th>Health</th>
-                    <td>{zdef?.hp ?? '?'}</td>
-                  </tr>
-                  <tr>
-                    <th>Speed</th>
-                    <td>{zdef ? speedWord(zdef.speed) : '?'}</td>
-                    <th>Build time</th>
-                    <td>{fmtClock(day.buildSeconds)}</td>
-                  </tr>
-                </tbody>
-              </table>
-              {mut && (
-                <div class="brief-ability">
-                  <span class="ability-label">ABILITY</span>
-                  <b class="ability-name">{mut.ability.name}</b>
-                  <AbilityDemo name={mut.ability.name} />
-                  <span class="ability-text">{mut.ability.text}</span>
-                </div>
-              )}
+              <div class="yard-chips">
+                <span>{z} zombies</span>
+                <span>{zdef?.hp ?? '?'} health</span>
+                <span>{zdef ? speedWord(zdef.speed) : '?'}</span>
+                <span>{fmtClock(day.buildSeconds)} to build</span>
+              </div>
+              <div class="yard-types">
+                {day.spawns.zombies.map((g) => (
+                  <div class="yard-type" key={g.type}>
+                    <img src={icon(g.type)} alt="" />
+                    <div>
+                      <b>
+                        {g.count} {g.type === 'screamer' ? 'Screamers' : 'Shamblers'}
+                      </b>
+                      <span>{g.type === 'screamer' ? SCREAMER_TEXT : (mut ? `${mut.ability.name}: ${mut.ability.text}` : '')}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
               <button class="big-btn" onClick={go}>
                 Start building
               </button>
@@ -562,7 +575,9 @@ function Briefing() {
  * three zombies closing on the house from every side at once. Anything else: a
  * zombie walking up to the house.
  */
-function AbilityDemo(p: { name: string }) {
+const SCREAMER_TEXT = 'Tougher. Every few seconds it stops and screams, and zombies nearby charge 60% faster for 3s. Take it out first.';
+
+function AbilityDemo(p: { name: string; extra?: boolean }) {
   const swarm = p.name === 'Swarm';
   // [from side, offset along that side, delay] for each zombie
   const zs: [string, number, number][] = swarm
@@ -585,7 +600,7 @@ function AbilityDemo(p: { name: string }) {
         <img
           key={i}
           class={`ad-z from-${side}`}
-          src={icon('shambler')}
+          src={icon(p.extra && i === 4 ? 'screamer' : 'shambler')}
           alt=""
           style={{ '--o': `${off}px`, animationDelay: `${d}s` } as Record<string, string>}
         />
@@ -735,9 +750,10 @@ function Tray() {
     },
   };
   const ready = !!c.house;
+  const placing = useObs(session.placingHouse);
   const steps = buildSteps(session.day, c);
   const coach = useObs(session.coach);
-  const nudgeWire = !coach && session.mode === 'demo' && steps.house && steps.trap && !steps.wired && tool !== 'wire';
+  const nudgeWire = !coach && session.mode === 'demo' && steps.trap && !steps.wired && tool !== 'wire';
   // One name tag above the hotbar: the slot under the pointer, else the active one.
   const [hover, setHover] = useState<string | null>(null);
   const tipId = hover ?? (tool !== 'select' || session.mode === 'sandbox' ? tool : null);
@@ -847,7 +863,8 @@ function Tray() {
                 </button>
               ))}
             </div>
-            <div class="tray-strip" ref={stripRef} onWheel={onStripWheel}>
+            {/* keyed by the view, so switching tabs plays the slide-in */}
+            <div class="tray-strip" key={view} ref={stripRef} onWheel={onStripWheel}>
               {itemGroups
                 .filter((g) => view === 'All' || g.name === view)
                 .map((g) => (
@@ -866,19 +883,56 @@ function Tray() {
         </div>
       )}
       <div class="fight-dock">
-        <button
-          class={`fight-btn ${ready ? 'ready' : ''}`}
-          onClick={() => session.actions.startRaid()}
-          disabled={!ready}
-          title={ready ? 'Fight (Enter)' : 'Place your house first'}
-        >
-          <span class="fight-main">
-            <IconSwords />
-            <span>Fight</span>
-          </span>
-          {ready ? <span class="key">↵</span> : <span class="fight-sub">Place your house</span>}
-        </button>
+        {placing ? (
+          <button class="fight-v2 cancel" onClick={() => session.actions.cancelHouse()} title="Back to building (Esc)">
+            <span class="fb-text">
+              <b>Back to building</b>
+              <small>or tap an open tile for your house</small>
+            </span>
+          </button>
+        ) : (
+          <button class="fight-v2" onClick={() => session.actions.startRaid()} title="Fight (Enter)">
+            <span class="fb-badge">
+              <IconSwords />
+            </span>
+            <span class="fb-text">
+              <b>Fight</b>
+              <small>{ready ? 'Start the night' : 'Place your house, then the night begins'}</small>
+            </span>
+            <span class="key">↵</span>
+          </button>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** The breach replay: cinema bars and a label while it plays. */
+function ReplayBars() {
+  const on = useObs(session.replaying);
+  if (!on) return null;
+  return (
+    <div class="replay" aria-live="polite">
+      <i class="bar top" />
+      <i class="bar bottom" />
+      <div class="replay-label">
+        <span class="rec" />
+        Instant replay <b>how they got in</b>
+      </div>
+    </div>
+  );
+}
+
+/** After Fight with no house: where to put it (the night starts once it's down). */
+function HousePrompt() {
+  const placing = useObs(session.placingHouse);
+  if (!placing) return null;
+  return (
+    <div class="house-prompt" role="status">
+      <img src={icon('home')} alt="" />
+      <span>
+        <b>Where's home?</b> Tap an open tile. The night starts as soon as your house is down.
+      </span>
     </div>
   );
 }
@@ -1261,6 +1315,34 @@ function Inspector() {
           </button>
         )}
         {selPart.type === 'battery' && raidPhase && live && <BatteryControl id={selPart.id} charge={live.s.charge ?? 0} on={!!live.s.on} full={(selPart.config?.charge ?? 80) as number} />}
+        {selPart && selPart.type === 'mortar' && (
+          <div class="insp-controls">
+            <div class="ammo">
+              <span class="ammo-label">Shells</span>
+              <span class="ammo-pips" aria-label={`${raidPhase && live ? (live.s.ammo ?? 0) : (selPart.config?.ammo ?? 0)} shells`}>
+                {Array.from({ length: Math.max(raidPhase && live ? (selPart.config?.ammo ?? 0) : (selPart.config?.ammo ?? 0), 1) }, (_, i) => (
+                  <i key={i} class={i < (raidPhase && live ? (live.s.ammo ?? 0) : (selPart.config?.ammo ?? 0)) ? 'full' : ''} />
+                ))}
+              </span>
+              {!raidPhase && (
+                <span class="insp-seg" role="group" aria-label="Load stone">
+                  <button
+                    disabled={(selPart.config?.ammo ?? 0) <= 0}
+                    onClick={() => setCfg({ ammo: Math.max(0, (selPart.config?.ammo ?? 0) - 1) })}
+                  >
+                    Unload
+                  </button>
+                  <button
+                    disabled={session.store.inventory.materials.stone <= 0}
+                    onClick={() => setCfg({ ammo: (selPart.config?.ammo ?? 0) + 1 })}
+                  >
+                    Load stone
+                  </button>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {latchOn !== null && selPart && (
           <div class="insp-controls">
             <div class="insp-seg" role="group" aria-label="Switch">
@@ -1441,7 +1523,7 @@ const PART_INFO: Record<string, string> = {
   battery: 'Stored power. Switch it on when you choose.',
   delay: 'Passes power on after a wait.',
   tesla_coil: 'Zaps the nearest zombie in reach.',
-  mortar: 'Charges for 4s of power, then lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
+  mortar: 'Load it with stone, then it charges for 4s of power and lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
   saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
   spike_floor: 'Punches every second and slows zombies on its tile.',
   piston: 'Shoves zombies 2 tiles and stuns them: push them onto a saw.',
@@ -1593,7 +1675,7 @@ function SandboxPanel() {
   const generate = () => {
     if (gen) return;
     // Today's item set: the day's own kit and materials, not the sandbox's unlimited ones.
-    const todays = { ...session.day, kit: { ...demoDay.kit }, materials: { ...demoDay.materials } };
+    const todays = { ...session.day, kit: { ...demoDay.kit }, materials: { ...demoDay.materials }, spawns: { ...session.day.spawns, zombies: demoDay.spawns.zombies } };
     const it = generateDefence(todays, session.store.current, count);
     setGen('Starting...');
     const tick = () => {

@@ -31,7 +31,10 @@ export const demoDay: DayConfig = {
   raidMaxSeconds: 90,
   spawns: {
     seed: 'holdout:demo-1',
-    zombies: [{ type: 'shambler', count: 30 }],
+    zombies: [
+      { type: 'shambler', count: 26 },
+      { type: 'screamer', count: 4 },
+    ],
     firstStep: 10,
     groupGap: 18,
     groupMin: 2,

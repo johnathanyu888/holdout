@@ -33,7 +33,6 @@ export function hotbarTools(day: DayConfig, mode: 'demo' | 'sandbox' = 'demo'): 
     // The sandbox gets an explicit Select slot (the demo selects with no tool active).
     ...(mode === 'sandbox' ? ['select'] : []),
     'erase',
-    'house',
     ...Object.keys(day.kit).map((t) => `part:${t}`),
     'wire',
     ...(day.materials.wood > 0 ? ['wall:wood'] : []),

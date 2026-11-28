@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eraseAt, movePart, placePart } from '@shared/build/rules';
+import { eraseAt, movePart, placePart, remaining } from '@shared/build/rules';
 import { FIXTURE_ID_BASE } from '@shared/build/fixtures';
 import { demoDay } from '@shared/demo/demoDay';
 import { key } from '@shared/grid';
@@ -583,11 +583,11 @@ describe('zombie movement is smooth', () => {
 });
 
 describe('mortar', () => {
-  const setup = (on: number) => {
+  const setup = (on: number, ammo = 2) => {
     const c = build(
       [
         { id: 1, type: 'latch', x: 3, y: 3, rot: 0, config: { on } },
-        { id: 2, type: 'mortar', x: 4, y: 3, rot: 0 },
+        { id: 2, type: 'mortar', x: 4, y: 3, rot: 0, config: { ammo } },
       ],
       [],
     );
@@ -611,5 +611,37 @@ describe('mortar', () => {
     const { st } = setup(0);
     const ev = run(st, 80);
     expect(ev.some((e) => e.type === 'blast')).toBe(false);
+  });
+  it('needs stone: with no shells loaded it charges but never fires, and each shot uses one', () => {
+    const empty = setup(1, 0);
+    expect(run(empty.st, 80).some((e) => e.type === 'blast')).toBe(false);
+    const one = setup(1, 1);
+    run(one.st, 120);
+    expect(one.st.parts[1]!.s.ammo).toBe(0);
+  });
+  it('comes loaded with up to 3 stone from your stock, which leaves your stone', () => {
+    const c = ok(placePart(demoDay, build([], []), 'mortar', 5, 5));
+    expect(c.parts[0]!.config?.ammo).toBe(3);
+    expect(remaining(demoDay, c).materials.stone).toBe(demoDay.materials.stone - 3);
+  });
+});
+
+function ok<T>(r: { ok: true; c: T } | { ok: false; reason: string }): T {
+  if (!r.ok) throw new Error(r.reason);
+  return r.c;
+}
+
+describe('screamer', () => {
+  it('screams when others are near: it stops, and they rage at 1.6x speed for a while', () => {
+    const st = createSim(day({ x: 14, y: 14 }), build([], [], { x: 8, y: 14 }), { schedule: [] });
+    const s = spawnZombie(st, 'screamer', 8, 4);
+    const near = spawnZombie(st, 'shambler', 9, 4);
+    const far = spawnZombie(st, 'shambler', 1, 13);
+    const ev = run(st, 60);
+    const screams = ev.filter((e) => e.type === 'scream');
+    expect(screams.length).toBeGreaterThanOrEqual(1);
+    expect((screams[0] as { id: number }).id).toBe(s.id);
+    expect(near.ext.rageBoost).toBe(1.6);
+    expect(far.ext.rageBoost ?? 0).toBe(0);
   });
 });

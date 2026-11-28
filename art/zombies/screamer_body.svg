@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Screamer body (no arms), top-down, faces east (+x). The game adds the arms
+       (screamer_arm.svg) and animates the walk. Gaunt grey-violet skin, a tattered
+       dark coat, wild hair streaming back, and a huge gaping mouth up front. -->
+  <!-- hair streaming back -->
+  <path d="M46 36 C36 30 28 33 20 28 M44 44 C34 42 24 46 16 42 M44 52 C34 54 26 58 18 56 M46 60 C38 66 30 64 22 70" fill="none" stroke="#3A3046" stroke-width="3.4" stroke-linecap="round"/>
+  <!-- coat -->
+  <path d="M30 26 C40 21 52 22 57 30 C61 38 61 58 57 66 C52 74 40 75 30 70 C24 66 22 58 22 48 C22 38 24 30 30 26 Z" fill="#4A3F5C" stroke="#1E2328" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M30 30 C26 34 25 41 25 48 C25 55 26 62 30 66 C33 60 34 54 34 48 C34 42 33 36 30 30 Z" fill="#3A3149"/>
+  <!-- torn coat tails -->
+  <path d="M26 34 L19 31 L23 38 Z M25 62 L18 66 L24 68 Z" fill="#4A3F5C" stroke="#1E2328" stroke-width="2" stroke-linejoin="round"/>
+  <!-- head -->
+  <circle cx="57" cy="49" r="15" fill="#A79BB8" stroke="#1E2328" stroke-width="3.5"/>
+  <path d="M46 41 A13 13 0 0 1 56 36" fill="none" stroke="#CBC2D8" stroke-width="3" stroke-linecap="round"/>
+  <!-- sunken eyes -->
+  <circle cx="61" cy="41" r="2.8" fill="#1E2328"/><circle cx="61" cy="57" r="2.8" fill="#1E2328"/>
+  <circle cx="61.6" cy="40.4" r="0.9" fill="#FF9AA8"/><circle cx="61.6" cy="56.4" r="0.9" fill="#FF9AA8"/>
+  <!-- the gaping mouth, teeth round the rim -->
+  <ellipse cx="67" cy="49" rx="6" ry="8" fill="#5A1420" stroke="#1E2328" stroke-width="2.4"/>
+  <path d="M64 43 l2 2 2 -2 M64 55 l2 -2 2 2" stroke="#F4EFE3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -26,7 +26,10 @@ registerPartView({
     const g = layer(sprite);
     g.clear().setDepth(sprite.depth + 2000);
     const sp = ctx.sim;
-    const charge = sp ? (sp.s.charge ?? 0) / MORTAR_CHARGE_STEPS : ctx.powered ? 1 : 0;
+    // between sim steps, carry on smoothly (the sim moves 10 times a second, the screen 60)
+    const a = ctx.alpha ?? 1;
+    const rawCharge = sp ? (sp.s.charge ?? 0) + (sp.active && (sp.s.charge ?? 0) < MORTAR_CHARGE_STEPS ? a : 0) : 0;
+    const charge = sp ? rawCharge / MORTAR_CHARGE_STEPS : ctx.powered ? 1 : 0;
     const ready = charge >= 1;
     // the charge ring
     const r = TILE * 0.44;
@@ -43,7 +46,7 @@ registerPartView({
     sprite.setTint(ctx.powered || flight ? 0xffffff : 0xb8b8b8);
     // the shell in the air
     if (sp && flight > 0) {
-      const t = 1 - flight / MORTAR_FLIGHT_STEPS;
+      const t = Math.min(1, (MORTAR_FLIGHT_STEPS - flight + a) / MORTAR_FLIGHT_STEPS);
       const tx = tileUnitToWorld(sp.s.tx ?? 0);
       const ty = tileUnitToWorld(sp.s.ty ?? 0);
       const x = sprite.x + (tx - sprite.x) * t;

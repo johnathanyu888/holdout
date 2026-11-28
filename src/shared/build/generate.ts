@@ -24,9 +24,20 @@ import type { Contraption } from '../types/build';
 import type { DayConfig, SpawnSpec } from '../types/day';
 import { WALL_COST, checkHouse, eraseAt, occupantAt, placeHouse, placePart, placeWall, placeWires, remaining } from './rules';
 
-/** The spawn spec for a wave of `n` shamblers, in the day's pattern (groups from every side). */
+/**
+ * The spawn spec for a wave of `n` zombies in the day's pattern (groups from every
+ * side), with the day's mix of types scaled to `n` (all shamblers if it has none).
+ */
 export function waveSpawns(day: DayConfig, n: number): SpawnSpec {
-  return { ...day.spawns, seed: `${day.spawns.seed}:wave${n}`, zombies: [{ type: 'shambler', count: n }] };
+  const groups = day.spawns.zombies.filter((g) => g.count > 0);
+  const total = groups.reduce((a, g) => a + g.count, 0);
+  let zombies = [{ type: 'shambler', count: n }];
+  if (total > 0) {
+    zombies = groups.map((g) => ({ type: g.type, count: Math.round((g.count / total) * n) }));
+    const off = n - zombies.reduce((a, g) => a + g.count, 0);
+    (zombies[0] as { count: number }).count += off; // rounding leftovers go to the first type
+  }
+  return { ...day.spawns, seed: `${day.spawns.seed}:wave${n}`, zombies: zombies.filter((g) => g.count > 0) };
 }
 
 /** The day the generator (and a sandbox wave) runs on: long enough for the whole wave. */

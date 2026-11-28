@@ -12,6 +12,8 @@ export interface PartViewContext {
   powered: boolean;
   /** Raid only: the sim part (null in build mode). */
   sim: SimPart | null;
+  /** Raid: how far from the last sim step to the next (0..1), to move things smoothly between steps. */
+  alpha?: number;
   /** Is the part outputting right now (raid: sim.active; build: e.g. a blinker's "on" beat)? */
   on?: boolean;
 }

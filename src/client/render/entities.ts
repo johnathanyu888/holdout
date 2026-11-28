@@ -439,7 +439,7 @@ export class EntityLayer {
   }
 
   /** Per-frame powered look. Pass the sim during a raid, null in build mode. */
-  update(time: number, sim: SimState | null): void {
+  update(time: number, sim: SimState | null, alpha = 1): void {
     if (!this.c) return;
     const powerC = sim ? sim.powerC : this.preview?.powerC;
     let powerT = sim ? sim.powerT : this.preview?.powerT;
@@ -531,7 +531,7 @@ export class EntityLayer {
       const powered = !def || def.kind !== 'action' || (!capped && Math.max(input.c, input.t) >= def.needs);
       if (powered && def?.kind === 'action') this.poweredIds.add(part.id);
       const view = partView(part.type);
-      if (view.update) view.update(s, { time, powered, sim: sp, on: sp ? sp.active : blinkOn.has(part.id) });
+      if (view.update) view.update(s, { time, powered, sim: sp, alpha, on: sp ? sp.active : blinkOn.has(part.id) });
       else s.setTint(powered || sp?.active ? 0xffffff : 0xb8b8b8);
       this.showWear(part.id, s, sp && def?.durability ? (sp.s.wear ?? 0) / def.durability : 0, time);
     }

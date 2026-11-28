@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { checkHouse, placeHouse, rotatePart } from '@shared/build/rules';
-import { hasPartDef, partDef, spawnZombie, type SimEvent } from '@shared/sim';
+import { hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import type { Contraption, Rot } from '@shared/types/build';
 import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, ZOMBIE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
@@ -26,7 +26,7 @@ import { inletInUse } from '@shared/build/connect';
 import { waveDay } from '@shared/build/generate';
 import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
-import { DEPTH } from '../render/layers';
+import { DEPTH, tileUnitToWorld } from '../render/layers';
 import { AmbientLayer } from '../render/ambient';
 import { addWoodsShade } from '../render/woods';
 import { ZombieLayer } from '../render/zombies';
@@ -60,6 +60,13 @@ export class WorldScene extends Phaser.Scene {
   private tool: BuildTool | null = null;
   private raid: RaidRunner | null = null;
   private resultAt: number | null = null;
+  /**
+   * The breach sequence: a short slow replay of how they got in (from a snapshot
+   * a few seconds back, the camera on the zombie that made it), then the house
+   * collapsing, then the result card.
+   */
+  private breach: { stage: 'wait' | 'replay' | 'collapse'; at: number; sim: SimState | null; acc: number; endTick: number; id: number } | null = null;
+  private breachG: Phaser.GameObjects.Graphics | null = null;
   private nextBeat = 0;
   private readonly cleanup: (() => void)[] = [];
 
@@ -151,6 +158,10 @@ export class WorldScene extends Phaser.Scene {
         this.publishRaid();
       },
       sandboxSpawn: (where) => this.sandboxSpawn(where),
+      cancelHouse: () => {
+        session.placingHouse.set(false);
+        session.tool.set('select');
+      },
       beginOpening: () => this.beginOpening(),
       skipOpening: () => this.endOpening(),
       activate: (id) => {
@@ -164,6 +175,8 @@ export class WorldScene extends Phaser.Scene {
         if (p?.tile && session.phase.value === 'build') this.tool?.onTap?.(p);
       },
     };
+
+    this.on(session.store.contraption.subscribe(() => this.houseLanded()));
 
     const onViewport = (s: ViewportSize) => {
       this.cameras.main.setSize(s.w * s.dpr, s.h * s.dpr);
@@ -349,9 +362,24 @@ export class WorldScene extends Phaser.Scene {
     if (!same) session.coach.set(step ? { step, at } : null);
   }
 
-  /** Fight (or the clock running out): the raid starts at once. */
+  /**
+   * Fight: the house goes down last. With no house yet, the player picks its tile
+   * (the house tool is in hand, valid tiles show), and the raid starts the moment
+   * it's placed. With a house already down (the sandbox keeps one), it starts now.
+   */
   private startRaid(): void {
-    this.beginRaid();
+    if (session.phase.value !== 'build') return;
+    if (session.store.current.house) return this.beginRaid();
+    session.placingHouse.set(true);
+    session.selected.set(null);
+    session.tool.set('house');
+  }
+
+  /** Called when the build changes: the house just went down after Fight, so the night begins. */
+  private houseLanded(): void {
+    if (!session.placingHouse.value || !session.store.current.house || session.phase.value !== 'build') return;
+    session.placingHouse.set(false);
+    window.setTimeout(() => this.beginRaid(), 350);
   }
 
   private beginRaid(): void {
@@ -424,6 +452,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private endRaidVisuals(): void {
+    this.breach = null;
+    this.breachG?.clear();
+    session.replaying.set(false);
     // un-freeze (the result screen paused everything)
     this.tweens.resumeAll();
     this.time.paused = false;
@@ -645,30 +676,38 @@ export class WorldScene extends Phaser.Scene {
       sfx.setNearby(0, 0, 0);
       return;
     }
-    if (phase === 'build' && session.clock.tick()) this.startRaid();
+    // the clock ran out: the night starts now (a house is placed for you if needed)
+    if (phase === 'build' && session.clock.tick()) {
+      session.placingHouse.set(false);
+      this.beginRaid();
+    }
 
     if (this.raid) {
       const events = this.raid.update(delta);
       if (events.length) this.fx.consume(events, time);
       soundForEvents(events, this.raid.sim);
       this.surgeFromSources(events, time);
-      this.zombies.update(this.raid.sim, this.raid.alpha, t);
+      const shown = this.breach?.sim;
+      this.zombies.update(shown ?? this.raid.sim, shown ? Math.min(1, (this.breach?.acc ?? 0) / 100) : this.raid.alpha, t);
       this.updateDanger();
       // The raid clock runs smoothly between sim steps (interpolated), in tenths.
       const rt = Math.round(this.raid.sim.tick - 1 + (this.raid.done ? 1 : this.raid.alpha)) / 10;
       if (rt >= 0 && rt !== session.raidTime.value) session.raidTime.set(rt);
       this.heartbeat(time);
       if (events.length || this.raid.sim.tick % 5 === 0) this.publishRaid();
-      if (this.raid.done) {
-        this.resultAt ??= time + RESULT_DELAY_MS;
-        if (time >= this.resultAt && phase === 'raid') this.showResult();
+      if (this.raid.done && phase === 'raid') {
+        if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
+        else {
+          this.resultAt ??= time + RESULT_DELAY_MS;
+          if (time >= this.resultAt) this.showResult();
+        }
       }
     }
     this.fx.update(time);
     this.surge.update(time);
     this.listenNearby();
     this.ambient.update(t);
-    this.entities.update(t, this.raid?.sim ?? null);
+    this.entities.update(t, this.raid?.sim ?? null, this.raid && !this.raid.done ? this.raid.alpha : 1);
     if (this.raid && !this.raid.done) this.fx.storm(time);
     this.guides.draw({
       time: t,
@@ -775,6 +814,71 @@ export class WorldScene extends Phaser.Scene {
     session.selAnchor.set(a);
   }
 
+  /** One frame of the breach sequence (see `breach`). */
+  private runBreach(time: number, delta: number): void {
+    const raid = this.raid;
+    if (!raid) return;
+    const id = raid.sim.stats.breachBy as number;
+    if (!this.breach) {
+      this.breach = { stage: 'wait', at: time + 450, sim: null, acc: 0, endTick: raid.sim.tick, id };
+      return;
+    }
+    const b = this.breach;
+    if (b.stage === 'wait') {
+      if (time < b.at) return;
+      // rewind ~3.5s (to the last snapshot at or before then) and play it back slowly
+      const from = [...raid.snapshots].reverse().find((s) => s.tick <= b.endTick - 35) ?? raid.snapshots[0];
+      if (!from || !from.zombies.some((z) => z.id === b.id)) {
+        b.stage = 'collapse';
+        b.at = time;
+        this.fx.collapseHouse();
+        sfx.play('houseDestroyed');
+        return;
+      }
+      b.sim = snapshot(from);
+      b.stage = 'replay';
+      session.replaying.set(true);
+      sfx.play('whoosh');
+      return;
+    }
+    if (b.stage === 'replay' && b.sim) {
+      b.acc += delta * 0.33;
+      while (b.acc >= 100 && b.sim.tick < b.endTick - 1 && b.sim.outcome === 'running') {
+        const ev = step(b.sim);
+        this.fx.consume(ev.filter((e) => e.type === 'hit' || e.type === 'death' || e.type === 'blast'), time);
+        b.acc -= 100;
+      }
+      // follow the zombie that got in, close up, and ring it
+      const z = b.sim.zombies.find((q) => q.id === b.id);
+      const g = (this.breachG ??= this.add.graphics().setDepth(DEPTH.fx + 200));
+      g.clear();
+      if (z) {
+        const a = Math.min(1, b.acc / 100);
+        const wx = tileUnitToWorld(z.px + (z.x - z.px) * a);
+        const wy = tileUnitToWorld(z.py + (z.y - z.py) * a);
+        const v = this.camera.current;
+        const want = fittedView(this.camera.size).zoom * 2.1;
+        this.camera.set({ cx: v.cx + (wx - v.cx) * 0.12, cy: v.cy + (wy - v.cy) * 0.12, zoom: v.zoom + (want - v.zoom) * 0.08 });
+        const pulse = 0.5 + 0.5 * Math.sin(time / 120);
+        g.lineStyle(4, 0xff4a3d, 0.65 + 0.35 * pulse).strokeCircle(wx, wy, 26 + 4 * pulse);
+        g.lineStyle(2, 0xffffff, 0.5).strokeCircle(wx, wy, 34 + 6 * pulse);
+      }
+      if (b.sim.tick >= b.endTick - 1 || b.sim.outcome !== 'running') {
+        g.clear();
+        b.stage = 'collapse';
+        b.at = time;
+        session.replaying.set(false);
+        this.fx.collapseHouse();
+        sfx.play('houseDestroyed');
+        const h = tileToWorld(this.raid!.sim.house.x, this.raid!.sim.house.y);
+        const v = this.camera.current;
+        this.camera.set({ cx: h.x, cy: h.y, zoom: v.zoom });
+      }
+      return;
+    }
+    if (b.stage === 'collapse' && time >= b.at + 1900) this.showResult();
+  }
+
   private showResult(): void {
     const r = this.raid;
     if (!r) return;
@@ -841,11 +945,12 @@ export class WorldScene extends Phaser.Scene {
           if (building) session.tool.set('wire');
           break;
         case 'Escape':
+          session.placingHouse.set(false);
           session.tool.set('select');
           session.selected.set(null);
           break;
         case 'Enter':
-          if (building && session.store.current.house) this.startRaid();
+          if (building) this.startRaid();
           break;
         default: {
           // Hotbar: 1..9, 0 pick a slot; pressing the active slot's key puts it away.

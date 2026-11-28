@@ -281,6 +281,9 @@ export class FxLayer {
         case 'blast':
           this.blast(e.x, e.y, e.r);
           break;
+        case 'scream':
+          this.scream(e.x, e.y, e.r);
+          break;
         case 'wallBroken': {
           // A wall gives way: a burst of splinters (or stone chips) and dust.
           const x = tileUnitToWorld(e.x + 0.5);
@@ -360,17 +363,116 @@ export class FxLayer {
         }
         case 'breach': {
           const h = this.entities.houseSprite();
-          if (h) {
-            h.setTint(0xff6b6b);
-            this.scene.tweens.add({ targets: h, scale: PART_SCALE * 1.15, yoyo: true, repeat: 3, duration: 120 });
-          }
-          this.scene.cameras.main.shake(350, 0.006);
+          if (h) h.setTint(0xff8a80);
+          this.scene.cameras.main.shake(200, 0.004);
           break;
         }
         default:
           break;
       }
     }
+  }
+
+  /** A screamer screams at (x, y): violet shock rings out to its range, and a small jolt. */
+  scream(x: number, y: number, r: number): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y);
+    const R = tileUnitToWorld(r) - tileUnitToWorld(0);
+    this.scene.cameras.main.shake(160, 0.003);
+    for (let i = 0; i < 3; i++) {
+      const ring = this.scene.add
+        .circle(wx, wy, R, 0, 0)
+        .setStrokeStyle(4 - i, i === 1 ? 0xff7ab0 : 0xb98bff, 0.9)
+        .setDepth(DEPTH.fx + 70)
+        .setScale(0.15);
+      this.scene.tweens.add({ targets: ring, scale: 1, alpha: 0, delay: i * 120, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    }
+    const mouth = this.scene.add.circle(wx, wy, 14, 0xb98bff, 0.5).setDepth(DEPTH.fx + 69).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: mouth, scale: 2.4, alpha: 0, duration: 380, onComplete: () => mouth.destroy() });
+  }
+
+  /**
+   * The house gives way (end of the breach replay): it shudders and flashes red,
+   * then crumples flat into a dark heap while planks, steel scraps and glass burst
+   * out in arcs, a dust ring rolls outward, sparks spit from the wreck, and the
+   * whole view jolts and flashes red.
+   */
+  collapseHouse(): void {
+    const h = this.entities.houseSprite();
+    if (!h) return;
+    const x = h.x;
+    const y = h.y;
+    const d = DEPTH.fx + 80;
+    const cam = this.scene.cameras.main;
+    h.setTint(0xff6b6b);
+    // shudder
+    this.scene.tweens.add({ targets: h, x: x + 4, duration: 40, yoyo: true, repeat: 5, ease: 'Sine.easeInOut' });
+    this.scene.time.delayedCall(260, () => {
+      cam.shake(520, 0.012);
+      cam.flash(260, 120, 20, 10);
+      // crumple
+      this.scene.tweens.add({
+        targets: h,
+        scaleY: PART_SCALE * 0.32,
+        scaleX: PART_SCALE * 1.18,
+        angle: 7,
+        y: y + 10,
+        duration: 420,
+        ease: 'Back.easeIn',
+        onComplete: () => h.setTint(0x3a2a26),
+      });
+      // debris in arcs (up, then down with gravity)
+      for (let i = 0; i < 22; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.6;
+        const dist = 40 + Math.random() * 70;
+        const col = i % 3 === 0 ? 0x8a6a48 : i % 3 === 1 ? 0x9aa3ad : 0x5e6670;
+        const bit = this.scene.add
+          .rectangle(x, y, 5 + Math.random() * 9, 3 + Math.random() * 5, col, 1)
+          .setStrokeStyle(1.5, 0x25282c)
+          .setDepth(d + 2);
+        const tx = x + Math.cos(a) * dist;
+        const peak = y + Math.sin(a) * dist * 0.8 - 30;
+        this.scene.tweens.add({ targets: bit, x: tx, duration: 700 + Math.random() * 300, ease: 'Linear' });
+        this.scene.tweens.add({
+          targets: bit,
+          y: peak,
+          duration: 300,
+          ease: 'Quad.easeOut',
+          onComplete: () =>
+            this.scene.tweens.add({ targets: bit, y: y + 14 + Math.random() * 20, duration: 450, ease: 'Quad.easeIn', onComplete: () => bit.setAlpha(0.8) }),
+        });
+        this.scene.tweens.add({ targets: bit, angle: (Math.random() - 0.5) * 720, duration: 750 });
+      }
+      // glass glints
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const g = this.scene.add.rectangle(x, y - 6, 3, 3, 0xd8fbff, 1).setDepth(d + 3).setBlendMode(Phaser.BlendModes.ADD);
+        this.scene.tweens.add({ targets: g, x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 50, alpha: 0, duration: 600, onComplete: () => g.destroy() });
+      }
+      // a dust ring rolling out, and puffs that linger
+      const ring = this.scene.add.ellipse(x, y + 8, 40, 22, 0x8c8478, 0.6).setDepth(d + 1);
+      this.scene.tweens.add({ targets: ring, scaleX: 4.2, scaleY: 3.6, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+      for (let i = 0; i < 10; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const p = this.scene.add.circle(x + Math.cos(a) * 14, y + Math.sin(a) * 10, 12 + Math.random() * 12, 0x6e675e, 0.7).setDepth(d + 1);
+        this.scene.tweens.add({
+          targets: p,
+          x: p.x + Math.cos(a) * 50,
+          y: p.y + Math.sin(a) * 34 - 20,
+          scale: 2.2,
+          alpha: 0,
+          duration: 1300 + Math.random() * 700,
+          ease: 'Quad.easeOut',
+          onComplete: () => p.destroy(),
+        });
+      }
+      // sparks spitting from the wreck for a moment
+      for (let i = 0; i < 6; i++)
+        this.scene.time.delayedCall(200 + i * 160, () => {
+          const s = this.scene.add.circle(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 16, 3, 0xffd34d, 1).setDepth(d + 3).setBlendMode(Phaser.BlendModes.ADD);
+          this.scene.tweens.add({ targets: s, y: s.y - 18, alpha: 0, duration: 300, onComplete: () => s.destroy() });
+        });
+    });
   }
 
   /** Call every frame: shows damage numbers that have collected long enough. */

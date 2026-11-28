@@ -4,7 +4,7 @@ import { buildSize, generateDefence, runWave } from '@shared/build/generate';
 import { remaining } from '@shared/build/rules';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 
-const todays = { ...sandboxDay, kit: { ...demoDay.kit }, materials: { ...demoDay.materials } };
+const todays = { ...sandboxDay, kit: { ...demoDay.kit }, materials: { ...demoDay.materials }, spawns: { ...sandboxDay.spawns, zombies: demoDay.spawns.zombies } };
 
 function finish(base: Contraption, n: number) {
   const gen = generateDefence(todays, base, n);

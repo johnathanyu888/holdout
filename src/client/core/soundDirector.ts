@@ -54,8 +54,11 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
       case 'blast':
         sfx.play('blast');
         break;
+      case 'scream':
+        sfx.play('scream', { pitch: 0.9 + Math.random() * 0.2 });
+        break;
       case 'breach':
-        sfx.play('houseDestroyed');
+        sfx.play('heartbeat', { vol: 1 });
         break;
     }
   }

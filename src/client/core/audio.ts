@@ -50,12 +50,14 @@ export type SoundId =
   | 'type'
   | 'houseDestroyed'
   | 'mortar'
-  | 'blast';
+  | 'blast'
+  | 'scream';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
   saw: 110,
   blast: 90,
+  scream: 400,
   hit: 70,
   punch: 140,
   groan: 900,
@@ -415,6 +417,12 @@ class Sound {
       case 'spike':
         this.noise(0.08, { vol: 0.25 * v, type: 'highpass', freq: 2500 });
         this.tone(320 * p, 0.08, { wave: 'square', vol: 0.08 * v, to: 160, lp: 2000 });
+        break;
+      case 'scream':
+        // a shriek: a harsh high voice sliding down, with a raw hiss on top
+        this.tone(1250 * p, 0.7, { wave: 'sawtooth', vol: 0.09 * v, to: 520, lp: 3200, vibrato: 14 });
+        this.tone(1650 * p, 0.6, { wave: 'square', vol: 0.04 * v, to: 700, lp: 2800, vibrato: 11 });
+        this.noise(0.6, { vol: 0.16 * v, type: 'bandpass', freq: 2400, to: 900, q: 1.4, attack: 0.02 });
         break;
       case 'mortar':
         // the launch: a deep hollow thump out of the tube, then the shell's rising whistle

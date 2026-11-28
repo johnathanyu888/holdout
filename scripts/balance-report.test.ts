@@ -15,7 +15,7 @@ import { GRID } from '@shared/grid';
 const n = Number(process.env.BALANCE_ZOMBIES) || demoDay.spawns.zombies.reduce((a, g) => a + g.count, 0);
 
 it(`balance report: today's kit vs ${n} zombies`, () => {
-  const day = { ...sandboxDay, kit: { ...demoDay.kit }, materials: { ...demoDay.materials } };
+  const day = { ...sandboxDay, kit: { ...demoDay.kit }, materials: { ...demoDay.materials }, spawns: { ...sandboxDay.spawns, zombies: demoDay.spawns.zombies } };
   const t0 = Date.now();
   const gen = generateDefence(day, emptyContraption(), n);
   const stages = new Map<string, number>();

@@ -6,6 +6,8 @@
 // is staggered for 0.4s. Damage scales with strength, as for every trap.
 // Charge holds while unpowered, so a lever flipped early has it ready; a plate's
 // short bursts of power charge it slowly. It is solid (zombies walk round it).
+// Ammo: every shell is one block of stone, loaded during the build
+// (config.ammo); with none left it charges but can't fire.
 //
 // State: charge (steps), and while a shell is in the air: flight (steps left),
 // tx, ty (where it lands, tile units). The view draws the arc from these.
@@ -49,7 +51,8 @@ registerPart({
   solid: true,
   durability: 1200,
   range: MORTAR_RANGE,
-  initState: () => ({ charge: 0, flight: 0, tx: 0, ty: 0 }),
+  defaultConfig: { ammo: 0 },
+  initState: (p) => ({ charge: 0, flight: 0, tx: 0, ty: 0, ammo: p.config.ammo ?? 0 }),
   act(ctx, p, input) {
     const powered = input.c >= NEEDS || input.t >= NEEDS;
     // a shell in the air: land it
@@ -71,12 +74,13 @@ registerPart({
     }
     if (powered && (p.s.charge ?? 0) < MORTAR_CHARGE_STEPS) p.s.charge = (p.s.charge ?? 0) + 1;
     p.active = powered;
-    if ((p.s.charge ?? 0) < MORTAR_CHARGE_STEPS || (p.s.flight ?? 0) > 0 || !powered) return;
+    if ((p.s.charge ?? 0) < MORTAR_CHARGE_STEPS || (p.s.flight ?? 0) > 0 || !powered || (p.s.ammo ?? 0) <= 0) return;
     const live = ctx.state.zombies.filter((z) => !z.dead && !z.ext.enter);
     const target = bestTarget(live, p.x + 0.5, p.y + 0.5);
     if (!target) return;
     // fire: aim where it will be (a little ahead along its heading)
     p.s.charge = 0;
+    p.s.ammo = (p.s.ammo ?? 0) - 1;
     p.s.flight = MORTAR_FLIGHT_STEPS;
     p.s.tx = target.x + (target.ext.hx ?? 0) * target.speed * 0.6;
     p.s.ty = target.y + (target.ext.hy ?? 0) * target.speed * 0.6;

@@ -211,4 +211,10 @@ export interface ZombieDef {
   /** Tiles per second. */
   speed: number;
   radius: number;
+  /**
+   * Screams now and then: stops for `pause` steps and every other zombie within
+   * `range` tiles is enraged for `dur` steps (moving `boost` times as fast).
+   * Only when some are close enough to hear it; at most once every `every` steps.
+   */
+  scream?: { every: number; range: number; boost: number; dur: number; pause: number };
 }

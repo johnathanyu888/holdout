@@ -60,6 +60,8 @@ export interface Actions {
   setSpeed(s: 1 | 2 | 4): void;
   togglePause(): void;
   sandboxSpawn(where: 'selected' | 'random'): void;
+  /** Stop picking the house's tile (after Fight) and go back to building. */
+  cancelHouse(): void;
   /** Raid: switch a part on (a battery). */
   activate(partId: number): void;
   /** Title screen tapped: play the opening, then the briefing. */
@@ -170,6 +172,10 @@ function createSession() {
     tool: new Obs<ToolId>('select'),
     rot: new Obs<Rot>(0),
     handMode: new Obs(false),
+    /** The breach replay is playing (the UI shows the letterbox and its label). */
+    replaying: new Obs(false),
+    /** Fight was pressed with no house yet: the player is picking the house's tile, and the raid starts once it's down. */
+    placingHouse: new Obs(false),
     /** Sandbox: when above 0, Fight sends a wave of this many zombies (the generator's test); 0 = spawn by hand. */
     sandboxWave: new Obs(0),
     /** Tile the select tool picked (sandbox spawns use it too). */
@@ -196,6 +202,7 @@ function createSession() {
       setSpeed: noop,
       togglePause: noop,
       sandboxSpawn: noop,
+      cancelHouse: noop,
       activate: noop,
       beginOpening: noop,
       skipOpening: noop,

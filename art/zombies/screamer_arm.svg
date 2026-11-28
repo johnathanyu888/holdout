@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="48" height="24">
+  <!-- Screamer arm, top-down, reaching east (+x); shoulder at (0, 12). A ragged coat
+       sleeve and a long, thin grey-violet arm with clawed fingers. -->
+  <rect x="1.5" y="5" width="15" height="14" rx="5" fill="#4A3F5C" stroke="#1E2328" stroke-width="2.5"/>
+  <rect x="12" y="8.5" width="25" height="7" rx="3.5" fill="#A79BB8" stroke="#1E2328" stroke-width="2.5"/>
+  <circle cx="37.5" cy="12" r="6" fill="#A79BB8" stroke="#1E2328" stroke-width="2.5"/>
+  <path d="M42 7.5 L46.5 5.5 M43 12 L47.5 12 M42 16.5 L46.5 18.5" stroke="#1E2328" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

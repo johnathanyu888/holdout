@@ -4809,3 +4809,534 @@ body {
   color: #fff !important;
   box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25), inset 0 -4px 0 #a82a1f, 0 4px 0 var(--line);
 }
+
+/* the title saws: the inline blade, sized like a letter */
+.t-saw-wrap .t-saw {
+  width: 0.82em;
+  height: 0.82em;
+  filter: none;
+}
+.t-saw-wrap {
+  filter: drop-shadow(0 5px 0 #0d1116) drop-shadow(0 0 16px rgba(255, 240, 200, 0.35));
+}
+
+/* ---- the Fight button (v2): a chunky red-orange button with a swords badge ------------ */
+#ui .fight-v2 {
+  position: relative;
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 18px 8px 10px;
+  border: 3px solid #25282c;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ff7a45 0%, #e8452f 55%, #c9301f 100%);
+  color: #fff;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), inset 0 -5px 0 rgba(0, 0, 0, 0.18), 0 5px 0 #25282c, 0 12px 24px rgba(201, 48, 31, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+#ui .fight-v2::after {
+  /* a sheen that sweeps across every few seconds */
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  left: -50%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: fight-sheen 3.6s ease-in-out infinite;
+}
+@keyframes fight-sheen {
+  0%, 60% { left: -50%; }
+  85%, 100% { left: 120%; }
+}
+#ui .fight-v2:hover {
+  transform: translateY(-1px);
+}
+#ui .fight-v2:active {
+  transform: translateY(4px);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.18), 0 1px 0 #25282c;
+}
+#ui .fight-v2 .fb-badge {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #25282c;
+  color: #ffd34d;
+  box-shadow: inset 0 0 0 3px rgba(255, 211, 77, 0.25);
+}
+#ui .fight-v2 .fb-badge svg {
+  width: 28px;
+  height: 28px;
+}
+#ui .fight-v2 .fb-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+#ui .fight-v2 .fb-text b {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 0 rgba(37, 40, 44, 0.55);
+}
+#ui .fight-v2 .fb-text small {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+#ui .fight-v2 .key {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(37, 40, 44, 0.35);
+}
+#ui .fight-v2.cancel {
+  background: linear-gradient(180deg, #4a5260, #343b46);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.15), 0 5px 0 #25282c;
+}
+#ui .fight-v2.cancel::after {
+  display: none;
+}
+#ui .fight-v2.cancel .fb-text b {
+  font-size: 18px;
+}
+@media (max-width: 560px) {
+  #ui .fight-v2 {
+    min-height: 56px;
+    gap: 10px;
+  }
+  #ui .fight-v2 .fb-badge {
+    width: 38px;
+    height: 38px;
+  }
+  #ui .fight-v2 .fb-text b {
+    font-size: 21px;
+  }
+  #ui .fight-v2 .key {
+    display: none;
+  }
+}
+
+/* ---- picking the house's tile after Fight ------------------------------------------------ */
+.house-prompt {
+  position: fixed;
+  left: 50%;
+  top: calc(70px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 10px 16px 10px 10px;
+  border-radius: 16px;
+  background: rgba(14, 18, 22, 0.94);
+  border: 2px solid #ffd34d;
+  color: #eef2f5;
+  font-size: 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  animation: house-prompt-in 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  pointer-events: none;
+}
+.house-prompt img {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  animation: house-bob 1.2s ease-in-out infinite;
+}
+.house-prompt b {
+  color: #ffd34d;
+}
+@keyframes house-prompt-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.95);
+  }
+}
+@keyframes house-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* ---- item bar: each category is its own soft capsule, label inside with room to breathe */
+.tray.v2 .tray-strip {
+  gap: 12px;
+  align-items: stretch;
+  padding: 2px 2px 4px;
+}
+.tray.v2 .strip-group {
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  animation: strip-in 260ms cubic-bezier(0.2, 1.1, 0.4, 1) both;
+}
+.tray.v2 .strip-group:nth-child(2) { animation-delay: 30ms; }
+.tray.v2 .strip-group:nth-child(3) { animation-delay: 60ms; }
+.tray.v2 .strip-group:nth-child(4) { animation-delay: 90ms; }
+.tray.v2 .strip-group.g-power { background: rgba(127, 224, 240, 0.08); }
+.tray.v2 .strip-group.g-logic { background: rgba(185, 167, 255, 0.08); }
+.tray.v2 .strip-group.g-traps { background: rgba(255, 138, 122, 0.08); }
+.tray.v2 .strip-group.g-steer { background: rgba(255, 196, 107, 0.08); }
+.tray.v2 .strip-label {
+  padding-left: 1px;
+  line-height: 1;
+}
+@keyframes strip-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tray.v2 .strip-group {
+    animation: none;
+  }
+}
+@media (max-width: 560px) {
+  .tray.v2 .strip-group {
+    padding: 6px 8px 8px;
+    gap: 6px;
+  }
+  .tray.v2 .tray-strip {
+    gap: 8px;
+  }
+}
+
+/* mortar card: shells loaded */
+.ammo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ammo-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+.ammo-pips {
+  display: flex;
+  gap: 4px;
+}
+.ammo-pips i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 2px #25282c;
+}
+.ammo-pips i.full {
+  background: #9aa3ad;
+}
+
+/* ---- the breach replay: cinema bars, a recording dot, a label ------------------------ */
+.replay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+.replay .bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 11vh;
+  background: #05070a;
+  animation: replay-bar 380ms cubic-bezier(0.2, 1, 0.4, 1) both;
+}
+.replay .bar.top {
+  top: 0;
+  transform-origin: top;
+}
+.replay .bar.bottom {
+  bottom: 0;
+  transform-origin: bottom;
+}
+@keyframes replay-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+.replay-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(11vh + 14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(5, 7, 10, 0.8);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: replay-label 420ms 200ms both;
+}
+.replay-label b {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: #ff9a8c;
+}
+.replay-label .rec {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff4a3d;
+  animation: rec-blink 0.9s steps(2) infinite;
+}
+@keyframes replay-label {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+@keyframes rec-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* ---- the wizard, top-down like the zombies: a square token in the corner ---------------- */
+.intro {
+  --wz: clamp(130px, 28vw, 200px);
+}
+.intro-speaker.mags {
+  left: 8px;
+  bottom: 12px;
+  width: var(--wz);
+  height: var(--wz);
+  transform-origin: 50% 60%;
+  animation:
+    speaker-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both,
+    wiz-hover 2.6s ease-in-out 420ms infinite;
+}
+@keyframes wiz-hover {
+  50% {
+    transform: translateY(-4px) rotate(-3deg);
+  }
+}
+.intro-bubble.mags {
+  left: calc(var(--wz) * 0.78);
+  bottom: calc(var(--wz) * 0.62);
+  max-width: min(420px, calc(100vw - var(--wz) * 0.78 - 20px));
+}
+
+/* ==== Briefing: Yard First ================================================================ */
+/* picks: the two cards fan out like a hand, and straighten up under the finger */
+.card.briefing .draft-cards {
+  gap: 6px;
+  padding: 10px 6px 4px;
+}
+.card.briefing .draft-card {
+  min-height: 170px;
+  border-radius: 16px;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.card.briefing .draft-card.ready.side-0 {
+  transform: rotate(-5deg) translateX(6px);
+}
+.card.briefing .draft-card.ready.side-1 {
+  transform: rotate(5deg) translateX(-6px);
+}
+.card.briefing .draft-card.ready:hover {
+  transform: translateY(-6px) rotate(0deg);
+  box-shadow: 0 14px 26px rgba(0, 0, 0, 0.45);
+  border-color: var(--gold, #f2c14e);
+  z-index: 2;
+}
+
+/* inventory: a little lawn of items, with a key of categories under it */
+.lawn-inv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.09) 1px, transparent 1px),
+    #3f6a33;
+  background-size: 22px 22px;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25), inset 0 0 22px rgba(0, 0, 0, 0.3);
+}
+.lawn-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px 6px;
+  border-radius: 12px;
+  background: rgba(14, 18, 22, 0.42);
+  border-top: 3px solid transparent;
+}
+.lawn-cell.g-power { border-top-color: #7fe0f0; }
+.lawn-cell.g-logic { border-top-color: #b9a7ff; }
+.lawn-cell.g-traps { border-top-color: #ff8a7a; }
+.lawn-cell.g-steer { border-top-color: #ffc46b; }
+.lawn-cell img {
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35));
+}
+.lawn-cell b {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #0d1116;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+.lawn-cell span {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lawn-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 10px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+.lawn-key span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 4px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+  background: currentColor;
+}
+.lawn-key .g-power { color: #7fe0f0; }
+.lawn-key .g-logic { color: #b9a7ff; }
+.lawn-key .g-traps { color: #ff8a7a; }
+.lawn-key .g-steer { color: #ffc46b; }
+
+/* zombie: the live yard is the hero, the name over it */
+.card.briefing.stage-zombie {
+  padding-top: 0;
+  overflow-x: hidden;
+}
+.yard-hero {
+  position: relative;
+  margin: 0 -26px 14px;
+}
+.yard-hero .ability-demo {
+  height: 200px;
+  border-radius: 0;
+}
+.yard-hero .rank {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+}
+.yard-title {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+.yard-title span {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold, #f2c14e);
+}
+.yard-title h1 {
+  margin: 0;
+  font-size: 32px;
+}
+.yard-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.yard-chips span {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.yard-types {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.yard-type {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.yard-type img {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  padding: 2px;
+  border-radius: 12px;
+  background: #3f6a33;
+}
+.yard-type b {
+  display: block;
+  font-size: 14px;
+}
+.yard-type span {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.72);
+}
+@media (max-width: 560px) {
+  .yard-hero {
+    margin: 0 -16px 12px;
+  }
+  .yard-hero .ability-demo {
+    height: 170px;
+  }
+  .lawn-inv {
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+    padding: 10px;
+    gap: 6px;
+  }
+}

@@ -14,6 +14,8 @@ import { obstacleWord, rockAt } from './rocks';
 export const WIRE_COST = 1;
 /** Wood and stone come as blocks: one block is one wall. */
 export const WALL_COST = 1;
+/** Shells a new mortar is loaded with (one stone each), if there's that much stone spare. */
+export const MORTAR_START_SHELLS = 3;
 
 export type Occupant =
   | { kind: 'empty' }
@@ -56,6 +58,8 @@ export function remaining(day: DayConfig, c: Contraption): Inventory {
   const materials: Materials = { ...day.materials };
   materials.wire -= c.wires.length * WIRE_COST;
   for (const w of c.walls) materials[w.material] -= WALL_COST;
+  // stone loaded into mortars as shells
+  for (const p of c.parts) if (p.type === 'mortar') materials.stone -= p.config?.ammo ?? 0;
   return { parts, materials };
 }
 
@@ -101,7 +105,9 @@ export function placePart(
 ): Result {
   const why = checkPart(day, c, type, x, y);
   if (why) return { ok: false, reason: why };
-  const part: PlacedPart = { id: c.nextId, type, x, y, rot, ...(config ? { config: { ...config } } : {}) };
+  // A mortar comes loaded with up to 3 stone (as much as you have spare).
+  const cfg = type === 'mortar' && config?.ammo === undefined ? { ...config, ammo: Math.max(0, Math.min(MORTAR_START_SHELLS, remaining(day, c).materials.stone)) } : config;
+  const part: PlacedPart = { id: c.nextId, type, x, y, rot, ...(cfg ? { config: { ...cfg } } : {}) };
   return { ok: true, c: { ...c, parts: [...c.parts, part], nextId: c.nextId + 1 } };
 }
 

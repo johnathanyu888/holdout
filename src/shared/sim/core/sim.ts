@@ -328,7 +328,8 @@ export function step(st: SimState): SimEvent[] {
     partDef(p.type).act?.(ctx, p, p.input);
   }
 
-  // 5. move
+  // 5. move (screamers scream first)
+  screams(st, events);
   moveZombies(st, events);
 
   // 6. cleanup
@@ -426,6 +427,35 @@ export function partInput(p: { x: number; y: number; rot: number; type: string }
  * bend instead of zig-zagging between tile centres. Lands on the target when it's
  * within a step.
  */
+/** How far a zombie moves this step: its speed, slowed by spikes, sped up by a scream's rage. */
+function pace(z: Zombie): number {
+  return z.speed * STEP_SECONDS * z.slowMul * ((z.ext.rage ?? 0) > 0 ? (z.ext.rageBoost ?? 1) : 1);
+}
+
+/**
+ * Screamers: count down to the next scream; when it's due and others are near
+ * enough to hear, stop and scream, enraging everyone in range for a while.
+ */
+function screams(st: SimState, events: SimEvent[]): void {
+  for (const z of st.zombies) {
+    if (z.dead) continue;
+    if ((z.ext.rage ?? 0) > 0) z.ext.rage = (z.ext.rage ?? 0) - 1;
+    const sc = zombieDef(z.type).scream;
+    if (!sc || z.ext.enter) continue;
+    z.ext.scream = (z.ext.scream ?? 0) + 1;
+    if ((z.ext.scream ?? 0) < sc.every) continue;
+    const near = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && Math.hypot(o.x - z.x, o.y - z.y) <= sc.range);
+    if (!near.length) continue;
+    z.ext.scream = 0;
+    z.ext.stun = Math.max(z.ext.stun ?? 0, sc.pause);
+    for (const o of near) {
+      o.ext.rage = Math.max(o.ext.rage ?? 0, sc.dur);
+      o.ext.rageBoost = sc.boost;
+    }
+    events.push({ type: 'scream', id: z.id, x: z.x, y: z.y, r: sc.range });
+  }
+}
+
 function steer(z: Zombie, tx: number, ty: number, stepLen: number, turn: number): void {
   const dx = tx - z.x;
   const dy = ty - z.y;
@@ -486,7 +516,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       const ay = on ? ey + (on[1] + 0.5 - ey) * 0.45 : ey;
       const left = Math.hypot(ex - z.x, ey - z.y);
       if (left <= 0.55) z.ext.enter = 0;
-      steer(z, ax, ay, z.speed * STEP_SECONDS * z.slowMul, 0.25);
+      steer(z, ax, ay, pace(z), 0.25);
       continue;
     }
     const cx = Math.floor(z.x);
@@ -553,7 +583,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       }
     }
     // after a bump into a wall, turn straight at the target (no lazy curve into it again)
-    steer(z, tx, ty, z.speed * STEP_SECONDS * z.slowMul, z.ext.blocked ? 1 : 0.3);
+    steer(z, tx, ty, pace(z), z.ext.blocked ? 1 : 0.3);
   }
 
   // Crowd separation, in id order.
