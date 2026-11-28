@@ -378,10 +378,16 @@ export function* generateDefence(day: DayConfig, base: Contraption, n: number): 
     if (r.won) {
       c = e.c;
       report = r;
+      trimmed = true;
     }
   };
-  for (const p of [...c.parts].reverse()) yield* tryWithout(p.x, p.y);
-  for (const w of [...c.walls]) yield* tryWithout(w.x, w.y);
-  for (const w of [...c.wires]) yield* tryWithout(w.x, w.y);
+  // passes until nothing more can go (taking one thing away can make another spare)
+  let trimmed = true;
+  for (let pass = 0; trimmed && pass < 4; pass++) {
+    trimmed = false;
+    for (const p of [...c.parts].reverse()) yield* tryWithout(p.x, p.y);
+    for (const w of [...c.walls]) yield* tryWithout(w.x, w.y);
+    for (const w of [...c.wires]) yield* tryWithout(w.x, w.y);
+  }
   return { attempt: runs, stage: 'done', report, c, done: true };
 }

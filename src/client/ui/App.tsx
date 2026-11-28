@@ -3,7 +3,7 @@
 import { Wizard } from './Wizard';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { WALL_COST, configurePart } from '@shared/build/rules';
+import { configurePart } from '@shared/build/rules';
 import { INLET_MAX_LOAD, INLET_STRENGTH, allZombieDefs, hasPartDef, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
 
 const hasZombieDef = (t: string) => allZombieDefs().some((z) => z.type === t);
@@ -31,7 +31,7 @@ import {
   IconUndo,
   icon,
 } from './icons';
-import { hotbarGroups, hotbarTools, slotKey } from './slots';
+import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
 
 export function App() {
   const phase = useObs(session.phase);
@@ -90,6 +90,7 @@ const WIRING: Record<string, Step[]> = {
   saw_blade: [SENSOR(), WIRE, THIS('saw_blade')],
   spike_floor: [SENSOR('pressure_plate'), WIRE, THIS('spike_floor')],
   tesla_coil: [SENSOR(), WIRE, THIS('tesla_coil')],
+  mortar: [{ icon: 'latch', role: 'Power' }, WIRE, THIS('mortar')],
   piston: [{ icon: 'power_inlet', role: 'Power' }, WIRE, THIS('piston')],
 };
 
@@ -102,18 +103,20 @@ const STATS: Record<string, [string, string][]> = {
   saw_blade: [['Damage', '60 a second'], ['Wears', 'while it spins']],
   spike_floor: [['Punch', '35 every second'], ['Slows', 'by half']],
   tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
+  mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power']],
   piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
 };
 
 /** Tray labels: short enough to fit under a 64px button. */
 const SHORT: Record<string, string> = {
-  pressure_plate: 'Plate',
+  pressure_plate: 'Pressure Plate',
   saw_blade: 'Saw',
   spike_floor: 'Spikes',
   delay: 'Repeater',
   motion_sensor: 'Motion',
   flame_vent: 'Flame',
   tesla_coil: 'Tesla',
+  mortar: 'Mortar',
   trapdoor_pit: 'Pit',
   wrecking_ball: 'Ball',
   piston: 'Piston',
@@ -296,18 +299,6 @@ function ComingWhisper() {
 const BRIEFING_SECONDS = 30;
 
 /** The first thing anyone sees: the name, one line, and tap to start (which also turns the sound on). */
-/** The title's horde: [x %, animation delay s, size]. */
-const HORDE: [number, number, number][] = [
-  [4, 0.2, 0.9],
-  [16, 1.1, 1.1],
-  [29, 0.6, 0.95],
-  [42, 1.6, 1.15],
-  [56, 0.3, 1],
-  [69, 1.3, 1.1],
-  [82, 0.8, 0.95],
-  [94, 1.9, 1.05],
-];
-
 function TitleScreen() {
   // H, saw, L, D, saw, U, T: each letter drops in on its own beat, then sways
   const letters = ['H', 'o', 'L', 'D', 'o', 'U', 'T'];
@@ -316,27 +307,15 @@ function TitleScreen() {
       <div class="title-name" aria-label="Holdout">
         {letters.map((l, i) =>
           l === 'o' ? (
-            <img key={i} class="t-saw" style={{ '--i': i }} src={icon('saw_blade')} alt="" />
+            <span key={i} class="t-saw-wrap" style={{ '--i': i }}>
+              <img class="t-saw" src={icon('saw_blade')} alt="" />
+            </span>
           ) : (
             <span key={i} class="t-letter" style={{ '--i': i }}>
               {l}
             </span>
           ),
         )}
-      </div>
-      <div class="title-props" aria-hidden="true">
-        <img class="tp-tesla" src={icon('tesla_coil')} alt="" />
-        <i class="tp-arc" />
-        <img class="tp-spikes" src={icon('spike_floor')} alt="" />
-      </div>
-      {/* the horde: a row of zombies at the bottom edge, facing up at the title, lurching
-          forward and back out of step, as if pressing in from off screen */}
-      <div class="title-horde" aria-hidden="true">
-        {HORDE.map(([x, d, s], i) => (
-          <span key={i} class="th-z" style={{ left: `${x}%`, '--d': `${d}s`, '--s': s }}>
-            <img src={icon('shambler')} alt="" />
-          </span>
-        ))}
       </div>
       <span class="title-tap">Tap anywhere to start</span>
     </div>
@@ -475,25 +454,14 @@ function Briefing() {
     { name: 'Logic', items: [] },
     { name: 'Traps', items: [] },
     { name: 'Steer', items: [] },
-    { name: 'Build', items: [] },
   ];
   for (const k of kit) {
-    const g = ['wire', 'wood', 'stone'].includes(k.key) ? 4 : section(k.key);
+    const g = k.key === 'wire' ? 1 : ['wood', 'stone'].includes(k.key) ? 3 : section(k.key);
     groups[g]!.items.push(k);
   }
-  const steps = draft && session.mode === 'demo' ? ['picks', 'kit', 'zombie'] : ['kit', 'zombie'];
-  const STEP_NAME: Record<string, string> = { picks: 'Pick cards', kit: 'Inventory', zombie: 'Zombie' };
   return (
     <div class={`modal-wrap ${leaving ? 'leaving' : ''}`}>
       <div class={`card briefing stage-${stage} ${leaving ? 'leaving' : ''}`}>
-        <div class="brief-steps" aria-hidden="true">
-          {steps.map((st, i) => (
-            <span key={st} class={st === stage ? 'now' : steps.indexOf(st) < steps.indexOf(stage) ? 'done' : ''}>
-              <i>{steps.indexOf(st) < steps.indexOf(stage) ? '✓' : i + 1}</i>
-              {STEP_NAME[st]}
-            </span>
-          ))}
-        </div>
         <div class="brief-stage" key={stage}>
           {stage === 'picks' && draft && (
             <>
@@ -632,14 +600,22 @@ function AbilityDemo(p: { name: string }) {
  * pair deals straight in.
  */
 function DraftRound(p: { round: number; total: number; offers: [DraftOffer, DraftOffer]; onPick(pick: Pick): void }) {
-  const [chosen, setChosen] = useState<Pick | null>(null);
-  useEffect(() => setChosen(null), [p.round]);
-  useEffect(() => sfx.play('deal'), [p.round]);
+  // The pick is remembered with its round, so a new pair never starts out looking
+  // taken; and a pair can't be tapped until it has finished dealing in (fast taps
+  // used to land mid-animation and tangle the two).
+  const [picked, setPicked] = useState<{ round: number; side: Pick } | null>(null);
+  const [readyRound, setReadyRound] = useState(-1);
+  const chosen = picked && picked.round === p.round ? picked.side : null;
+  useEffect(() => {
+    sfx.play('deal');
+    const t = setTimeout(() => setReadyRound(p.round), 380);
+    return () => clearTimeout(t);
+  }, [p.round]);
   const take = (pick: Pick) => {
-    if (chosen !== null) return;
+    if (chosen !== null || readyRound !== p.round) return;
     sfx.play('pick');
-    setChosen(pick);
-    setTimeout(() => p.onPick(pick), 280);
+    setPicked({ round: p.round, side: pick });
+    setTimeout(() => p.onPick(pick), 260);
   };
   return (
     <div class="draft">
@@ -655,7 +631,7 @@ function DraftRound(p: { round: number; total: number; offers: [DraftOffer, Draf
         {([0, 1] as Pick[]).map((side) => (
           <button
             key={side}
-            class={`draft-card side-${side} ${chosen === side ? 'chosen' : chosen !== null ? 'passed' : ''}`}
+            class={`draft-card side-${side} ${chosen === side ? 'chosen' : chosen !== null ? 'passed' : ''} ${readyRound === p.round ? 'ready' : ''}`}
             onClick={() => take(side)}
           >
             <OfferBody offer={p.offers[side]} />
@@ -775,9 +751,9 @@ function Tray() {
     if (id.startsWith('wall:')) {
       const m = id.slice(5) as 'wood' | 'stone';
       return {
-        label: m === 'wood' ? 'Wood wall' : 'Stone wall',
+        label: m === 'wood' ? 'Wood' : 'Stone',
         icon: <img src={icon(`wall_${m}_ew_a`)} alt="" />,
-        count: Math.floor(inv.materials[m] / WALL_COST),
+        count: inv.materials[m],
       };
     }
     const type = id.slice(5);
@@ -809,6 +785,37 @@ function Tray() {
     return () => window.removeEventListener('resize', place);
   }, [tipId, tip?.title]);
 
+  // The item bar's views: All (every item, by category) or one category.
+  const [view, setView] = useState<string>('All');
+  const groups = hotbarGroups(day, session.mode);
+  const itemGroups = groups.filter((g) => g.name !== 'Tools');
+  const order = hotbarTools(day, session.mode);
+  const stripRef = useRef<HTMLDivElement>(null);
+  // a mouse wheel scrolls the strip sideways
+  const onStripWheel = (e: WheelEvent) => {
+    const el = stripRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    el.scrollLeft += e.deltaY;
+    e.preventDefault();
+  };
+  // switching views (or a guide pointing at a slot) brings that slot into sight
+  useEffect(() => {
+    // only the guide changes the view (to show the slot it points at); your own tab choice stays
+    const guided = coach?.step.slot;
+    const want = guided ? slotGroupOf(guided) : null;
+    if (want && want !== 'Tools' && view !== 'All' && view !== want) setView('All');
+    const id = guided ?? tool;
+    const el = id ? stripRef.current?.querySelector<HTMLElement>(`[data-slot="${id}"]`) : null;
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [coach?.step.slot, tool, view]);
+  const btn = (id: string) => {
+    const sl = slot(id);
+    return (
+      <ToolBtn key={id} id={id} keyHint={slotKey(order.indexOf(id))} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={(nudgeWire && id === 'wire') || coach?.step.slot === id} {...sl}>
+        {sl.icon}
+      </ToolBtn>
+    );
+  };
   return (
     <div class="tray-wrap">
       <div class="hotbar" ref={hotbarRef}>
@@ -824,28 +831,33 @@ function Tray() {
 
           </div>
         )}
-        <div
-          class="tray"
-          role="toolbar"
-          aria-label="Build tools"
-          onMouseLeave={() => setHover(null)}
-        >
-          {hotbarGroups(day, session.mode).map((g) => (
-            <div class={`tray-group g-${g.name.toLowerCase()}`} key={g.name} style={{ '--n': g.ids.length }}>
-              <span class="tray-label">{g.name}</span>
-              <div class="tray-slots">
-                {g.ids.map((id) => {
-                  const s = slot(id);
-                  const i = hotbarTools(day, session.mode).indexOf(id);
-                  return (
-                    <ToolBtn key={id} id={id} keyHint={slotKey(i)} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={(nudgeWire && id === 'wire') || coach?.step.slot === id} {...s}>
-                      {s.icon}
-                    </ToolBtn>
-                  );
-                })}
-              </div>
+        <div class="tray v2" role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
+          <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
+          <div class="tray-main">
+            <div class="tray-tabs" role="tablist" aria-label="Show items">
+              {['All', ...itemGroups.map((g) => g.name)].map((v) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={view === v}
+                  class={`tray-tab t-${v.toLowerCase()} ${view === v ? 'on' : ''}`}
+                  onClick={() => setView(v)}
+                >
+                  {v}
+                </button>
+              ))}
             </div>
-          ))}
+            <div class="tray-strip" ref={stripRef} onWheel={onStripWheel}>
+              {itemGroups
+                .filter((g) => view === 'All' || g.name === view)
+                .map((g) => (
+                  <div class={`strip-group g-${g.name.toLowerCase()}`} key={g.name}>
+                    {view === 'All' && <span class="strip-label">{g.name}</span>}
+                    <div class="strip-slots">{g.ids.map(btn)}</div>
+                  </div>
+                ))}
+            </div>
+          </div>
         </div>
       </div>
       {dragView && (
@@ -1096,7 +1108,7 @@ function RockCard() {
         </div>
         <div class="insp-sub">
           Zombies walk round it. Nothing can be built or wired through it. Clearing it gives {obstacleYield(rock).n}{' '}
-          {obstacleYield(rock).material}.
+          {obstacleYield(rock).material} {obstacleYield(rock).n === 1 ? 'block' : 'blocks'} to build with.
         </div>
         <button
           class="repair-btn"
@@ -1429,6 +1441,7 @@ const PART_INFO: Record<string, string> = {
   battery: 'Stored power. Switch it on when you choose.',
   delay: 'Passes power on after a wait.',
   tesla_coil: 'Zaps the nearest zombie in reach.',
+  mortar: 'Charges for 4s of power, then lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
   saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
   spike_floor: 'Punches every second and slows zombies on its tile.',
   piston: 'Shoves zombies 2 tiles and stuns them: push them onto a saw.',

@@ -12,4 +12,5 @@ export type SimEvent =
   | { type: 'wireBroken'; x: number; y: number }
   | { type: 'push'; id: number; partId: number; fromX: number; fromY: number; x: number; y: number }
   | { type: 'breach'; id: number }
+  | { type: 'blast'; partId: number; x: number; y: number; r: number }
   | { type: 'end'; outcome: 'won' | 'lost'; reason: 'cleared' | 'breach' | 'timeout' };

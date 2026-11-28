@@ -13,6 +13,7 @@ const FIRE: Record<string, Parameters<typeof sfx.play>[0][]> = {
   battery: ['battery', 'surge'],
   spike_floor: ['spike'],
   piston: ['piston'],
+  mortar: ['mortar'],
   saw_blade: ['saw'],
   delay: ['click'],
   latch: ['click'],
@@ -49,6 +50,9 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
         break;
       case 'worn':
         sfx.play('worn');
+        break;
+      case 'blast':
+        sfx.play('blast');
         break;
       case 'breach':
         sfx.play('houseDestroyed');

@@ -6,13 +6,15 @@ import type { DayConfig } from '@shared/types/day';
 import { hasPartDef, partDef } from '@shared/sim';
 
 /** The hotbar's sections, left to right. */
-export const SLOT_GROUPS = ['Tools', 'Power', 'Logic', 'Traps', 'Steer', 'Build'] as const;
+export const SLOT_GROUPS = ['Tools', 'Power', 'Logic', 'Traps', 'Steer'] as const;
 export type SlotGroup = (typeof SLOT_GROUPS)[number];
 
 /** Which section a slot sits in. */
 export function slotGroup(id: string): SlotGroup {
   if (id === 'select' || id === 'erase' || id === 'house') return 'Tools';
-  if (id === 'wire' || id.startsWith('wall:')) return 'Build';
+  // wire carries the logic; wood and stone blocks steer zombies like pistons do
+  if (id === 'wire') return 'Logic';
+  if (id.startsWith('wall:')) return 'Steer';
   const type = id.slice(5);
   const kind = hasPartDef(type) ? partDef(type).kind : 'action';
   if (kind === 'trigger') return 'Power';

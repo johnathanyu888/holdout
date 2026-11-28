@@ -48,11 +48,14 @@ export type SoundId =
   | 'roar'
   | 'breath'
   | 'type'
-  | 'houseDestroyed';
+  | 'houseDestroyed'
+  | 'mortar'
+  | 'blast';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
   saw: 110,
+  blast: 90,
   hit: 70,
   punch: 140,
   groan: 900,
@@ -412,6 +415,19 @@ class Sound {
       case 'spike':
         this.noise(0.08, { vol: 0.25 * v, type: 'highpass', freq: 2500 });
         this.tone(320 * p, 0.08, { wave: 'square', vol: 0.08 * v, to: 160, lp: 2000 });
+        break;
+      case 'mortar':
+        // the launch: a deep hollow thump out of the tube, then the shell's rising whistle
+        this.tone(70, 0.22, { wave: 'sine', vol: 0.6 * v, to: 38 });
+        this.noise(0.16, { vol: 0.3 * v, type: 'lowpass', freq: 500, to: 120, attack: 0.003 });
+        this.tone(900, 0.7, { wave: 'sine', vol: 0.05 * v, to: 1500, attack: 0.1, delay: 0.08 });
+        break;
+      case 'blast':
+        // the shell bursts: a sharp crack, a heavy low boom, and debris pattering down
+        this.noise(0.05, { vol: 0.5 * v, type: 'highpass', freq: 2500, attack: 0.001 });
+        this.tone(58, 0.9, { wave: 'sine', vol: 0.75 * v, to: 26, attack: 0.004 });
+        this.noise(1.1, { vol: 0.55 * v, type: 'lowpass', freq: 1400, to: 90, attack: 0.004 });
+        for (let i = 0; i < 5; i++) this.noise(0.05, { vol: (0.16 - i * 0.025) * v, type: 'bandpass', freq: 1500 + Math.random() * 1500, q: 3, delay: 0.25 + i * 0.09 });
         break;
       case 'zap':
         // a high-voltage arc: the snap of the strike, then a harsh crackling buzz

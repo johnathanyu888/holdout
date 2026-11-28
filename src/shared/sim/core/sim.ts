@@ -420,6 +420,44 @@ export function partInput(p: { x: number; y: number; rot: number; type: string }
   return pins ? inputFromSides(p.x, p.y, p.rot, pins.in, powerC, powerT) : inputAt(key(p.x, p.y), powerC, powerT);
 }
 
+/**
+ * Moves a zombie one step toward (tx, ty) along a heading that turns toward it
+ * gradually (`turn`: 0..1 of the way per step, 1 = straight at it), so paths
+ * bend instead of zig-zagging between tile centres. Lands on the target when it's
+ * within a step.
+ */
+function steer(z: Zombie, tx: number, ty: number, stepLen: number, turn: number): void {
+  const dx = tx - z.x;
+  const dy = ty - z.y;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  if (len === 0) return;
+  if (len <= stepLen) {
+    z.x = tx;
+    z.y = ty;
+    z.ext.hx = dx / len;
+    z.ext.hy = dy / len;
+    return;
+  }
+  const ux = dx / len;
+  const uy = dy / len;
+  const hx0 = z.ext.hx ?? ux;
+  const hy0 = z.ext.hy ?? uy;
+  let nx = hx0 + (ux - hx0) * turn;
+  let ny = hy0 + (uy - hy0) * turn;
+  const nl = Math.sqrt(nx * nx + ny * ny);
+  if (nl < 1e-6) {
+    nx = ux;
+    ny = uy;
+  } else {
+    nx /= nl;
+    ny /= nl;
+  }
+  z.x += nx * stepLen;
+  z.y += ny * stepLen;
+  z.ext.hx = nx;
+  z.ext.hy = ny;
+}
+
 function moveZombies(st: SimState, events: SimEvent[]): void {
   const hx = st.house.x + 0.5;
   const hy = st.house.y + 0.5;
@@ -438,19 +476,17 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       continue;
     }
     if (z.ext.enter) {
-      // Walking in out of the forest: straight to the edge tile, then path as normal.
-      const dx = (z.ext.ex as number) - z.x;
-      const dy = (z.ext.ey as number) - z.y;
-      const len = Math.sqrt(dx * dx + dy * dy);
-      const stepLen = z.speed * STEP_SECONDS * z.slowMul;
-      if (len <= stepLen) {
-        z.x = z.ext.ex as number;
-        z.y = z.ext.ey as number;
-        z.ext.enter = 0;
-      } else {
-        z.x += (dx / len) * stepLen;
-        z.y += (dy / len) * stepLen;
-      }
+      // Walking in out of the forest toward its edge tile, already bending toward
+      // where the path goes from there, and handing over to pathing before it gets
+      // to the tile's centre, so the walk in and the walk on are one smooth curve.
+      const ex = z.ext.ex as number;
+      const ey = z.ext.ey as number;
+      const on = nextTile(st.field, st.wallHp, Math.floor(ex), Math.floor(ey));
+      const ax = on ? ex + (on[0] + 0.5 - ex) * 0.45 : ex;
+      const ay = on ? ey + (on[1] + 0.5 - ey) * 0.45 : ey;
+      const left = Math.hypot(ex - z.x, ey - z.y);
+      if (left <= 0.55) z.ext.enter = 0;
+      steer(z, ax, ay, z.speed * STEP_SECONDS * z.slowMul, 0.25);
       continue;
     }
     const cx = Math.floor(z.x);
@@ -464,8 +500,12 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       // Wary zombies (they saw one die) steer round the feared tiles if they can.
       const nt = (z.ext.wary ? nextTile(st.wfield, st.wallHp, cx, cy) : null) ?? nextTile(st.field, st.wallHp, cx, cy);
       if (nt) {
-        tx = nt[0] + 0.5;
-        ty = nt[1] + 0.5;
+        // look one tile further and aim between the two, so a turn is a curve, not
+        // a stop at a tile centre and a new straight line
+        const n2 = cx === nt[0] && cy === nt[1] ? null : nextTile(z.ext.wary ? st.wfield : st.field, st.wallHp, nt[0], nt[1]);
+        const lead = n2 ? 0.4 : 0;
+        tx = nt[0] + 0.5 + (n2 ? (n2[0] - nt[0]) * lead : 0);
+        ty = nt[1] + 0.5 + (n2 ? (n2[1] - nt[1]) * lead : 0);
       } else if ((st.field[key(cx, cy)] ?? FIELD_INF) >= FIELD_INF) {
         // No open route (walled in): follow the bash field to the cheapest wall,
         // press up against it with the others, and beat on it until it breaks.
@@ -512,17 +552,8 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
         ty = cy + 0.5;
       }
     }
-    const dx = tx - z.x;
-    const dy = ty - z.y;
-    const len = Math.sqrt(dx * dx + dy * dy);
-    const stepLen = z.speed * STEP_SECONDS * z.slowMul;
-    if (len <= stepLen || len === 0) {
-      z.x = tx;
-      z.y = ty;
-    } else {
-      z.x += (dx / len) * stepLen;
-      z.y += (dy / len) * stepLen;
-    }
+    // after a bump into a wall, turn straight at the target (no lazy curve into it again)
+    steer(z, tx, ty, z.speed * STEP_SECONDS * z.slowMul, z.ext.blocked ? 1 : 0.3);
   }
 
   // Crowd separation, in id order.
@@ -558,9 +589,11 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
     // Stay on the lawn and out of walls.
     z.x = Math.max(0.01, Math.min(GRID - 0.01, z.x));
     z.y = Math.max(0.01, Math.min(GRID - 0.01, z.y));
+    z.ext.blocked = 0;
     if ((st.wallHp[key(Math.floor(z.x), Math.floor(z.y))] ?? 0) > 0) {
       z.x = z.px;
       z.y = z.py;
+      z.ext.blocked = 1;
     }
     z.vx = z.x - z.px;
     z.vy = z.y - z.py;

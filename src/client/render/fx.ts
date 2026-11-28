@@ -278,6 +278,9 @@ export class FxLayer {
         case 'zap':
           this.lightning(e.x, e.y, e.to);
           break;
+        case 'blast':
+          this.blast(e.x, e.y, e.r);
+          break;
         case 'wallBroken': {
           // A wall gives way: a burst of splinters (or stone chips) and dust.
           const x = tileUnitToWorld(e.x + 0.5);
@@ -371,6 +374,64 @@ export class FxLayer {
   }
 
   /** Call every frame: shows damage numbers that have collected long enough. */
+  /**
+   * A mortar shell bursts at (x, y) (tile units): a white flash, an orange fireball
+   * that swells and fades, a shock ring out to the blast radius, smoke puffs
+   * drifting up, debris flung out, a scorch left on the ground, and a jolt of the view.
+   */
+  blast(x: number, y: number, r: number): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y);
+    const R = tileUnitToWorld(r) - tileUnitToWorld(0);
+    const d = DEPTH.fx + 60;
+    this.scene.cameras.main.shake(260, 0.006);
+    const flash = this.scene.add.circle(wx, wy, R * 0.5, 0xffffff, 0.95).setDepth(d + 3).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: flash, scale: 1.8, alpha: 0, duration: 140, onComplete: () => flash.destroy() });
+    const fire = this.scene.add.circle(wx, wy, R * 0.45, 0xff8a2a, 0.9).setDepth(d + 2).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: fire, scale: 2, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => fire.destroy() });
+    const core = this.scene.add.circle(wx, wy, R * 0.3, 0xffd34d, 1).setDepth(d + 2).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: core, scale: 1.6, alpha: 0, duration: 300, onComplete: () => core.destroy() });
+    const ring = this.scene.add.circle(wx, wy, R, 0, 0).setStrokeStyle(5, 0xfff2b0, 0.9).setDepth(d + 1).setScale(0.2);
+    this.scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 380, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const puff = this.scene.add
+        .circle(wx + Math.cos(a) * R * 0.3, wy + Math.sin(a) * R * 0.3, 10 + Math.random() * 10, 0x3a3530, 0.6)
+        .setDepth(d);
+      this.scene.tweens.add({
+        targets: puff,
+        x: puff.x + Math.cos(a) * R * 0.5,
+        y: puff.y + Math.sin(a) * R * 0.5 - 24,
+        scale: 2,
+        alpha: 0,
+        duration: 900 + Math.random() * 500,
+        ease: 'Quad.easeOut',
+        onComplete: () => puff.destroy(),
+      });
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const bit = this.scene.add
+        .rectangle(wx, wy, 4 + Math.random() * 5, 3 + Math.random() * 3, i % 2 ? 0x5b4a3a : 0x2e3540, 1)
+        .setRotation(a)
+        .setDepth(d + 1);
+      const dist = R * (0.7 + Math.random() * 0.8);
+      this.scene.tweens.add({
+        targets: bit,
+        x: wx + Math.cos(a) * dist,
+        y: wy + Math.sin(a) * dist,
+        angle: (Math.random() - 0.5) * 540,
+        alpha: 0,
+        duration: 500 + Math.random() * 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => bit.destroy(),
+      });
+    }
+    // a scorch mark that fades
+    const scorch = this.scene.add.ellipse(wx, wy, R * 1.3, R * 1.0, 0x120c08, 0.45).setDepth(DEPTH.wires + 4500);
+    this.scene.tweens.add({ targets: scorch, alpha: 0, delay: 2500, duration: 4000, onComplete: () => scorch.destroy() });
+  }
+
   update(now: number): void {
     for (const [id, p] of this.pending) if (now - p.since >= NUMBER_INTERVAL_MS) this.flushOne(id);
   }

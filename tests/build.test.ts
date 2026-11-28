@@ -99,9 +99,9 @@ describe('wires', () => {
 });
 
 describe('walls and erase', () => {
-  it('walls cost 3 of their material', () => {
+  it('one block of wood or stone makes one wall', () => {
     let c = emptyContraption();
-    const walls = day.materials.wood / 3;
+    const walls = day.materials.wood;
     for (let i = 0; i < walls; i++) c = ok(placeWall(day, c, 'wood', 3 + (i % 10), 12 + Math.floor(i / 10)));
     expect(remaining(day, c).materials.wood).toBe(0);
     expect(placeWall(day, c, 'wood', 3, 14)).toEqual({ ok: false, reason: 'Out of Wood' });
@@ -135,7 +135,7 @@ describe('validate', () => {
     const cheat: Contraption = {
       ...c,
       parts: [...c.parts, { id: 9, type: 'saw_blade', x: 3, y: 3, rot: 0 }],
-      walls: Array.from({ length: day.materials.wood / 3 + 1 }, (_, i) => ({ x: i % 10, y: 14 - Math.floor(i / 10), material: 'wood' as const })),
+      walls: Array.from({ length: day.materials.wood + 1 }, (_, i) => ({ x: i % 10, y: 14 - Math.floor(i / 10), material: 'wood' as const })),
     };
     const problems = validate(day, cheat);
     expect(problems).toContain('two things on 3,3');
@@ -148,11 +148,11 @@ describe('draft', () => {
   it('the kit is the base plus each pick, in a stable order', async () => {
     const { draftedKit } = await import('@shared/build/draft');
     const d = demoDay.draft!;
-    expect(draftedKit(d, [])).toEqual({ kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 36, stone: 18 } });
+    expect(draftedKit(d, [])).toEqual({ kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } });
     const k = draftedKit(d, [0, 1, 0, 1, 0, 1, 0]);
     expect(Object.keys(k.kit)).toEqual(['pressure_plate', 'battery', 'saw_blade', 'spike_floor', 'delay', 'latch']);
     expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, delay: 3, latch: 1, pressure_plate: 7, battery: 1 });
-    expect(k.materials).toEqual({ wire: 44, wood: 63, stone: 33 });
+    expect(k.materials).toEqual({ wire: 44, wood: 21, stone: 11 });
   });
   it('every way through the draft ends with 2 or 3 attack picks', async () => {
     const { draftedKit } = await import('@shared/build/draft');

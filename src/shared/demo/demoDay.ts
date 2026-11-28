@@ -24,8 +24,9 @@ export const demoDay: DayConfig = {
     piston: 2,
     latch: 1,
     battery: 1,
+    mortar: 1,
   },
-  materials: { wire: 36, wood: 54, stone: 24 },
+  materials: { wire: 36, wood: 18, stone: 8 },
   buildSeconds: 240,
   raidMaxSeconds: 90,
   spawns: {
@@ -41,15 +42,15 @@ export const demoDay: DayConfig = {
   // Rounds 1 and 4 are attack against attack, round 6 is attack against wire: so
   // every draft ends with 2 or 3 attack cards.
   draft: {
-    base: { kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 36, stone: 18 } },
+    base: { kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } },
     rounds: [
       [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
-      [{ parts: { piston: 2 } }, { parts: { delay: 2 } }],
+      [{ parts: { mortar: 1 } }, { parts: { delay: 2 } }],
       [{ parts: { pressure_plate: 3 } }, { parts: { battery: 1, pressure_plate: 1 } }],
       [{ parts: { saw_blade: 3, pressure_plate: 1 } }, { parts: { spike_floor: 4, pressure_plate: 1 } }],
       [{ parts: { latch: 1, delay: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }],
       [{ parts: { saw_blade: 3 } }, { materials: { wire: 20 } }],
-      [{ materials: { wood: 27, stone: 15 } }, { materials: { wire: 12 }, parts: { pressure_plate: 1 } }],
+      [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12 }, parts: { pressure_plate: 1 } }],
     ],
   },
   // A broken Tesla coil near the inlet: 2:00 of build time to bring it back.

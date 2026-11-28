@@ -12,7 +12,8 @@ import { fixtureAt } from './fixtures';
 import { obstacleWord, rockAt } from './rocks';
 
 export const WIRE_COST = 1;
-export const WALL_COST = 3;
+/** Wood and stone come as blocks: one block is one wall. */
+export const WALL_COST = 1;
 
 export type Occupant =
   | { kind: 'empty' }

@@ -74,21 +74,18 @@ export interface Actions {
 
 const noop = () => {};
 
-/** A remembered yes/no (kept across visits; false if storage is blocked). */
+/**
+ * A yes/no the game remembers (the guide's done, the card hint's been seen).
+ * For the demo these last only until the page reloads, so every visit gets the
+ * first-night guide again; the full game can keep them in storage instead.
+ */
+const flags = new Set<string>();
 export function readFlag(k: string): boolean {
-  try {
-    return localStorage.getItem(k) === '1';
-  } catch {
-    return false;
-  }
+  return flags.has(k);
 }
 
 export function setFlag(k: string): void {
-  try {
-    localStorage.setItem(k, '1');
-  } catch {
-    // storage blocked: fine, it just isn't remembered
-  }
+  flags.add(k);
 }
 
 function createSession() {

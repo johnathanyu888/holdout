@@ -559,3 +559,57 @@ describe('zombies learn', () => {
     expect([key(6, 2), key(7, 3), key(6, 4)].some((k) => st.wfield[k]! > st.field[k]!)).toBe(true);
   });
 });
+
+describe('zombie movement is smooth', () => {
+  it('from the forest to the house, a zombie never snaps its heading more than about 35 degrees in one step', () => {
+    const st = createSim(day({ x: 1, y: 1 }), build([], [], { x: 8, y: 8 }), { schedule: [{ step: 0, x: 15, y: 3, type: 'shambler' }] });
+    let worst = 0;
+    let last: number | null = null;
+    run(st, 400, (s) => {
+      const z = s.zombies[0];
+      if (!z || z.ext.stun) return;
+      const sp = Math.hypot(z.vx, z.vy);
+      if (sp < 0.02) return;
+      const a = Math.atan2(z.vy, z.vx);
+      if (last !== null) {
+        let d = Math.abs(a - last);
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        worst = Math.max(worst, d);
+      }
+      last = a;
+    });
+    expect((worst * 180) / Math.PI).toBeLessThan(35);
+  });
+});
+
+describe('mortar', () => {
+  const setup = (on: number) => {
+    const c = build(
+      [
+        { id: 1, type: 'latch', x: 3, y: 3, rot: 0, config: { on } },
+        { id: 2, type: 'mortar', x: 4, y: 3, rot: 0 },
+      ],
+      [],
+    );
+    const st = createSim(day({ x: 14, y: 14 }), c, { schedule: [] });
+    // a tight clump of three, standing still, 3-4 tiles away
+    const zs = [spawnZombie(st, 'shambler', 7, 6), spawnZombie(st, 'shambler', 8, 6), spawnZombie(st, 'shambler', 7, 7)];
+    for (const z of zs) z.speed = 0;
+    return { st, zs };
+  };
+  it('charges for 4s of power, lobs one shell, and the blast hits the whole clump', () => {
+    const { st, zs } = setup(1);
+    const ev = run(st, 60);
+    const fired = ev.filter((e) => e.type === 'partFired' && e.partId === 2);
+    const blasts = ev.filter((e) => e.type === 'blast');
+    expect(fired).toHaveLength(1);
+    expect(blasts).toHaveLength(1);
+    const hitIds = new Set(ev.filter((e) => e.type === 'hit' && e.partId === 2).map((e) => (e as { id: number }).id));
+    for (const z of zs) expect(hitIds.has(z.id)).toBe(true);
+  });
+  it('never fires without power', () => {
+    const { st } = setup(0);
+    const ev = run(st, 80);
+    expect(ev.some((e) => e.type === 'blast')).toBe(false);
+  });
+});

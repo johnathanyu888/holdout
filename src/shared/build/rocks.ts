@@ -29,7 +29,8 @@ export function obstacleWord(day: DayConfig, x: number, y: number): string {
 
 /** What clearing it gives: a tree is wood, a rock is stone, 3 per tile it covers (one wall each). */
 export function obstacleYield(o: Obstacle): { material: 'wood' | 'stone'; n: number } {
-  return { material: o.type === 'tree' ? 'wood' : 'stone', n: 3 * w(o) * h(o) };
+  // one block per tile it covered: a felled tree gives wood blocks, a broken rock stone ones
+  return { material: o.type === 'tree' ? 'wood' : 'stone', n: w(o) * h(o) };
 }
 
 /** Every tile a rock covers. */

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Mortar, from above: a riveted base ring with a stubby barrel pointing up at
+       the sky (its round mouth), brass bands and a yellow charge lamp. The game
+       draws the charge ring, the lobbed shell and the blast. -->
+  <g transform="translate(3 4)" fill="#000" opacity=".22"><circle cx="48" cy="48" r="31"/></g>
+  <circle cx="48" cy="48" r="31" fill="#6B7580" stroke="#25282C" stroke-width="3"/>
+  <path d="M48 17 A31 31 0 0 1 79 48 L71 48 A23 23 0 0 0 48 25 Z" fill="#5E6670"/>
+  <g fill="#C9D0D8" stroke="#25282C" stroke-width="1.5"><circle cx="48" cy="22" r="2.4"/><circle cx="74" cy="48" r="2.4"/><circle cx="48" cy="74" r="2.4"/><circle cx="22" cy="48" r="2.4"/></g>
+  <path d="M27 36 A24 24 0 0 1 37 26" fill="none" stroke="#A8B0B8" stroke-width="3" stroke-linecap="round"/>
+  <!-- the barrel: brass band, steel tube, dark mouth -->
+  <circle cx="48" cy="48" r="17" fill="#D9823B" stroke="#25282C" stroke-width="3"/>
+  <circle cx="48" cy="48" r="12.5" fill="#8E98A2" stroke="#25282C" stroke-width="2.5"/>
+  <circle cx="48" cy="48" r="7.5" fill="#1E2328"/>
+  <path d="M41 43 A9 9 0 0 1 46 39.5" fill="none" stroke="#EEF2F5" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- charge lamp -->
+  <circle cx="68" cy="68" r="5" fill="#FFD34D" stroke="#25282C" stroke-width="2.5"/>
+</svg>
