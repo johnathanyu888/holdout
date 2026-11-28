@@ -140,10 +140,26 @@ export interface SimState {
   dangerDirty: boolean;
   fieldDirty: boolean;
   outcome: Outcome;
-  stats: { spawned: number; killed: number; breachBy: number | null };
+  stats: { spawned: number; killed: number; breachBy: number | null; combos: number };
   /** Parts the player switched on this step (batteries), by id: applied at the start of the next step. */
   activate: number[];
+  /** The player's raid actions this step (spells, overcharge): applied at the start of the next step. */
+  commands: RaidCommand[];
+  /** Spells left tonight. */
+  spells: { lightning: number; freeze: number };
+  /** Steps until Overcharge can be used again. */
+  overCool: number;
 }
+
+/** Something the player does during the raid, applied by the sim on its next step. */
+export type RaidCommand = { kind: 'lightning' | 'freeze'; x: number; y: number } | { kind: 'overcharge'; partId: number };
+
+/** Spells and Overcharge: the numbers. */
+export const SPELLS = {
+  lightning: { damage: 80, radius: 1.1 },
+  freeze: { radius: 1.8, steps: 30, slow: 0.3 },
+  overcharge: { steps: 30, cooldown: 150, damage: 2, wear: 1.5 },
+} as const;
 
 /** Helpers handed to part and zombie code each step. */
 export interface SimCtx {

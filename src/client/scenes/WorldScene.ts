@@ -452,6 +452,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private endRaidVisuals(): void {
+    session.raidAim.set(null);
     this.breach = null;
     this.breachG?.clear();
     session.replaying.set(false);
@@ -520,6 +521,9 @@ export class WorldScene extends Phaser.Scene {
       seconds: r.sim.tick / 10,
       alive: r.sim.zombies.length,
       killed: r.sim.stats.killed,
+      spells: { ...r.sim.spells },
+      overCool: r.sim.overCool,
+      combos: r.sim.stats.combos,
     });
   }
 
@@ -619,6 +623,8 @@ export class WorldScene extends Phaser.Scene {
       store: session.store,
       rot: () => session.rot.value,
       select: (t) => {
+        // aiming a spell or Overcharge: this tap casts it
+        if (session.phase.value === 'raid' && session.raidAim.value && t) return this.cast(t);
         const cur = session.selected.value;
         session.selected.set(t && cur && t.x === cur.x && t.y === cur.y ? null : t);
       },
@@ -814,6 +820,21 @@ export class WorldScene extends Phaser.Scene {
     session.selAnchor.set(a);
   }
 
+  /** Casts the aimed raid action at a tile (Overcharge: on the trap there). */
+  private cast(t: Tile): void {
+    const aim = session.raidAim.value;
+    const raid = this.raid;
+    session.raidAim.set(null);
+    if (!aim || !raid || raid.done) return;
+    if (aim === 'overcharge') {
+      const p = raid.sim.parts.find((q) => q.x === t.x && q.y === t.y && hasPartDef(q.type) && partDef(q.type).kind === 'action');
+      if (!p) return toast('Tap one of your traps to overcharge it');
+      raid.sim.commands.push({ kind: 'overcharge', partId: p.id });
+      return;
+    }
+    raid.sim.commands.push({ kind: aim, x: t.x + 0.5, y: t.y + 0.5 });
+  }
+
   /** One frame of the breach sequence (see `breach`). */
   private runBreach(time: number, delta: number): void {
     const raid = this.raid;
@@ -945,6 +966,7 @@ export class WorldScene extends Phaser.Scene {
           if (building) session.tool.set('wire');
           break;
         case 'Escape':
+          session.raidAim.set(null);
           session.placingHouse.set(false);
           session.tool.set('select');
           session.selected.set(null);

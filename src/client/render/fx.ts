@@ -284,6 +284,12 @@ export class FxLayer {
         case 'scream':
           this.scream(e.x, e.y, e.r);
           break;
+        case 'spell':
+          this.spell(e.kind, e.x, e.y, e.r);
+          break;
+        case 'combo':
+          this.comboPop(e.name, e.x, e.y);
+          break;
         case 'wallBroken': {
           // A wall gives way: a burst of splinters (or stone chips) and dust.
           const x = tileUnitToWorld(e.x + 0.5);
@@ -371,6 +377,78 @@ export class FxLayer {
           break;
       }
     }
+  }
+
+  /**
+   * A raid action lands. Lightning: a jagged bolt from the sky, a white flash and
+   * a scorched ring. Freeze: a frost circle that blooms and fades, with ice glints.
+   * Overcharge: a gold ring snapping onto the trap.
+   */
+  spell(kind: 'lightning' | 'freeze' | 'overcharge', x: number, y: number, r: number): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y);
+    const R = tileUnitToWorld(r) - tileUnitToWorld(0);
+    const d = DEPTH.fx + 90;
+    if (kind === 'lightning') {
+      this.scene.cameras.main.shake(260, 0.008);
+      this.scene.cameras.main.flash(120, 200, 230, 255);
+      const g = this.scene.add.graphics().setDepth(d + 2).setBlendMode(Phaser.BlendModes.ADD);
+      const pts: [number, number][] = [[wx + (Math.random() - 0.5) * 40, wy - 520]];
+      for (let i = 1; i <= 9; i++) pts.push([wx + (Math.random() - 0.5) * 34 * (1 - i / 10), wy - 520 + (520 * i) / 9]);
+      for (const [w, col, a] of [[12, 0x7fe6f0, 0.35], [5, 0xd8fbff, 0.9], [2, 0xffffff, 1]] as const) {
+        g.lineStyle(w, col, a).beginPath().moveTo(pts[0]![0], pts[0]![1]);
+        for (const [px, py] of pts) g.lineTo(px, py);
+        g.strokePath();
+      }
+      this.scene.tweens.add({ targets: g, alpha: 0, duration: 320, delay: 60, onComplete: () => g.destroy() });
+      const ring = this.scene.add.circle(wx, wy, R, 0xd8fbff, 0.35).setDepth(d + 1).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3);
+      this.scene.tweens.add({ targets: ring, scale: 1.1, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+      const scorch = this.scene.add.ellipse(wx, wy, R * 1.4, R * 1.1, 0x120c08, 0.4).setDepth(DEPTH.wires + 4500);
+      this.scene.tweens.add({ targets: scorch, alpha: 0, delay: 2000, duration: 3000, onComplete: () => scorch.destroy() });
+      sfx.play('thunder', { vol: 0.8 });
+      sfx.play('zap');
+    } else if (kind === 'freeze') {
+      const frost = this.scene.add.circle(wx, wy, R, 0x9fe8ff, 0.28).setStrokeStyle(4, 0xd8fbff, 0.9).setDepth(d).setScale(0.1);
+      this.scene.tweens.add({ targets: frost, scale: 1, duration: 260, ease: 'Back.easeOut' });
+      this.scene.tweens.add({ targets: frost, alpha: 0, delay: 2600, duration: 500, onComplete: () => frost.destroy() });
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const shard = this.scene.add
+          .rectangle(wx + Math.cos(a) * R * 0.7, wy + Math.sin(a) * R * 0.7, 3, 10, 0xeaffff, 0.9)
+          .setRotation(a)
+          .setDepth(d + 1)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.scene.tweens.add({ targets: shard, alpha: 0, scaleY: 0.3, delay: 1800 + i * 40, duration: 600, onComplete: () => shard.destroy() });
+      }
+      sfx.play('freeze');
+    } else {
+      const ring = this.scene.add.circle(wx, wy, R * 2.2, 0, 0).setStrokeStyle(4, 0xffd34d, 1).setDepth(d);
+      this.scene.tweens.add({ targets: ring, scale: 0.45, alpha: 0, duration: 380, ease: 'Cubic.easeIn', onComplete: () => ring.destroy() });
+      sfx.play('powerOn', { pitch: 1.4 });
+    }
+  }
+
+  /** A combo's name pops up over the zombie, gold, and floats away. */
+  comboPop(name: string, x: number, y: number): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y) - 34;
+    const t = this.scene.add
+      .text(wx, wy, `${name.toUpperCase()}!`, {
+        fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif',
+        fontStyle: '900',
+        fontSize: '20px',
+        color: '#ffd34d',
+        stroke: '#25282C',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setResolution(3)
+      .setDepth(DEPTH.fx + 400)
+      .setScale(0.4)
+      .setAngle(-6);
+    this.scene.tweens.add({ targets: t, scale: 1.1, duration: 160, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: t, y: wy - 34, alpha: 0, delay: 500, duration: 600, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+    sfx.play('combo');
   }
 
   /** A screamer screams at (x, y): violet shock rings out to its range, and a small jolt. */

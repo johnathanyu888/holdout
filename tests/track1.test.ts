@@ -147,7 +147,7 @@ describe('spike floor', () => {
       p.input = { c: 0, t: i % 2 === 0 ? 9 : 0 };
       const events: SimEvent[] = [];
       // call act through one sim-style ctx
-      const z = { slowMul: 1 } as unknown as SimState['zombies'][number];
+      const z = { slowMul: 1, ext: {} } as unknown as SimState['zombies'][number];
       const ctx: SimCtx = { state: st, emit: (e) => events.push(e), zombiesOn: () => [z], damage: () => {}, wear: () => {} };
       partDef('spike_floor').act?.(ctx, p, p.input);
       if (events.some((e) => e.type === 'partFired')) punches++;
@@ -643,5 +643,75 @@ describe('screamer', () => {
     expect((screams[0] as { id: number }).id).toBe(s.id);
     expect(near.ext.rageBoost).toBe(1.6);
     expect(far.ext.rageBoost ?? 0).toBe(0);
+  });
+});
+
+describe('raid actions: spells and Overcharge', () => {
+  const field = () => createSim(day({ x: 14, y: 14 }), build([], [], { x: 8, y: 14 }), { schedule: [] });
+  it('Lightning hits zombies near the tile once; the second cast does nothing (one a night)', () => {
+    const st = field();
+    const a = spawnZombie(st, 'shambler', 5, 5);
+    a.speed = 0;
+    st.commands.push({ kind: 'lightning', x: 5.5, y: 5.5 });
+    const ev = run(st, 1);
+    expect(ev.some((e) => e.type === 'spell' && e.kind === 'lightning')).toBe(true);
+    expect(a.dead).toBe(true);
+    st.commands.push({ kind: 'lightning', x: 5.5, y: 5.5 });
+    expect(run(st, 1).some((e) => e.type === 'spell')).toBe(false);
+  });
+  it('Freeze slows zombies in the circle to a crawl for 3s', () => {
+    const st = field();
+    const z = spawnZombie(st, 'shambler', 5, 5);
+    st.commands.push({ kind: 'freeze', x: 5.5, y: 5.5 });
+    run(st, 1);
+    const x0 = z.x;
+    const y0 = z.y;
+    run(st, 10);
+    expect(Math.hypot(z.x - x0, z.y - y0)).toBeLessThan(0.9 * 1 * 0.35 + 0.05);
+  });
+  it('Overcharge doubles a trap\'s damage for 3s, then needs 15s to come back', () => {
+    const c = build(
+      [
+        { id: 1, type: 'latch', x: 3, y: 3, rot: 0, config: { on: 1 } },
+        { id: 2, type: 'saw_blade', x: 4, y: 3, rot: 0 },
+      ],
+      [],
+    );
+    const st = createSim(day({ x: 14, y: 14 }), c, { schedule: [] });
+    run(st, 4);
+    const z = spawnZombie(st, 'shambler', 4, 3);
+    z.speed = 0;
+    z.hp = 9999;
+    const before = run(st, 1).filter((e) => e.type === 'hit').map((e) => (e as { amount: number }).amount)[0]!;
+    st.commands.push({ kind: 'overcharge', partId: 2 });
+    run(st, 1);
+    const during = run(st, 1).filter((e) => e.type === 'hit').map((e) => (e as { amount: number }).amount)[0]!;
+    expect(during).toBe(before * 2);
+    st.commands.push({ kind: 'overcharge', partId: 2 });
+    expect(run(st, 1).some((e) => e.type === 'spell')).toBe(false); // still cooling down
+  });
+});
+
+describe('combos', () => {
+  it('a saw cutting a zombie fresh off the spikes is a Shred: 25% more and a combo event', () => {
+    const c = build(
+      [
+        { id: 1, type: 'latch', x: 3, y: 3, rot: 0, config: { on: 1 } },
+        { id: 2, type: 'saw_blade', x: 4, y: 3, rot: 0 },
+      ],
+      [],
+    );
+    const st = createSim(day({ x: 14, y: 14 }), c, { schedule: [] });
+    run(st, 4);
+    const z = spawnZombie(st, 'shambler', 4, 3);
+    z.speed = 0;
+    z.hp = 9999;
+    const plain = run(st, 1).filter((e) => e.type === 'hit').map((e) => (e as { amount: number }).amount)[0]!;
+    z.ext.spikedAt = st.tick; // as if it just crossed spikes
+    const ev = run(st, 1);
+    const shred = ev.filter((e) => e.type === 'hit').map((e) => (e as { amount: number }).amount)[0]!;
+    expect(shred).toBe(Math.round(plain * 1.25));
+    expect(ev.some((e) => e.type === 'combo' && e.name === 'Shred')).toBe(true);
+    expect(st.stats.combos).toBe(1);
   });
 });

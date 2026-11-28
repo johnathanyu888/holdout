@@ -46,7 +46,15 @@ export interface RaidStatus {
   seconds: number;
   alive: number;
   killed: number;
+  /** Spells left tonight. */
+  spells: { lightning: number; freeze: number };
+  /** Overcharge: 0 = ready, else steps until it is. */
+  overCool: number;
+  combos: number;
 }
+
+/** What the next tap on the lawn does during a raid (a spell or Overcharge being aimed). */
+export type RaidAim = 'lightning' | 'freeze' | 'overcharge' | null;
 
 export interface Actions {
   startBuild(): void;
@@ -172,6 +180,8 @@ function createSession() {
     tool: new Obs<ToolId>('select'),
     rot: new Obs<Rot>(0),
     handMode: new Obs(false),
+    /** A raid action being aimed: the next tap on the lawn casts it. */
+    raidAim: new Obs<RaidAim>(null),
     /** The breach replay is playing (the UI shows the letterbox and its label). */
     replaying: new Obs(false),
     /** Fight was pressed with no house yet: the player is picking the house's tile, and the raid starts once it's down. */

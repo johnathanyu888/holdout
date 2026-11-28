@@ -19,6 +19,7 @@ import { DIRS, FIELD_INF, computeBashField, computeField, nextTile } from './pat
 import { type Source, flood, floodLayer, inputAt, inputFromSides, neighbours4, sideKey } from './power';
 import { ROCK_HP, rockTiles } from '../../build/rocks';
 import { hasPartDef, partDef, zombieDef } from './registry';
+import { SPELLS } from './types';
 import { seedRng } from './rng';
 import { buildSchedule } from './spawn';
 import {
@@ -129,8 +130,11 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     wfield: new Int32Array(TILE_COUNT),
     dangerDirty: false,
     outcome: 'running',
-    stats: { spawned: 0, killed: 0, breachBy: null },
+    stats: { spawned: 0, killed: 0, breachBy: null, combos: 0 },
     activate: [],
+    commands: [],
+    spells: { lightning: 1, freeze: 1 },
+    overCool: 0,
   };
   refreshField(st);
   return st;
@@ -182,9 +186,34 @@ function makeCtx(st: SimState, events: SimEvent[]): SimCtx {
       if (z.dead || base <= 0) return;
       // Stronger power hits harder, and wears the part by the damage times the same factor.
       const p = st.parts.find((q) => q.id === partId);
-      const m = p ? powerMul(p.s.pw ?? FULL_POWER) : 1;
-      const amount = Math.max(1, Math.round(base * m));
-      if (p) wear(p, amount * m);
+      const over = p && (p.s.over ?? 0) > 0;
+      const m = (p ? powerMul(p.s.pw ?? FULL_POWER) : 1) * (over ? SPELLS.overcharge.damage : 1);
+      // Combos: traps working together hit harder, and get a name.
+      let combo: string | null = null;
+      let bonus = 1;
+      if ((z.ext.freeze ?? 0) > 0 && partId !== 0) {
+        combo = 'Shatter';
+        bonus = 1.5;
+      } else if (p?.type === 'saw_blade' && st.tick - (z.ext.spikedAt ?? -99) <= 15) {
+        combo = 'Shred';
+        bonus = 1.25;
+      } else if (p?.type === 'mortar' && (z.ext.dazed ?? 0) > 0) {
+        combo = 'Crit';
+        bonus = 1.5;
+      } else if (p?.type === 'piston' && base >= 30) {
+        combo = 'Slam';
+      }
+      const amount = Math.max(1, Math.round(base * m * bonus));
+      if (p) wear(p, amount * m * (over ? SPELLS.overcharge.wear : 1));
+      if (combo) {
+        // named once a second per zombie and combo, so a saw's every-step cuts don't spam it
+        const k = `cb${combo}`;
+        if (st.tick - (z.ext[k] ?? -99) >= 10) {
+          z.ext[k] = st.tick;
+          st.stats.combos++;
+          events.push({ type: 'combo', id: z.id, name: combo, x: z.x, y: z.y });
+        }
+      }
       z.hp -= amount;
       events.push({ type: 'hit', id: z.id, partId, amount, x: z.x, y: z.y });
       if (z.hp <= 0) {
@@ -303,6 +332,33 @@ export function step(st: SimState): SimEvent[] {
     if (p) p.s.go = 1;
   }
   st.activate = [];
+
+  // 1c. the player's raid actions: spells and Overcharge
+  if (st.overCool > 0) st.overCool--;
+  for (const p of st.parts) if ((p.s.over ?? 0) > 0) p.s.over = (p.s.over ?? 0) - 1;
+  for (const cmd of st.commands) {
+    if (cmd.kind === 'overcharge') {
+      const p = st.parts.find((q) => q.id === cmd.partId);
+      if (!p || st.overCool > 0 || !hasPartDef(p.type) || partDef(p.type).kind !== 'action') continue;
+      p.s.over = SPELLS.overcharge.steps;
+      st.overCool = SPELLS.overcharge.cooldown;
+      events.push({ type: 'spell', kind: 'overcharge', x: p.x + 0.5, y: p.y + 0.5, r: 0.6, partId: p.id });
+      continue;
+    }
+    if (st.spells[cmd.kind] <= 0) continue;
+    st.spells[cmd.kind]--;
+    const live = st.zombies.filter((z) => !z.dead && !z.ext.enter);
+    if (cmd.kind === 'lightning') {
+      const r = SPELLS.lightning.radius;
+      events.push({ type: 'spell', kind: 'lightning', x: cmd.x, y: cmd.y, r });
+      for (const z of live) if (Math.hypot(z.x - cmd.x, z.y - cmd.y) <= r) ctx.damage(z, SPELLS.lightning.damage, 0);
+    } else {
+      const r = SPELLS.freeze.radius;
+      events.push({ type: 'spell', kind: 'freeze', x: cmd.x, y: cmd.y, r });
+      for (const z of live) if (Math.hypot(z.x - cmd.x, z.y - cmd.y) <= r) z.ext.freeze = SPELLS.freeze.steps;
+    }
+  }
+  st.commands = [];
 
   // 2. sense (triggers) and chips (from last step's input)
   for (const p of st.parts) {
@@ -429,7 +485,9 @@ export function partInput(p: { x: number; y: number; rot: number; type: string }
  */
 /** How far a zombie moves this step: its speed, slowed by spikes, sped up by a scream's rage. */
 function pace(z: Zombie): number {
-  return z.speed * STEP_SECONDS * z.slowMul * ((z.ext.rage ?? 0) > 0 ? (z.ext.rageBoost ?? 1) : 1);
+  const rage = (z.ext.rage ?? 0) > 0 ? (z.ext.rageBoost ?? 1) : 1;
+  const frozen = (z.ext.freeze ?? 0) > 0 ? SPELLS.freeze.slow : 1;
+  return z.speed * STEP_SECONDS * z.slowMul * rage * frozen;
 }
 
 /**
@@ -440,6 +498,7 @@ function screams(st: SimState, events: SimEvent[]): void {
   for (const z of st.zombies) {
     if (z.dead) continue;
     if ((z.ext.rage ?? 0) > 0) z.ext.rage = (z.ext.rage ?? 0) - 1;
+    if ((z.ext.freeze ?? 0) > 0) z.ext.freeze = (z.ext.freeze ?? 0) - 1;
     const sc = zombieDef(z.type).scream;
     if (!sc || z.ext.enter) continue;
     z.ext.scream = (z.ext.scream ?? 0) + 1;

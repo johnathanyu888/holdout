@@ -534,6 +534,11 @@ export class EntityLayer {
       if (view.update) view.update(s, { time, powered, sim: sp, alpha, on: sp ? sp.active : blinkOn.has(part.id) });
       else s.setTint(powered || sp?.active ? 0xffffff : 0xb8b8b8);
       this.showWear(part.id, s, sp && def?.durability ? (sp.s.wear ?? 0) / def.durability : 0, time);
+      // overcharged: a hot gold pulse
+      if (sp && (sp.s.over ?? 0) > 0) {
+        const k = 0.5 + 0.5 * Math.sin(time * 20);
+        s.setTint(Phaser.Display.Color.GetColor(255, Math.round(200 + 40 * k), Math.round(90 + 60 * k)));
+      }
     }
     if (!sim) for (const [id, g] of this.cracks) (g.destroy(), this.cracks.delete(id));
   }

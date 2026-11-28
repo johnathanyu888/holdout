@@ -14,4 +14,6 @@ export type SimEvent =
   | { type: 'breach'; id: number }
   | { type: 'blast'; partId: number; x: number; y: number; r: number }
   | { type: 'scream'; id: number; x: number; y: number; r: number }
+  | { type: 'spell'; kind: 'lightning' | 'freeze' | 'overcharge'; x: number; y: number; r: number; partId?: number }
+  | { type: 'combo'; id: number; name: string; x: number; y: number }
   | { type: 'end'; outcome: 'won' | 'lost'; reason: 'cleared' | 'breach' | 'timeout' };

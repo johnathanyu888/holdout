@@ -51,13 +51,16 @@ export type SoundId =
   | 'houseDestroyed'
   | 'mortar'
   | 'blast'
-  | 'scream';
+  | 'scream'
+  | 'freeze'
+  | 'combo';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
   saw: 110,
   blast: 90,
   scream: 400,
+  combo: 120,
   hit: 70,
   punch: 140,
   groan: 900,
@@ -417,6 +420,16 @@ class Sound {
       case 'spike':
         this.noise(0.08, { vol: 0.25 * v, type: 'highpass', freq: 2500 });
         this.tone(320 * p, 0.08, { wave: 'square', vol: 0.08 * v, to: 160, lp: 2000 });
+        break;
+      case 'freeze':
+        // a glassy crackle as the frost forms, and a cold shimmer
+        this.noise(0.4, { vol: 0.2 * v, type: 'highpass', freq: 5000, attack: 0.01, crackle: true });
+        [1760, 2349, 2960].forEach((f, i) => this.tone(f, 0.6, { wave: 'sine', vol: 0.05 * v, delay: i * 0.06 }));
+        break;
+      case 'combo':
+        // a bright two-note ding
+        this.tone(988 * p, 0.12, { wave: 'triangle', vol: 0.14 * v });
+        this.tone(1319 * p, 0.2, { wave: 'triangle', vol: 0.14 * v, delay: 0.08 });
         break;
       case 'scream':
         // a shriek: a harsh high voice sliding down, with a raw hiss on top

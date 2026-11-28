@@ -67,8 +67,10 @@ registerPart({
           const d = Math.hypot(z.x - x, z.y - y);
           if (d > MORTAR_BLAST) continue;
           const f = d <= CORE ? 1 : 1 - 0.6 * ((d - CORE) / (MORTAR_BLAST - CORE));
-          z.ext.stun = Math.max(z.ext.stun ?? 0, STAGGER);
+          z.ext.dazed = (z.ext.stun ?? 0) > 0 ? 1 : 0; // already stunned: a critical hit
           ctx.damage(z, MORTAR_DAMAGE * f, p.id);
+          z.ext.dazed = 0;
+          z.ext.stun = Math.max(z.ext.stun ?? 0, STAGGER);
         }
       }
     }

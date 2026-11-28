@@ -45,6 +45,7 @@ export function App() {
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && <Tray />}
       {phase === 'build' && <HousePrompt />}
+      {phase === 'raid' && <RaidActions />}
       <ReplayBars />
       {(phase === 'build' || phase === 'raid') && <Inspector />}
       {phase === 'build' && <InletCard />}
@@ -1566,6 +1567,39 @@ function NightFx() {
   );
 }
 
+/** The raid actions: two spells (one each a night) and Overcharge (on a cooldown). Tap one, then tap the lawn. */
+function RaidActions() {
+  const r = useObs(session.raid);
+  const aim = useObs(session.raidAim);
+  const replaying = useObs(session.replaying);
+  if (!r || replaying) return null;
+  const toggle = (a: 'lightning' | 'freeze' | 'overcharge') => session.raidAim.set(aim === a ? null : a);
+  const coolPct = Math.round((r.overCool / 150) * 100);
+  const HINT = { lightning: 'Tap a tile: lightning strikes there', freeze: 'Tap a tile: everything round it slows to a crawl', overcharge: 'Tap one of your traps: double damage for 3s' };
+  return (
+    <div class="raid-actions">
+      {aim && <div class="aim-hint">{HINT[aim]}</div>}
+      <div class="ra-row">
+        <button class={`ra-btn ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0} onClick={() => toggle('lightning')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>
+          <span>Lightning</span>
+          <b>{r.spells.lightning}</b>
+        </button>
+        <button class={`ra-btn ra-freeze ${aim === 'freeze' ? 'on' : ''}`} disabled={r.spells.freeze <= 0} onClick={() => toggle('freeze')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 V22 M3.5 7 L20.5 17 M20.5 7 L3.5 17 M9 3.5 L12 6 L15 3.5 M9 20.5 L12 18 L15 20.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" /></svg>
+          <span>Freeze</span>
+          <b>{r.spells.freeze}</b>
+        </button>
+        <button class={`ra-btn ra-over ${aim === 'overcharge' ? 'on' : ''}`} disabled={r.overCool > 0} onClick={() => toggle('overcharge')} style={{ '--cool': `${coolPct}%` }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 a10 10 0 1 0 0.01 0 M12 6 V12 L16 14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" /></svg>
+          <span>Overcharge</span>
+          {r.overCool > 0 && <b>{Math.ceil(r.overCool / 10)}s</b>}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function RaidBar() {
   const r = useObs(session.raid);
   if (!r) return null;
@@ -1624,8 +1658,8 @@ function Result() {
             <span>raid</span>
           </div>
           <div>
-            <b>{won ? '1' : '0'}/3</b>
-            <span>stars</span>
+            <b>{session.raid.value?.combos ?? 0}</b>
+            <span>combos</span>
           </div>
         </div>
         <div class="btns one">

@@ -26,7 +26,10 @@ registerPart({
     const powered = input.c >= NEEDS || input.t >= NEEDS;
     const on = ctx.zombiesOn(p.x, p.y);
     if (powered) {
-      for (const z of on) z.slowMul = Math.min(z.slowMul, SPIKE_SLOW);
+      for (const z of on) {
+        z.slowMul = Math.min(z.slowMul, SPIKE_SLOW);
+        z.ext.spikedAt = ctx.state.tick; // for the Shred combo (a saw right after spikes)
+      }
       if (!p.s.cool && on.length) {
         p.s.cool = SPIKE_COOLDOWN;
         p.s.show = SHOW_STEPS;

@@ -132,7 +132,10 @@ export class ZombieLayer {
       const c = Math.round(255 - 110 * shade);
       // enraged by a scream: a hot red pulse
       const rage = (z.ext.rage ?? 0) > 0 ? 0.5 + 0.5 * Math.sin(time * 18) : 0;
-      const tint = Phaser.Display.Color.GetColor(c, Math.round(c * (1 - 0.45 * rage)), Math.round(c * (1 - 0.55 * rage)));
+      const frozen = (z.ext.freeze ?? 0) > 0;
+      const tint = frozen
+        ? Phaser.Display.Color.GetColor(Math.round(c * 0.62), Math.round(c * 0.85), c)
+        : Phaser.Display.Color.GetColor(c, Math.round(c * (1 - 0.45 * rage)), Math.round(c * (1 - 0.55 * rage)));
       if (!v.root.getData('flash')) for (const p of [v.body, v.armL, v.armR]) p.setTint(tint);
       v.shadow.setAlpha(0.22 * (1 - shade));
       this.drawHp(v, x, y, z.hp / z.maxHp, 1 - shade);
