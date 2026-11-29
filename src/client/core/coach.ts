@@ -47,12 +47,9 @@ export function coachStep(day: DayConfig, c: Contraption, tool: string): CoachSt
   const plate = c.parts.find((p) => p.type === sensor);
   if (!plate) {
     // no tile picked for them: the forest greys out and the whole lawn is theirs to choose from
-    if (tool === `part:${sensor}`) return { id: 'placeSensor', text: 'Place it strategically: somewhere the zombies will walk' };
-    return { id: 'sensor', text: `Pick the ${sensorName}: flip it on and it makes power`, slot: `part:${sensor}` };
+    if (tool === `part:${sensor}`) return { id: 'placeSensor', text: 'Place it strategically: where you want your circuit to run' };
+    return { id: 'sensor', text: `Pick the ${sensorName}: switched on, it makes power`, slot: `part:${sensor}` };
   }
-
-  // switch it on (tap it, then On in its card)
-  if ((plate.config?.on ?? 0) <= 0) return { id: 'flip', text: 'Tap your lever, then switch it On', tile: { x: plate.x, y: plate.y } };
 
   // the wire touching the plate, and everything joined to it
   const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
@@ -65,7 +62,9 @@ export function coachStep(day: DayConfig, c: Contraption, tool: string): CoachSt
     return { id: 'wire', text: 'Grab the wire: it carries the power', slot: 'wire' };
   }
 
-  if (wiredTraps(day, c).size > 0) return null;
+  // the circuit's built: last, switch the lever on and watch the power run through it
+  if (wiredTraps(day, c).size > 0)
+    return (plate.config?.on ?? 0) > 0 ? null : { id: 'flip', text: 'Now tap your lever and switch it On', tile: { x: plate.x, y: plate.y } };
 
   // the wire's far end, where a trap should go
   const group = new Set(start);

@@ -1780,7 +1780,12 @@ function Result() {
         <div class="eyebrow">NIGHT 1 {won ? 'SURVIVED' : 'OVERRUN'}</div>
         <h1>{won ? 'You held out.' : 'They got in.'}</h1>
         <figure class="snapshot">
-          {shot ? <img src={shot} alt="How the night ended" /> : <div class="snap-blank" />}
+          <div class="snap-photo">
+            {shot ? <img src={shot} alt="How the night ended" /> : <div class="snap-blank" />}
+            {/* the night, as it looked */}
+            <i class="snap-night" />
+            <i class="snap-vignette" />
+          </div>
           <figcaption>{won ? `Night 1: the house held, ${r.seconds.toFixed(1)}s` : `Night 1: ${why.toLowerCase()} at ${r.seconds.toFixed(1)}s`}</figcaption>
         </figure>
         <div class="stats">
@@ -1808,10 +1813,11 @@ function Result() {
           ) : (
             <div class="retry">
               <button class="big-btn" onClick={() => session.actions.restart(true)}>
-                {won ? 'Play again' : 'Try again'}: same kit
+                {won ? 'Play again' : 'Try again'}
+                <small>with the same kit</small>
               </button>
-              <button class="big-btn ghost" onClick={() => session.actions.restart(false)}>
-                Draft a new kit
+              <button class="retry-link" onClick={() => session.actions.restart(false)}>
+                or draft a new kit
               </button>
             </div>
           )}

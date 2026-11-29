@@ -157,7 +157,7 @@ export type RaidCommand = { kind: 'lightning' | 'freeze'; x: number; y: number }
 /** Spells and Overcharge: the numbers. */
 export const SPELLS = {
   lightning: { damage: 80, radius: 1.1 },
-  freeze: { radius: 1.8, steps: 30, slow: 0.3 },
+  freeze: { radius: 1.8, steps: 30, slow: 0 },
   overcharge: { steps: 30, cooldown: 150, damage: 2, wear: 1.5 },
 } as const;
 

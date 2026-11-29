@@ -659,7 +659,7 @@ describe('raid actions: spells and Overcharge', () => {
     st.commands.push({ kind: 'lightning', x: 5.5, y: 5.5 });
     expect(run(st, 1).some((e) => e.type === 'spell')).toBe(false);
   });
-  it('Freeze slows zombies in the circle to a crawl for 3s', () => {
+  it('Freeze stops zombies in the circle dead for 3s, then they walk on', () => {
     const st = field();
     const z = spawnZombie(st, 'shambler', 5, 5);
     st.commands.push({ kind: 'freeze', x: 5.5, y: 5.5 });
@@ -667,7 +667,9 @@ describe('raid actions: spells and Overcharge', () => {
     const x0 = z.x;
     const y0 = z.y;
     run(st, 10);
-    expect(Math.hypot(z.x - x0, z.y - y0)).toBeLessThan(0.9 * 1 * 0.35 + 0.05);
+    expect(Math.hypot(z.x - x0, z.y - y0)).toBeLessThan(0.01);
+    run(st, 30);
+    expect(Math.hypot(z.x - x0, z.y - y0)).toBeGreaterThan(0.5);
   });
   it('Overcharge doubles a trap\'s damage for 3s, then needs 15s to come back', () => {
     const c = build(

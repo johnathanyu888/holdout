@@ -410,24 +410,104 @@ export class FxLayer {
       sfx.play('thunder', { vol: 0.8 });
       sfx.play('zap');
     } else if (kind === 'freeze') {
-      const frost = this.scene.add.circle(wx, wy, R, 0x9fe8ff, 0.28).setStrokeStyle(4, 0xd8fbff, 0.9).setDepth(d).setScale(0.1);
-      this.scene.tweens.add({ targets: frost, scale: 1, duration: 260, ease: 'Back.easeOut' });
-      this.scene.tweens.add({ targets: frost, alpha: 0, delay: 2600, duration: 500, onComplete: () => frost.destroy() });
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        const shard = this.scene.add
-          .rectangle(wx + Math.cos(a) * R * 0.7, wy + Math.sin(a) * R * 0.7, 3, 10, 0xeaffff, 0.9)
-          .setRotation(a)
-          .setDepth(d + 1)
-          .setBlendMode(Phaser.BlendModes.ADD);
-        this.scene.tweens.add({ targets: shard, alpha: 0, scaleY: 0.3, delay: 1800 + i * 40, duration: 600, onComplete: () => shard.destroy() });
-      }
+      this.freezeField(wx, wy, R, d);
       sfx.play('freeze');
     } else {
       const ring = this.scene.add.circle(wx, wy, R * 2.2, 0, 0).setStrokeStyle(4, 0xffd34d, 1).setDepth(d);
       this.scene.tweens.add({ targets: ring, scale: 0.45, alpha: 0, duration: 380, ease: 'Cubic.easeIn', onComplete: () => ring.destroy() });
       sfx.play('powerOn', { pitch: 1.4 });
     }
+  }
+
+  /**
+   * Freeze: ice creeps out from the tile, cracks running ahead of it (jagged lines
+   * branching outward), the patch frosting over as a pale sheet with a bright rim;
+   * it holds while the zombies inside stay frozen (3s), then splinters into shards.
+   */
+  private freezeField(wx: number, wy: number, R: number, d: number): void {
+    const HOLD = 3000;
+    // the ice sheet, frosting in
+    const sheet = this.scene.add.circle(wx, wy, R, 0xcff6ff, 0.0).setDepth(d).setScale(0.2);
+    this.scene.tweens.add({ targets: sheet, scale: 1, fillAlpha: 0.32, duration: 420, ease: 'Cubic.easeOut' });
+    const rim = this.scene.add.circle(wx, wy, R, 0, 0).setStrokeStyle(3, 0xeaffff, 0.9).setDepth(d + 1).setScale(0.2);
+    this.scene.tweens.add({ targets: rim, scale: 1, duration: 420, ease: 'Cubic.easeOut' });
+    // cracks: jagged branching lines grown outward segment by segment
+    const g = this.scene.add.graphics().setDepth(d + 2);
+    const cracks: { pts: [number, number][]; at: number }[] = [];
+    const N = 9;
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2 + Math.random() * 0.4;
+      const pts: [number, number][] = [[wx, wy]];
+      let a = a0;
+      let r = 0;
+      while (r < R * 0.98) {
+        r += R * (0.12 + Math.random() * 0.1);
+        a += (Math.random() - 0.5) * 0.6;
+        pts.push([wx + Math.cos(a) * Math.min(r, R), wy + Math.sin(a) * Math.min(r, R)]);
+      }
+      cracks.push({ pts, at: Math.random() * 120 });
+      // a side branch
+      const k = 1 + Math.floor(Math.random() * (pts.length - 2));
+      const b = pts[k] as [number, number];
+      const ba = a0 + (Math.random() < 0.5 ? -0.9 : 0.9);
+      cracks.push({ pts: [b, [b[0] + Math.cos(ba) * R * 0.25, b[1] + Math.sin(ba) * R * 0.25]], at: 180 + Math.random() * 120 });
+    }
+    const start = this.scene.time.now;
+    const draw = () => {
+      const t = this.scene.time.now - start;
+      g.clear();
+      for (const c of cracks) {
+        const k = Math.max(0, Math.min(1, (t - c.at) / 360));
+        if (k <= 0) continue;
+        const n = Math.max(1, Math.floor(k * (c.pts.length - 1)));
+        for (const [w, col, al] of [[4, 0x5fb8d8, 0.5], [1.8, 0xffffff, 0.95]] as const) {
+          g.lineStyle(w, col, al).beginPath().moveTo(c.pts[0]![0], c.pts[0]![1]);
+          for (let j = 1; j <= n; j++) g.lineTo(c.pts[j]![0], c.pts[j]![1]);
+          g.strokePath();
+        }
+      }
+    };
+    const ticker = this.scene.time.addEvent({ delay: 16, loop: true, callback: draw });
+    // frost glints
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * R * 0.9;
+      const glint = this.scene.add.star(wx + Math.cos(a) * r, wy + Math.sin(a) * r, 4, 1.5, 5, 0xffffff, 0.9).setDepth(d + 3).setScale(0);
+      this.scene.tweens.add({ targets: glint, scale: 1, alpha: 0.2, yoyo: true, repeat: 2, delay: 200 + Math.random() * 1500, duration: 300 });
+    }
+    // the thaw: the ice splinters into shards and melts away
+    this.scene.time.delayedCall(HOLD, () => {
+      ticker.remove();
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * R * 0.8;
+        const shard = this.scene.add
+          .triangle(wx + Math.cos(a) * r, wy + Math.sin(a) * r, 0, 0, 6, 2, 2, 9, 0xdff8ff, 0.95)
+          .setDepth(d + 3)
+          .setRotation(a);
+        this.scene.tweens.add({
+          targets: shard,
+          x: shard.x + Math.cos(a) * 26,
+          y: shard.y + Math.sin(a) * 26,
+          angle: (Math.random() - 0.5) * 360,
+          alpha: 0,
+          duration: 520,
+          ease: 'Quad.easeOut',
+          onComplete: () => shard.destroy(),
+        });
+      }
+      this.scene.tweens.add({
+        targets: [sheet, rim, g],
+        alpha: 0,
+        duration: 380,
+        onComplete: () => {
+          sheet.destroy();
+          rim.destroy();
+          g.destroy();
+        },
+      });
+      sfx.play('wireSnap');
+    });
   }
 
   /** A combo's name pops up over the zombie, gold, and floats away. */

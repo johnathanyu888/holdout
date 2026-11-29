@@ -641,6 +641,11 @@ export class WorldScene extends Phaser.Scene {
       select: (t) => {
         // aiming a spell or Overcharge: this tap casts it
         if (session.phase.value === 'raid' && session.raidAim.value && t) return this.cast(t);
+        // in the raid only your parts have anything to show: an empty tile selects nothing
+        if (session.phase.value === 'raid' && t && !session.store.current.parts.some((p) => p.x === t.x && p.y === t.y)) {
+          session.selected.set(null);
+          return;
+        }
         const cur = session.selected.value;
         session.selected.set(t && cur && t.x === cur.x && t.y === cur.y ? null : t);
       },
