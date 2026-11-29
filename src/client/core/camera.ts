@@ -20,7 +20,7 @@ export class CameraController {
   private screen: Screen;
   /** True until the player moves the camera; a fitted camera re-fits on resize. */
   private fitted = true;
-  private anim: { from: View; t0: number; ms: number; scale?: number } | null = null;
+  private anim: { from: View; t0: number; ms: number; scale?: number; to?: View } | null = null;
   private punchAmp = 0;
   private punchT0 = 0;
   private punchNow = 0;
@@ -90,6 +90,12 @@ export class CameraController {
     this.fitted = true;
   }
 
+  /** Eases to a given view over `ms` (driven by tick()), e.g. closing in on the build. */
+  easeTo(to: View, now: number, ms = 450): void {
+    this.anim = { from: { ...this.view }, t0: now, ms, to: { ...to } };
+    this.fitted = false;
+  }
+
   /**
    * A heartbeat thump: the view kicks in by `amount` (fraction of the zoom) and
    * settles back over ~200ms. Visual only: the logical view (and input) is untouched.
@@ -112,8 +118,8 @@ export class CameraController {
     }
     const a = this.anim;
     if (!a) return;
-    const fit = fittedView(this.screen); // re-read: the HUD may change size mid-animation
-    const to = { ...fit, zoom: fit.zoom * (a.scale ?? 1) };
+    const fit = a.to ?? fittedView(this.screen); // re-read: the HUD may change size mid-animation
+    const to = a.to ? fit : { ...fit, zoom: fit.zoom * (a.scale ?? 1) };
     const k = Math.max(0, Math.min(1, (now - a.t0) / a.ms));
     const e = 1 - (1 - k) ** 3;
     this.view = {

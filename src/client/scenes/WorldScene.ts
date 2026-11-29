@@ -41,6 +41,9 @@ const RAID_ZOOM_MS = 2200;
 const RESULT_DELAY_MS = 1200;
 /** A won night: the camera pulls back over the whole lawn, then fireworks and confetti, then the card. */
 const VICTORY_ZOOM_MS = 1400;
+/** A won night first closes in on the build for its photo (ease, then a beat to settle). */
+const VICTORY_FRAME_MS = 450;
+const VICTORY_SHOT_MS = 560;
 const VICTORY_PARTY_MS = 2600;
 /** Zombies closer than this (tiles) to the house start the danger effect. */
 const DANGER_FAR = 4.5;
@@ -748,21 +751,25 @@ export class WorldScene extends Phaser.Scene {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
         else {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
-            this.resultAt = time + VICTORY_ZOOM_MS + VICTORY_PARTY_MS;
-            // The end-card photo: the whole build in view, a little skull wherever one
-            // died, and none of them left on the field (the last ones' death squash
-            // included). Then the camera pulls back from there.
+            this.resultAt = time + VICTORY_SHOT_MS + VICTORY_ZOOM_MS + VICTORY_PARTY_MS;
+            // The end-card photo: the camera closes in on the build (just enough to hold
+            // all of it), with a little skull wherever one died and none of them left on
+            // the field (the last ones' death squash included). Then it pulls back out
+            // over the whole lawn for the celebration.
             session.selected.set(null);
             session.raidAim.set(null);
-            this.camera.fit();
             this.fx.finishDeaths();
             this.fx.markDeaths();
             this.victoryShot = null;
-            this.lawnShot((src) => (this.victoryShot = src));
-            this.time.delayedCall(120, () => this.camera.fitSmooth(this.time.now, VICTORY_ZOOM_MS, 0.72));
+            const frame = this.buildFrame();
+            this.camera.easeTo(this.frameView(frame), this.game.loop.time, VICTORY_FRAME_MS);
+            this.time.delayedCall(VICTORY_SHOT_MS, () => {
+              this.lawnShot(frame, (src) => (this.victoryShot = src));
+              this.time.delayedCall(80, () => this.camera.fitSmooth(this.game.loop.time, VICTORY_ZOOM_MS, 0.72));
+            });
             const h = session.store.current.house;
             const at = tileToWorld(h?.x ?? GRID >> 1, h?.y ?? GRID >> 1);
-            this.time.delayedCall(VICTORY_ZOOM_MS - 250, () => this.fx.celebrate(at.x, at.y, VICTORY_PARTY_MS));
+            this.time.delayedCall(VICTORY_SHOT_MS + VICTORY_ZOOM_MS - 250, () => this.fx.celebrate(at.x, at.y, VICTORY_PARTY_MS));
           }
           this.resultAt ??= time + RESULT_DELAY_MS;
           if (time >= this.resultAt) this.showResult();
@@ -1021,12 +1028,45 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * A picture of the whole lawn for the end card: the next frame, cropped to the
-   * card's 4:3 frame around the lawn (a little margin of woods), so a tall phone
-   * screen still gives the whole build, nothing cut off top or bottom. Where the
-   * screen doesn't reach that far, the gap is the woods' dark green.
+   * The build's frame for the end-card photo (world px): every part, wire, wall and
+   * the house, with a margin, at least a few tiles across, widened to the card's 4:3.
+   * A build that spreads over the whole lawn gets the whole lawn.
    */
-  private lawnShot(done: (src: string) => void): void {
+  private buildFrame(): { x: number; y: number; w: number; h: number } {
+    const c = session.store.current;
+    const tiles = [...c.parts, ...c.wires, ...c.walls, ...(c.house ? [c.house] : [])];
+    let x0 = GRID;
+    let y0 = GRID;
+    let x1 = 0;
+    let y1 = 0;
+    for (const t of tiles) {
+      x0 = Math.min(x0, t.x);
+      y0 = Math.min(y0, t.y);
+      x1 = Math.max(x1, t.x + 1);
+      y1 = Math.max(y1, t.y + 1);
+    }
+    if (!tiles.length) [x0, y0, x1, y1] = [0, 0, GRID, GRID];
+    const m = 0.8; // tiles of margin round it
+    let w = Math.max(5, x1 - x0 + 2 * m) * TILE;
+    let h = Math.max(4, y1 - y0 + 2 * m) * TILE;
+    if (w / h < 4 / 3) w = (h * 4) / 3;
+    else h = (w * 3) / 4;
+    const cx = LAWN_ORIGIN + ((x0 + x1) / 2) * TILE;
+    const cy = LAWN_ORIGIN + ((y0 + y1) / 2) * TILE;
+    return { x: cx - w / 2, y: cy - h / 2, w, h };
+  }
+
+  /** A view that holds the frame on screen as large as it fits. */
+  private frameView(f: { x: number; y: number; w: number; h: number }): { cx: number; cy: number; zoom: number } {
+    const s = this.camera.size;
+    return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, zoom: Math.min(s.w / f.w, s.h / f.h, 1.5) };
+  }
+
+  /**
+   * The end-card photo: the next frame, cropped to the given world rect (the
+   * build's 4:3 frame). Anything outside what's on screen is the woods' dark green.
+   */
+  private lawnShot(f: { x: number; y: number; w: number; h: number }, done: (src: string) => void): void {
     // where the lawn is on the canvas (device px), from the view as it is now (the
     // picture comes back a moment later, by when the camera may have moved on)
     const v = this.camera.current;
@@ -1034,13 +1074,9 @@ export class WorldScene extends Phaser.Scene {
     const dpr = (this.registry.get('viewport') as ViewportSize).dpr;
     const sx = (wx: number) => ((wx - v.cx) * v.zoom + size.w / 2) * dpr;
     const sy = (wy: number) => ((wy - v.cy) * v.zoom + size.h / 2) * dpr;
-    const x0 = sx(LAWN_ORIGIN);
-    const y0 = sy(LAWN_ORIGIN);
-    const side = sx(LAWN_END) - x0;
-    const h = side * 1.1;
-    const w = (h * 4) / 3;
-    const left = x0 + side / 2 - w / 2;
-    const top = y0 + side / 2 - h / 2;
+    const left = sx(f.x);
+    const top = sy(f.y);
+    const w = sx(f.x + f.w) - left;
     this.game.renderer.snapshot((img) => {
       if (!(img instanceof HTMLImageElement)) return;
       const out = document.createElement('canvas');

@@ -37,6 +37,8 @@ export class FxLayer {
   private deaths: { x: number; y: number }[] = [];
   /** Zombies still playing their death squash (finishDeaths() clears them at once). */
   private readonly dying = new Set<ZombieView>();
+  /** Damage numbers still floating up. */
+  private readonly numbers = new Set<Phaser.GameObjects.Text>();
   /** The skull markers laid down at the end of a won night. */
   private marks: Phaser.GameObjects.Image[] = [];
   private readonly breaks = new Map<number, { pin: Phaser.GameObjects.Container; t0: number }>();
@@ -877,8 +879,14 @@ export class FxLayer {
     }
   }
 
-  /** Ends every death squash still playing (the zombie's gone at once). */
+  /** Ends every death squash still playing (the zombie's gone at once), and the damage numbers with them. */
   finishDeaths(): void {
+    this.pending.clear();
+    for (const t of this.numbers) {
+      this.scene.tweens.killTweensOf(t);
+      t.destroy();
+    }
+    this.numbers.clear();
     for (const v of this.dying) {
       this.scene.tweens.killTweensOf([v.root, v.shadow]);
       destroyView(v);
@@ -924,6 +932,7 @@ export class FxLayer {
       .setOrigin(0.5)
       .setResolution(3)
       .setDepth(DEPTH.fx + y);
+    this.numbers.add(t);
     this.scene.tweens.add({
       targets: t,
       y: y - 30,
@@ -931,7 +940,10 @@ export class FxLayer {
       scale: { from: 1.15, to: 0.9 },
       duration: 750,
       ease: 'Cubic.easeOut',
-      onComplete: () => t.destroy(),
+      onComplete: () => {
+        this.numbers.delete(t);
+        t.destroy();
+      },
     });
   }
 

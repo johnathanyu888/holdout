@@ -6436,3 +6436,50 @@ body {
     font-size: 10.5px;
   }
 }
+
+/* ---- the end card on a phone: a size smaller all round ------------------------------- */
+@media (max-width: 560px) {
+  .card.result {
+    width: min(300px, calc(100vw - 48px));
+    max-width: min(300px, calc(100vw - 48px));
+    padding: 16px 16px 18px;
+  }
+  .card.result h1 {
+    font-size: 23px;
+    margin-bottom: 12px;
+  }
+  .card.result .snapshot {
+    width: min(232px, 100%);
+    padding: 6px 6px 0;
+    margin-bottom: 16px;
+  }
+  .card.result .snapshot figcaption {
+    padding: 6px 4px 8px;
+    font-size: 11px;
+  }
+  .card.result .stats {
+    margin-bottom: 14px;
+  }
+  .card.result .stats > * {
+    padding: 6px 4px;
+  }
+  .card.result .stats b {
+    font-size: 18px;
+  }
+  .card.result .stats span {
+    font-size: 10.5px;
+  }
+  .card.result .come-back {
+    padding: 10px 10px;
+  }
+  .card.result .come-back b {
+    font-size: 16px;
+  }
+  .card.result .come-back span {
+    font-size: 11.5px;
+  }
+  .card.result .retry .big-btn {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+}
