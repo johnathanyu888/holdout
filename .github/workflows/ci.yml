@@ -1,10 +1,10 @@
 name: CI
 
-# Every push to the work branches, and every pull request: bake the art, then
-# typecheck, test (including "today's kit can clear the day") and build.
+# Every push to main, and every pull request: bake the art, then
+# typecheck, test (including "today's kit can clear the day"), build, and build for Reddit.
 on:
   push:
-    branches: [main, track-1]
+    branches: [main]
   pull_request:
 
 jobs:
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Bake art atlases
@@ -28,6 +28,8 @@ jobs:
         run: npm run balance
       - name: Build
         run: npm run build
+      - name: Reddit (Devvit) build
+        run: npx vite build -c vite.devvit.config.ts
       - name: No interpunct in source
         run: |
           if grep -rn $'\xc2\xb7' src --include='*.ts' --include='*.tsx' --include='*.css' --include='*.html'; then
