@@ -940,8 +940,26 @@ function Tray() {
  * exact night in the sim) to clear the whole wave, made from the kit you drafted. One
  * Undo puts your own build back. It ends the guide, since the circuit's done for you.
  */
+/**
+ * Runs `fn` on the next turn of the event loop, letting the page paint and take
+ * input first. A message port, not a timer: timers get clamped and throttled
+ * (down to a few a second on a busy or background page), messages don't.
+ */
+const yieldPort = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+const yieldQueue: (() => void)[] = [];
+if (yieldPort) yieldPort.port1.onmessage = () => yieldQueue.shift()?.();
+function yieldThen(fn: () => void): void {
+  if (!yieldPort) return void setTimeout(fn, 0);
+  yieldQueue.push(fn);
+  yieldPort.port2.postMessage(0);
+}
+
 function VeteranButton() {
   const [busy, setBusy] = useState(false);
+  // on a phone the guide's bubble, or the name of the item in hand, sits where this button is
+  const coach = useObs(session.coach);
+  const tool = useObs(session.tool);
+  const coached = !!coach?.step.slot || tool !== 'select';
   const go = () => {
     if (busy) return;
     setBusy(true);
@@ -950,8 +968,11 @@ function VeteranButton() {
     const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
     const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true, wired: true });
     const tick = () => {
-      const r = it.next();
-      if (!r.done) return void setTimeout(tick, 0);
+      // work in ~40ms slices (one step per timer is slow wherever timers get throttled)
+      const until = performance.now() + 40;
+      let r = it.next();
+      while (!r.done && performance.now() < until) r = it.next();
+      if (!r.done) return void yieldThen(tick);
       setBusy(false);
       session.clock.hold(false);
       if (!r.value.done) return toast('No build clears tonight with this kit: it is on you');
@@ -965,7 +986,7 @@ function VeteranButton() {
     setTimeout(tick, 30);
   };
   return (
-    <button class={`veteran ${busy ? 'busy' : ''}`} onClick={go} disabled={busy}>
+    <button class={`veteran ${busy ? 'busy' : ''} ${coached ? 'under-coach' : ''}`} onClick={go} disabled={busy}>
       <span class="vet-star">★</span>
       <span class="vet-demo">Demo:</span>
       {busy ? 'Working it out...' : 'Try a veteran build'}
@@ -1227,7 +1248,9 @@ function CoachSpotlight() {
 /** Skip the first-night guide: it's gone for good (this visit), and nothing is held to a square any more. */
 function CoachSkip() {
   const coach = useObs(session.coach);
-  if (!coach) return null;
+  // a part card can open right under it: step aside while one is up
+  const selected = useObs(session.selected);
+  if (!coach || selected) return null;
   return (
     <button
       class="coach-skip"
@@ -1240,6 +1263,27 @@ function CoachSkip() {
     >
       Skip tutorial
     </button>
+  );
+}
+
+/**
+ * The guide's speech bubble, centred over the finger at screen x, but slid sideways
+ * to stay on screen when the finger is near an edge (the finger itself stays put).
+ */
+function CoachSay(p: { x: number; text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [dx, setDx] = useState(0);
+  useLayoutEffect(() => {
+    const w = ref.current?.offsetWidth ?? 0;
+    const margin = 10;
+    const left = p.x - w / 2;
+    const right = p.x + w / 2;
+    setDx(left < margin ? margin - left : right > window.innerWidth - margin ? window.innerWidth - margin - right : 0);
+  }, [p.x, p.text]);
+  return (
+    <div class="coach-say" ref={ref} style={{ translate: `${dx}px 0` }}>
+      {p.text}
+    </div>
   );
 }
 
@@ -1281,7 +1325,7 @@ function CoachFinger() {
   if (coach.step.id === 'flip' && onBtn)
     return (
       <div class="coach on-slot" style={{ left: `${onBtn.x}px`, top: `${onBtn.y}px` }} aria-live="polite">
-        <div class="coach-say">Switch it On</div>
+        <CoachSay x={onBtn.x} text="Switch it On" />
         <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
           <path
             d="M15 4 C15 1.5 19 1.5 19 4 V20 L19.5 14 C19.5 11.5 23.5 11.5 23.5 14 V21 L24 16.5 C24 14 28 14 28 16.5 V23 L28.5 19.5 C28.5 17 32.5 17 32.5 19.5 V31 C32.5 39 27 45 20 45 C14 45 10.5 41.5 8 36 L4 27 C3 24.5 6.5 22.5 8.5 25 L15 32 Z"
@@ -1304,9 +1348,7 @@ function CoachFinger() {
   if (!at) return null;
   return (
     <div class={`coach ${coach.step.slot ? 'on-slot' : 'on-tile'}`} style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-live="polite">
-      <div class="coach-say" key={coach.step.id}>
-        {coach.step.text}
-      </div>
+      <CoachSay key={coach.step.id} x={at.x} text={coach.step.text} />
       <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
         <path
           d="M15 4 C15 1.5 19 1.5 19 4 V20 L19.5 14 C19.5 11.5 23.5 11.5 23.5 14 V21 L24 16.5 C24 14 28 14 28 16.5 V23 L28.5 19.5 C28.5 17 32.5 17 32.5 19.5 V31 C32.5 39 27 45 20 45 C14 45 10.5 41.5 8 36 L4 27 C3 24.5 6.5 22.5 8.5 25 L15 32 Z"

@@ -33,7 +33,7 @@ export class FxLayer {
   private nextThunder = 0;
   private bolt: Phaser.GameObjects.Graphics | null = null;
   /** Broken-circuit pins, one per snapped live wire (by tile key): they stay for the rest of the night. */
-  private readonly breaks = new Map<number, { pin: Phaser.GameObjects.Container; glow: Phaser.GameObjects.Arc; t0: number }>();
+  private readonly breaks = new Map<number, { pin: Phaser.GameObjects.Container; t0: number }>();
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -85,35 +85,30 @@ export class FxLayer {
   }
 
   /**
-   * A broken-circuit pin over the snapped wire, for the rest of the night: a red
-   * badge (slashed bolt) on a short stem, drawn over the zombies with a pulsing
-   * glow behind it, and kept the same size on screen whatever the zoom (update()).
+   * A small broken-circuit badge over the snapped wire, for the rest of the night
+   * (the cut circuit itself glows red, see EntityLayer), kept the same size on
+   * screen whatever the zoom (update()).
    */
   private pinBreak(x: number, y: number): void {
     const k = Math.round(x) * 100_000 + Math.round(y);
     if (this.breaks.has(k)) return;
-    // built in CSS px (scaled to the zoom every frame): stem from the tile up to the badge
-    const stem = this.scene.add.rectangle(0, -12, 4, 24, 0x25282c, 0.9);
-    const dot = this.scene.add.circle(0, 0, 4, 0xff4d5e).setStrokeStyle(2, 0x25282c);
-    const glow = this.scene.add.circle(0, -42, 27, 0xff4d5e, 0.35);
-    const badge = this.scene.add.image(0, -42, NO_SIGNAL_KEY).setScale(44 / 64);
-    const pin = this.scene.add.container(x, y, [stem, dot, glow, badge]).setDepth(DEPTH.fx + 8500).setScale(0);
-    this.breaks.set(k, { pin, glow, t0: this.scene.time.now });
+    // built in CSS px (scaled to the zoom every frame): a small badge just above the break
+    const badge = this.scene.add.image(0, -16, NO_SIGNAL_KEY).setScale(22 / 64);
+    const pin = this.scene.add.container(x, y, [badge]).setDepth(DEPTH.fx + 8500).setScale(0);
+    this.breaks.set(k, { pin, t0: this.scene.time.now });
   }
 
-  /** Keeps the broken-circuit pins popping in, pulsing and the same size on screen. */
+  /** Keeps the broken-circuit badges popping in and the same size on screen. */
   private updateBreaks(now: number): void {
     if (!this.breaks.size) return;
     const dpr = (this.scene.registry.get('viewport') as { dpr?: number } | undefined)?.dpr ?? 1;
     const u = dpr / this.scene.cameras.main.zoom;
     for (const b of this.breaks.values()) {
       const t = (now - b.t0) / 1000;
-      // pop in (overshoot), then a slow pulse of the glow; a few quick blinks at first
+      // pop in (overshoot), then stay put, a little see-through
       const pop = t < 0.25 ? Phaser.Math.Easing.Back.Out(t / 0.25) : 1;
       b.pin.setScale(u * pop);
-      const p = 0.5 + 0.5 * Math.sin(t * 5);
-      b.glow.setScale(1 + 0.25 * p).setAlpha(0.2 + 0.3 * p);
-      b.pin.setAlpha(t < 1.2 && Math.floor(t * 6) % 2 === 1 ? 0.45 : 1);
+      b.pin.setAlpha(0.85);
     }
   }
 

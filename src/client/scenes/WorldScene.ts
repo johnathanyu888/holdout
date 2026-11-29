@@ -63,6 +63,8 @@ export class WorldScene extends Phaser.Scene {
   private tool: BuildTool | null = null;
   private raid: RaidRunner | null = null;
   private resultAt: number | null = null;
+  /** A won night's end-card photo, taken the moment it's won (before the victory pull-back). */
+  private victoryShot: string | null = null;
   /**
    * The breach sequence: a short slow replay of how they got in (from a snapshot
    * a few seconds back, the camera on the zombie that made it), then the house
@@ -742,6 +744,10 @@ export class WorldScene extends Phaser.Scene {
         else {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
             this.resultAt = time + VICTORY_ZOOM_MS + VICTORY_PARTY_MS;
+            this.victoryShot = null;
+            this.game.renderer.snapshot((img) => {
+              if (img instanceof HTMLImageElement) this.victoryShot = img.src;
+            });
             this.camera.fitSmooth(time, VICTORY_ZOOM_MS, 0.72);
             const h = session.store.current.house;
             const at = tileToWorld(h?.x ?? GRID >> 1, h?.y ?? GRID >> 1);
@@ -1007,17 +1013,22 @@ export class WorldScene extends Phaser.Scene {
     const r = this.raid;
     if (!r) return;
     const lost = r.sim.outcome === 'lost';
-    // a picture of the field as it ended, for the end card's snapshot (it fills in a frame later)
-    this.game.renderer.snapshot((img) => {
-      const cur = session.result.value;
-      if (cur && img instanceof HTMLImageElement) session.result.set({ ...cur, shot: img.src });
-    });
+    // a picture of the field as it ended, for the end card's snapshot (it fills in a frame
+    // later); a won night uses the one taken as it was won, framed on the lawn
+    const kept = !lost ? this.victoryShot : null;
+    this.victoryShot = null;
+    if (!kept)
+      this.game.renderer.snapshot((img) => {
+        const cur = session.result.value;
+        if (cur && img instanceof HTMLImageElement) session.result.set({ ...cur, shot: img.src });
+      });
     session.result.set({
       outcome: lost ? 'lost' : 'won',
       reason: lost ? (r.sim.stats.breachBy !== null ? 'breach' : 'timeout') : 'cleared',
       killed: r.sim.stats.killed,
       spawned: r.sim.stats.spawned,
       seconds: r.sim.tick / 10,
+      ...(kept ? { shot: kept } : {}),
     });
     session.phase.set('result');
     this.tweens.pauseAll();

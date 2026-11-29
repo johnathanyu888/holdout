@@ -6271,3 +6271,92 @@ body {
 .lawn-cell span {
   font-weight: 400;
 }
+
+/* ---- the intro's two speakers: the same size, the wizard tucked further left ----------- */
+.intro-speaker.mags {
+  left: -10px;
+}
+.intro-speaker.zombie {
+  right: 4px;
+  bottom: 12px;
+  width: var(--wz);
+  height: var(--wz);
+}
+.intro-bubble.mags {
+  left: calc(var(--wz) * 0.7);
+  max-width: min(420px, calc(100vw - var(--wz) * 0.7 - 16px));
+}
+.intro-bubble.zombie {
+  right: calc(var(--wz) * 0.7);
+  bottom: calc(var(--wz) * 0.62);
+  max-width: min(420px, calc(100vw - var(--wz) * 0.7 - 16px));
+}
+/* the zombie's art fills more of its box than the wizard's: scaled to match on screen */
+.intro-speaker.zombie img {
+  transform: scaleX(-1) scale(0.88);
+}
+
+/* ---- raid on a phone: the spell buttons line up edge to edge with the stats bar below,
+   with clear room between them ------------------------------------------------------------ */
+@media (max-width: 560px) {
+  .raidbar,
+  .raid-actions {
+    --raid-w: min(340px, calc(100vw - 32px));
+  }
+  .raidbar {
+    width: var(--raid-w);
+    box-sizing: border-box;
+    justify-content: space-between;
+  }
+  .raid-actions {
+    width: var(--raid-w);
+    bottom: calc(var(--safe-b) + 78px);
+  }
+  .raid-actions .ra-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  #ui .ra2 {
+    min-width: 0;
+    height: 40px;
+    padding: 0 6px 0 3px;
+    gap: 5px;
+  }
+  #ui .ra2 .ra-ico {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+  }
+  #ui .ra2 .ra-ico svg {
+    width: 17px;
+    height: 17px;
+  }
+  #ui .ra2 .ra-txt {
+    min-width: 0;
+  }
+  #ui .ra2 .ra-txt b {
+    font-size: 11.5px;
+  }
+}
+
+/* ---- briefing yard: the demo zombies walk under a soft shade, never over the badge or title */
+.yard-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 55%;
+  background: linear-gradient(transparent, rgba(10, 14, 18, 0.55));
+  pointer-events: none;
+  z-index: 2;
+}
+.yard-hero .rank,
+.yard-title {
+  z-index: 3;
+}
+@media (max-width: 560px) {
+  #ui .veteran.under-coach {
+    visibility: hidden;
+  }
+}

@@ -191,6 +191,9 @@ export class EntityLayer {
   private readonly wireDmgRT: Phaser.GameObjects.RenderTexture;
   /** What the wire damage was last drawn from (it's only redrawn when this changes). */
   private wireDmgSig = '';
+  /** Wires that have carried power at some point this raid (for telling a cut circuit from an idle one). */
+  private readonly everLive = new Set<number>();
+  private everLiveSim: SimState | null = null;
   private sparks: { x: number; y: number; until: number; seed: number }[] = [];
   /** Cracks drawn over parts as they wear out (raid only), by part id. */
   private readonly cracks = new Map<number, Phaser.GameObjects.Graphics>();
@@ -450,6 +453,62 @@ export class EntityLayer {
     }
   }
 
+  /**
+   * Circuits a snapped wire has cut (raid only): every wire joined to a broken
+   * tile that carried power earlier this raid and carries none now (the whole
+   * stretch, plus the snapped tiles themselves), and the parts touching them.
+   * A plate's circuit sitting idle between zombies isn't cut: only stretches
+   * next to a break count.
+   */
+  private deadCircuit(sim: SimState | null, powerC?: Uint8Array, powerT?: Uint8Array): { wires: Set<number>; parts: Set<number> } {
+    const wires = new Set<number>();
+    const parts = new Set<number>();
+    if (!sim) {
+      this.everLive.clear();
+      this.everLiveSim = null;
+      return { wires, parts };
+    }
+    if (sim !== this.everLiveSim) {
+      this.everLive.clear();
+      this.everLiveSim = sim;
+    }
+    const strength = (k: number) => Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0);
+    const broken: number[] = [];
+    for (const k of this.wireMask.keys()) {
+      if (!sim.wire[k]) broken.push(k);
+      else if (strength(k) > 0) this.everLive.add(k);
+    }
+    if (!broken.length) return { wires, parts };
+    const N = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const;
+    const near = (k: number) => N.map(([dx, dy]) => [(k % GRID) + dx, Math.floor(k / GRID) + dy] as const).filter(([x, y]) => x >= 0 && y >= 0 && x < GRID && y < GRID).map(([x, y]) => key(x, y));
+    const seen = new Set<number>();
+    for (const b of broken) {
+      for (const start of near(b)) {
+        if (seen.has(start) || !this.wireMask.has(start) || !sim.wire[start]) continue;
+        // the intact stretch on this side of the break
+        const group = [start];
+        seen.add(start);
+        for (let i = 0; i < group.length; i++)
+          for (const n of near(group[i] as number))
+            if (!seen.has(n) && this.wireMask.has(n) && sim.wire[n]) {
+              seen.add(n);
+              group.push(n);
+            }
+        if (group.some((k) => strength(k) > 0) || !group.some((k) => this.everLive.has(k))) continue;
+        for (const k of group) wires.add(k);
+        wires.add(b);
+      }
+    }
+    if (wires.size)
+      for (const p of sim.parts) if (near(key(p.x, p.y)).some((k) => wires.has(k) && sim.wire[k])) parts.add(p.id);
+    return { wires, parts };
+  }
+
   /** Per-frame powered look. Pass the sim during a raid, null in build mode. */
   update(time: number, sim: SimState | null, alpha = 1): void {
     if (!this.c) return;
@@ -467,8 +526,16 @@ export class EntityLayer {
       }
       powerT = t;
     }
+    const dead = this.deadCircuit(sim, powerC, powerT);
+    const redPulse = 0.5 + 0.5 * Math.sin(time * 5);
+    const RED = lerpColour(0xa8322a, 0xff5a4a, redPulse);
     const wireLook = (s: Phaser.GameObjects.Image, k: number) => {
       const strength = Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0);
+      // part of a circuit a snapped wire just cut off: the whole of it glows red
+      if (dead.wires.has(k)) {
+        s.setTint(RED).setAlpha(sim && !sim.wire[k] ? 0.9 : 1);
+        return;
+      }
       // Raid: a wire zombies have walked through is broken (charred, see-through);
       // a worn one darkens as it goes.
       if (sim && this.wires.has(k) && !sim.wire[k]) {
@@ -546,6 +613,8 @@ export class EntityLayer {
       if (view.update) view.update(s, { time, powered, sim: sp, alpha, on: sp ? sp.active : blinkOn.has(part.id) });
       else s.setTint(powered || sp?.active ? 0xffffff : 0xb8b8b8);
       this.showWear(part.id, s, sp && def?.durability ? (sp.s.wear ?? 0) / def.durability : 0, time);
+      // on a cut circuit: red with it
+      if (dead.parts.has(part.id) && !powered) s.setTint(RED);
       // overcharged: a hot gold pulse
       if (sp && (sp.s.over ?? 0) > 0) {
         const k = 0.5 + 0.5 * Math.sin(time * 20);
