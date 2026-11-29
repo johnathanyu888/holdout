@@ -944,12 +944,15 @@ function VeteranButton() {
   const go = () => {
     if (busy) return;
     setBusy(true);
+    // the build clock waits while it's worked out (it isn't the player's time)
+    session.clock.hold(true);
     const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
     const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true, wired: true });
     const tick = () => {
       const r = it.next();
       if (!r.done) return void setTimeout(tick, 0);
       setBusy(false);
+      session.clock.hold(false);
       if (!r.value.done) return toast('No build clears tonight with this kit: it is on you');
       setFlag('coach-done');
       session.selected.set(null);

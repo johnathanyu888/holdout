@@ -8,6 +8,8 @@ export class PhaseClock {
   readonly left: Obs<number>;
   private lastNow: number | null = null;
   private running = false;
+  /** Held still for a moment (the veteran build being worked out): no time passes. */
+  private held = false;
   private readonly onVisibility = () => {
     if (document.hidden) this.lastNow = null;
   };
@@ -26,6 +28,12 @@ export class PhaseClock {
     this.running = false;
   }
 
+  /** Hold the clock still (true) or let it run on (false), without stopping the phase. */
+  hold(on: boolean): void {
+    this.held = on;
+    this.lastNow = null;
+  }
+
   reset(seconds: number): void {
     this.left.set(seconds);
     this.lastNow = null;
@@ -38,7 +46,7 @@ export class PhaseClock {
 
   /** Call every frame. Returns true the frame it reaches 0. */
   tick(now = performance.now()): boolean {
-    if (!this.running || document.hidden) {
+    if (!this.running || this.held || document.hidden) {
       this.lastNow = null;
       return false;
     }
