@@ -997,7 +997,7 @@ function HousePrompt() {
     <div class="house-prompt" role="status">
       <img src={icon('home')} alt="" />
       <span>
-        <b>Where's home?</b> Select a tile for your house. The night begins the moment it's down.
+        <b>Where's home?</b> Tap a tile for your house to start the night.
       </span>
       <button class="hp-back" onClick={() => session.actions.cancelHouse()}>
         Back

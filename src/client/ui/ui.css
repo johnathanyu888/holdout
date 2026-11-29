@@ -6217,3 +6217,57 @@ body {
   border: 0;
   padding: 5px 0;
 }
+
+/* ---- the OR sits dead centre between the two offers ---------------------------------- */
+/* (the row has more padding above than below, so 50% alone sits a little high) */
+.card.briefing .draft-or {
+  top: calc(50% + 3px);
+}
+@media (max-width: 520px) {
+  /* stacked: narrower cards, and the OR in its own row between them */
+  .card.briefing .draft-cards {
+    grid-template-columns: minmax(0, 272px);
+    grid-template-rows: auto auto auto;
+    justify-content: center;
+    row-gap: 8px;
+    padding: 8px 0;
+  }
+  .card.briefing .draft-card.side-0 {
+    grid-row: 1;
+  }
+  .card.briefing .draft-card.side-1 {
+    grid-row: 3;
+  }
+  .card.briefing .draft-or {
+    position: static;
+    grid-row: 2;
+    justify-self: center;
+    transform: none;
+  }
+}
+
+/* ---- the house prompt: one roomy line-wrapped box, not squeezed to half the screen ----- */
+.house-prompt {
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  line-height: 1.35;
+}
+.house-prompt span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.house-prompt b {
+  display: block;
+}
+
+/* ---- item bar on a phone: room between the category tabs and the top of the panel ------ */
+@media (max-width: 560px) {
+  .tray-wrap .tray.v2 {
+    padding-top: 14px;
+  }
+}
+
+/* ---- inventory: item names in a regular weight -------------------------------------------- */
+.lawn-cell span {
+  font-weight: 400;
+}
