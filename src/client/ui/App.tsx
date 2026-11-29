@@ -54,6 +54,7 @@ export function App() {
       {phase === 'build' && <RockCard />}
       {phase === 'build' && <CardHint />}
       {phase === 'build' && <CoachFinger />}
+      {phase === 'build' && <CoachSkip />}
       {phase === 'build' && session.mode === 'demo' && <TimeWarning />}
       {phase === 'raid' && <RaidBar />}
       {phase === 'result' && <Result />}
@@ -1186,7 +1187,7 @@ function CoachSpotlight() {
       // only while the slot is actually there to tap (not while the item bar is hidden)
       if (!document.querySelector(`[data-slot="${id}"]`)) return;
       // (the veteran build is always there as a way out of the guide)
-      if (t?.closest(`[data-slot="${id}"]`) || t?.closest('.coach') || t?.closest('.veteran')) return;
+      if (t?.closest(`[data-slot="${id}"]`) || t?.closest('.coach') || t?.closest('.veteran') || t?.closest('.coach-skip')) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.type === 'pointerdown') {
@@ -1220,6 +1221,25 @@ function CoachSpotlight() {
         aria-hidden="true"
       />
     </>
+  );
+}
+
+/** Skip the first-night guide: it's gone for good (this visit), and nothing is held to a square any more. */
+function CoachSkip() {
+  const coach = useObs(session.coach);
+  if (!coach) return null;
+  return (
+    <button
+      class="coach-skip"
+      onClick={() => {
+        setFlag('coach-done');
+        session.coach.set(null);
+        session.tool.set('select');
+        sfx.play('click');
+      }}
+    >
+      Skip tutorial
+    </button>
   );
 }
 

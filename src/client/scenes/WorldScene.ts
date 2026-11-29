@@ -347,8 +347,13 @@ export class WorldScene extends Phaser.Scene {
   private updateCoach(): void {
     // (it steps aside while the house is being placed after Fight)
     const on = session.phase.value === 'build' && session.mode === 'demo' && !readFlag('coach-done') && !session.placingHouse.value;
-    const step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
-    if (on && !step) {
+    let step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
+    if (on && step?.id === 'end') {
+      // the kit can't finish the guided circuit any more: let them go
+      setFlag('coach-done');
+      toast(step.text);
+      step = null;
+    } else if (on && !step) {
       setFlag('coach-done');
       toast("That's a circuit: power, then wire, then a trap");
       sfx.play('powerOn');
@@ -657,6 +662,10 @@ export class WorldScene extends Phaser.Scene {
       toast,
       putAway: () => session.tool.set('select'),
       pickingHouse: () => session.placingHouse.value,
+      guideTile: () => {
+        const st = session.coach.value?.step;
+        return st && (st.id === 'connect' || st.id === 'placeTrap') && st.tile ? st.tile : null;
+      },
     });
     // Double-tap a placed part to turn it (any tool, including right after placing it).
     const base = this.tool;

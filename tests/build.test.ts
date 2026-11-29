@@ -229,4 +229,32 @@ describe('first-night guide', () => {
     const c4 = { ...c3, parts: c3.parts.map((p) => (p.type === 'latch' ? { ...p, config: { on: 1 } } : p)) };
     expect(coachStep(d, c4, 'select')).toBeNull();
   });
+  it('never asks for something the kit has run out of: it ends instead (no wire, no traps, no levers)', async () => {
+    const { coachStep } = await import('../src/client/core/coach');
+    const lever = { id: 1, type: 'latch', x: 5, y: 9, rot: 0 as const, config: { on: 0 } };
+    const c1 = { house: null, parts: [lever], wires: [], walls: [], nextId: 2 };
+    // the wire all went somewhere else: nothing touches the lever and none is left
+    const noWire = { ...demoDay, obstacles: [], fixtures: [], kit: { latch: 1, saw_blade: 2 }, materials: { ...demoDay.materials, wire: 1 } };
+    expect(coachStep(noWire, { ...c1, wires: [{ x: 12, y: 12 }] }, 'select')).toMatchObject({ id: 'end' });
+    // wired, but the saws went elsewhere (not on the wire) and there are no spikes
+    const d = { ...demoDay, obstacles: [], fixtures: [], kit: { latch: 1, saw_blade: 1 } };
+    const sawAway = { ...c1, parts: [lever, { id: 2, type: 'saw_blade', x: 12, y: 12, rot: 0 as const }], wires: [{ x: 6, y: 9 }], nextId: 3 };
+    expect(coachStep(d, sawAway, 'select')).toMatchObject({ id: 'end' });
+    // no lever in the kit at all
+    expect(coachStep({ ...d, kit: { saw_blade: 2 } }, { ...c1, parts: [] }, 'select')).toMatchObject({ id: 'end' });
+    // a trap still left: it falls back to spikes when the saws are gone
+    const spikes = { ...d, kit: { latch: 1, saw_blade: 1, spike_floor: 1 } };
+    expect(coachStep(spikes, sawAway, 'select')).toMatchObject({ id: 'trap', slot: 'part:spike_floor' });
+  });
+  it('holds the wire and the trap to the glowing square (the square is known before the item is picked)', async () => {
+    const { coachStep } = await import('../src/client/core/coach');
+    const d = { ...demoDay, obstacles: [], fixtures: [], kit: { latch: 1, saw_blade: 2 } };
+    const c1 = { house: null, parts: [{ id: 1, type: 'latch', x: 5, y: 9, rot: 0 as const, config: { on: 0 } }], wires: [], walls: [], nextId: 2 };
+    const at = coachStep(d, c1, 'wire');
+    expect(at?.tile).toBeDefined();
+    expect(Math.abs(at!.tile!.x - 5) + Math.abs(at!.tile!.y - 9)).toBe(1);
+    const trap = coachStep(d, { ...c1, wires: [{ x: 6, y: 9 }] }, 'part:saw_blade');
+    expect(trap?.tile).toBeDefined();
+    expect(Math.abs(trap!.tile!.x - 6) + Math.abs(trap!.tile!.y - 9)).toBe(1);
+  });
 });

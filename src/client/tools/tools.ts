@@ -55,6 +55,15 @@ export interface ToolEnv {
   putAway(): void;
   /** After Fight: picking the house's tile, so taps do nothing else. */
   pickingHouse?(): boolean;
+  /** The first-night guide's square for the item in hand (wire, then the trap): it can only go there. */
+  guideTile?(): Tile | null;
+}
+
+const OFF_GUIDE = 'Put it on the glowing square';
+/** The guide is holding this item to one square and `t` isn't it. */
+function offGuide(env: ToolEnv, t: Tile): boolean {
+  const g = env.guideTile?.();
+  return !!g && (g.x !== t.x || g.y !== t.y);
 }
 
 export function createTool(id: string, env: ToolEnv): BuildTool {
@@ -219,6 +228,7 @@ function partTool(env: ToolEnv, type: string): BuildTool {
     id: `part:${type}`,
     capturesDrag: false,
     onTap: (p) => {
+      if (p.tile && offGuide(env, p.tile)) return refuse(env, OFF_GUIDE);
       if (!p.tile || autoSelect(env, p.tile)) return;
       // Used the last one: the next tap just puts the tool away.
       if ((env.store.inventory.parts[type] ?? 0) <= 0) return env.putAway();
@@ -258,6 +268,7 @@ function pathTool(
     capturesDrag: true,
     onTap: (p) => {
       if (!p.tile) return;
+      if (id === 'wire' && offGuide(env, p.tile)) return refuse(env, OFF_GUIDE);
       if (id !== 'erase' && autoSelect(env, p.tile)) return;
       if (opts.outOfStock?.()) return env.putAway();
       // The eraser tapped on an empty tile: put it away.
@@ -304,7 +315,15 @@ function wireTool(env: ToolEnv): BuildTool {
   return pathTool(env, 'wire', {
     follow: true,
     outOfStock: () => env.store.inventory.materials.wire <= 0,
-    commit: (path) => env.store.apply((c) => placeWires(env.day, c, path)),
+    commit: (path) => {
+      // the guide wants one square of wire: only that square is laid (anything else is refused)
+      const g = env.guideTile?.();
+      if (g) {
+        if (!path.some((t) => t.x === g.x && t.y === g.y)) return OFF_GUIDE;
+        return env.store.apply((c) => placeWires(env.day, c, [g]));
+      }
+      return env.store.apply((c) => placeWires(env.day, c, path));
+    },
     preview: (path, c) => {
       // Simulate the placement so the preview shows the real joined shapes and where Wire runs out.
       const r = placeWires(env.day, c, path);
