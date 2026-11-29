@@ -5451,3 +5451,288 @@ body {
     transform: translateY(8px);
   }
 }
+
+/* ---- draft cards: no tilt ---------------------------------------------------------------- */
+.card.briefing .draft-card.ready.side-0,
+.card.briefing .draft-card.ready.side-1 {
+  transform: none;
+}
+.card.briefing .draft-card.ready:hover {
+  transform: translateY(-4px);
+}
+.card.briefing .draft-cards {
+  gap: 14px;
+}
+
+/* ---- inventory: room under the title, names on a crisp dark label --------------------- */
+.card.briefing.stage-kit .stage-title {
+  margin-bottom: 14px;
+}
+.lawn-cell span {
+  margin-top: 2px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(10, 13, 17, 0.88);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-shadow: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- item bar: the tools get their own capsule, bottoms lined up with the categories --- */
+.tray.v2 .tray-tools {
+  align-self: flex-end;
+  margin-bottom: 4px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* ---- raid actions (v2): centred glass pills ------------------------------------------- */
+.raid-actions {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  align-items: center;
+}
+.ra-row {
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+#ui .ra2 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 52px;
+  padding: 0 14px 0 6px;
+  border: 2px solid var(--ra, #fff);
+  border-radius: 999px;
+  background: rgba(12, 16, 20, 0.9);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  transition: transform 100ms ease, box-shadow 100ms ease;
+  white-space: nowrap;
+}
+#ui .ra2.ra-lightning { --ra: #5ec8ff; }
+#ui .ra2.ra-freeze { --ra: #9fe8ff; }
+#ui .ra2.ra-over { --ra: #ffcf4d; }
+#ui .ra2 .ra-ico {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ra);
+  color: #0d1116;
+}
+#ui .ra2 .ra-ico svg {
+  width: 22px;
+  height: 22px;
+}
+#ui .ra2.ra-over .ra-ico {
+  /* the cooldown as a ring filling round the icon */
+  background: conic-gradient(var(--ra) var(--cool, 100%), rgba(255, 207, 77, 0.2) 0);
+}
+#ui .ra2 .ra-txt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+#ui .ra2 .ra-txt b {
+  font-size: 14px;
+  font-weight: 900;
+}
+#ui .ra2 .ra-txt small {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+#ui .ra2:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+#ui .ra2.on {
+  transform: translateY(-4px);
+  background: var(--ra);
+  color: #0d1116;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25), 0 10px 22px rgba(0, 0, 0, 0.45);
+}
+#ui .ra2.on .ra-ico {
+  background: #0d1116;
+  color: var(--ra);
+}
+#ui .ra2.on .ra-txt small {
+  color: rgba(13, 17, 22, 0.7);
+}
+#ui .ra2:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 560px) {
+  #ui .ra2 {
+    height: 46px;
+    padding: 0 8px 0 4px;
+    gap: 6px;
+  }
+  #ui .ra2 .ra-ico {
+    width: 36px;
+    height: 36px;
+  }
+  #ui .ra2 .ra-txt small {
+    display: none;
+  }
+  #ui .ra2 .ra-txt b {
+    font-size: 12px;
+  }
+}
+
+/* ---- first-night guide: the spotlight on the slot to pick, and a top banner ------------ */
+.coach-spot {
+  position: fixed;
+  z-index: 60;
+  border-radius: 14px;
+  box-shadow: 0 0 0 4000px rgba(5, 7, 10, 0.74), 0 0 0 3px #ffd34d, 0 0 24px 6px rgba(255, 211, 77, 0.55);
+  pointer-events: none;
+  animation: spot-pulse 1.4s ease-in-out infinite;
+}
+.coach-spot.shake {
+  animation:
+    spot-shake 340ms ease-in-out,
+    spot-pulse 1.4s ease-in-out 340ms infinite;
+}
+@keyframes spot-pulse {
+  50% {
+    box-shadow: 0 0 0 4000px rgba(5, 7, 10, 0.74), 0 0 0 3px #ffd34d, 0 0 34px 10px rgba(255, 211, 77, 0.75);
+  }
+}
+@keyframes spot-shake {
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(4px); }
+}
+/* the guide's finger and words sit above the spotlight */
+.coach {
+  z-index: 61;
+}
+.coach-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(76px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 11px 18px;
+  border-radius: 14px;
+  background: rgba(14, 18, 22, 0.94);
+  border: 2px solid #ffd34d;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: aim-hint-in 280ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* the house prompt has a Back button now (the item bar is hidden while you pick) */
+.house-prompt {
+  pointer-events: auto;
+}
+#ui .hp-back {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ---- the briefing yard's screamer demo -------------------------------------------------- */
+.ad-scr,
+.ad-rager {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  opacity: 0;
+  animation: 2.8s linear infinite;
+}
+.ad-scr {
+  animation-name: ad-scr-walk;
+}
+.ad-scr img {
+  width: 100%;
+  height: 100%;
+  transform: scaleX(-1);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
+  animation: ad-scr-shake 2.8s linear infinite;
+}
+.ad-field {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(185, 139, 255, 0.35), rgba(185, 139, 255, 0.12) 65%, transparent 70%);
+  box-shadow: inset 0 0 0 3px rgba(217, 194, 255, 0.85);
+  transform: scale(0);
+  opacity: 0;
+  animation: ad-field 2.8s ease-out infinite;
+}
+.ad-rager {
+  animation-name: ad-rager;
+}
+.ad-rager {
+  transform: scaleX(-1);
+}
+@keyframes ad-scr-walk {
+  0% { opacity: 0; transform: translate(190px, -4px); }
+  10% { opacity: 1; }
+  30%, 58% { opacity: 1; transform: translate(100px, -4px); }
+  86% { opacity: 1; transform: translate(34px, -2px); }
+  94%, 100% { opacity: 0; transform: translate(28px, -2px); }
+}
+@keyframes ad-scr-shake {
+  0%, 31%, 57%, 100% { transform: scaleX(-1) rotate(0deg); }
+  36% { transform: scaleX(-1.12) rotate(-8deg) scale(1.1); }
+  42% { transform: scaleX(-1.12) rotate(8deg) scale(1.1); }
+  48% { transform: scaleX(-1.12) rotate(-6deg) scale(1.1); }
+  54% { transform: scaleX(-1.1) rotate(5deg) scale(1.05); }
+}
+@keyframes ad-field {
+  0%, 31% { transform: scale(0); opacity: 0; }
+  34% { transform: scale(0.2); opacity: 1; }
+  50% { transform: scale(1); opacity: 1; }
+  58% { transform: scale(1.05); opacity: 0.8; }
+  66%, 100% { transform: scale(1.1); opacity: 0; }
+}
+/* the ragers: shuffle in slowly beside it, then, once it screams, charge the house */
+@keyframes ad-rager {
+  0% { opacity: 0; transform: translate(185px, var(--o)) scaleX(-1); }
+  10% { opacity: 1; }
+  36% { opacity: 1; transform: translate(124px, var(--o)) scaleX(-1); }
+  56% { opacity: 1; transform: translate(30px, calc(var(--o) * 0.4)) scaleX(-1); filter: drop-shadow(0 0 6px rgba(255, 74, 61, 0.9)); }
+  62%, 100% { opacity: 0; transform: translate(24px, calc(var(--o) * 0.4)) scaleX(-1); }
+}
+
+/* try again: same kit, or a new draft */
+.retry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

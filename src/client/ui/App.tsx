@@ -35,6 +35,7 @@ import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './
 
 export function App() {
   const phase = useObs(session.phase);
+  const placing = useObs(session.placingHouse);
   if (phase === 'boot') return null;
   return (
     <>
@@ -43,8 +44,9 @@ export function App() {
       {phase === 'title' && <TitleScreen />}
       {phase === 'opening' && <OpeningCaption />}
       {phase === 'briefing' && <Briefing />}
-      {phase === 'build' && <Tray />}
+      {phase === 'build' && !placing && <Tray />}
       {phase === 'build' && <HousePrompt />}
+      {phase === 'build' && <CoachSpotlight />}
       {phase === 'raid' && <RaidActions />}
       <ReplayBars />
       {(phase === 'build' || phase === 'raid') && <Inspector />}
@@ -597,15 +599,29 @@ function AbilityDemo(p: { name: string; extra?: boolean }) {
   return (
     <div class={`ability-demo ${swarm ? 'swarm' : 'plain'}`} aria-hidden="true">
       <img class="ad-house" src={icon('home')} alt="" />
-      {zs.map(([side, off, d], i) => (
-        <img
-          key={i}
-          class={`ad-z from-${side}`}
-          src={icon(p.extra && i === 4 ? 'screamer' : 'shambler')}
-          alt=""
-          style={{ '--o': `${off}px`, animationDelay: `${d}s` } as Record<string, string>}
-        />
-      ))}
+      {zs.map(([side, off, d], i) =>
+        p.extra && side === 'r' ? null : (
+          <img
+            key={i}
+            class={`ad-z from-${side}`}
+            src={icon('shambler')}
+            alt=""
+            style={{ '--o': `${off}px`, animationDelay: `${d}s` } as Record<string, string>}
+          />
+        ),
+      )}
+      {p.extra && (
+        <>
+          {/* the screamer: walks in, stops and screams (its field swells out), walks on */}
+          <span class="ad-scr">
+            <i class="ad-field" />
+            <img src={icon('screamer')} alt="" />
+          </span>
+          {/* the two beside it hear it and charge */}
+          <img class="ad-rager" src={icon('shambler')} alt="" style={{ '--o': '-22px' } as Record<string, string>} />
+          <img class="ad-rager" src={icon('shambler')} alt="" style={{ '--o': '20px', animationDelay: '0.08s' } as Record<string, string>} />
+        </>
+      )}
     </div>
   );
 }
@@ -932,8 +948,11 @@ function HousePrompt() {
     <div class="house-prompt" role="status">
       <img src={icon('home')} alt="" />
       <span>
-        <b>Where's home?</b> Tap an open tile. The night starts as soon as your house is down.
+        <b>Where's home?</b> Select a tile for your house. The night begins the moment it's down.
       </span>
+      <button class="hp-back" onClick={() => session.actions.cancelHouse()}>
+        Back
+      </button>
     </div>
   );
 }
@@ -1093,6 +1112,56 @@ function CardHint() {
 }
 
 /**
+ * The first-night guide's spotlight: while it asks for a slot in the item bar, the
+ * whole screen darkens except that slot, and any tap anywhere else (another
+ * category tab included) is stopped with a short "pick this first" and a shake.
+ */
+function CoachSpotlight() {
+  const coach = useObs(session.coach);
+  const id = coach?.step.id === 'sensor' ? coach.step.slot : undefined;
+  const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [shake, setShake] = useState(0);
+  useEffect(() => {
+    if (!id) return setRect(null);
+    let raf = 0;
+    const track = () => {
+      const el = document.querySelector<HTMLElement>(`[data-slot="${id}"]`);
+      const r = el?.getBoundingClientRect();
+      setRect((cur) => (r && (!cur || cur.x !== r.left || cur.y !== r.top || cur.w !== r.width) ? { x: r.left, y: r.top, w: r.width, h: r.height } : cur));
+      raf = requestAnimationFrame(track);
+    };
+    track();
+    // stop taps that aren't on the slot
+    const block = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest(`[data-slot="${id}"]`) || t?.closest('.coach')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === 'pointerdown') {
+        setShake((n) => n + 1);
+        toast('Pick the Pressure Plate first');
+        sfx.play('error');
+      }
+    };
+    for (const type of ['pointerdown', 'click', 'mousedown', 'touchstart'])
+      window.addEventListener(type, block, { capture: true, passive: false });
+    return () => {
+      cancelAnimationFrame(raf);
+      for (const type of ['pointerdown', 'click', 'mousedown', 'touchstart']) window.removeEventListener(type, block, { capture: true });
+    };
+  }, [id]);
+  if (!id || !rect) return null;
+  return (
+    <div
+      class={`coach-spot ${shake ? 'shake' : ''}`}
+      key={shake}
+      style={{ left: `${rect.x - 6}px`, top: `${rect.y - 6}px`, width: `${rect.w + 12}px`, height: `${rect.h + 12}px` }}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
  * The first-night guide's finger: it bobs over the hotbar slot to tap next, or
  * over the lawn tile to place on, with a short line saying what to do.
  */
@@ -1113,6 +1182,12 @@ function CoachFinger() {
     return () => window.removeEventListener('resize', place);
   }, [coach?.step.slot]);
   if (!coach) return null;
+  if (!coach.step.slot && !coach.step.tile)
+    return (
+      <div class="coach-banner" key={coach.step.id} aria-live="polite">
+        {coach.step.text}
+      </div>
+    );
   const at = coach.step.slot ? slotAt : coach.at;
   if (!at) return null;
   return (
@@ -1580,20 +1655,32 @@ function RaidActions() {
     <div class="raid-actions">
       {aim && <div class="aim-hint">{HINT[aim]}</div>}
       <div class="ra-row">
-        <button class={`ra-btn ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0} onClick={() => toggle('lightning')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>
-          <span>Lightning</span>
-          <b>{r.spells.lightning}</b>
+        <button class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0} onClick={() => toggle('lightning')}>
+          <span class="ra-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>
+          </span>
+          <span class="ra-txt">
+            <b>Lightning</b>
+            <small>{r.spells.lightning > 0 ? '1 left tonight' : 'used'}</small>
+          </span>
         </button>
-        <button class={`ra-btn ra-freeze ${aim === 'freeze' ? 'on' : ''}`} disabled={r.spells.freeze <= 0} onClick={() => toggle('freeze')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 V22 M3.5 7 L20.5 17 M20.5 7 L3.5 17 M9 3.5 L12 6 L15 3.5 M9 20.5 L12 18 L15 20.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" /></svg>
-          <span>Freeze</span>
-          <b>{r.spells.freeze}</b>
+        <button class={`ra2 ra-freeze ${aim === 'freeze' ? 'on' : ''}`} disabled={r.spells.freeze <= 0} onClick={() => toggle('freeze')}>
+          <span class="ra-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 V22 M3.5 7 L20.5 17 M20.5 7 L3.5 17 M9 3.5 L12 6 L15 3.5 M9 20.5 L12 18 L15 20.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" /></svg>
+          </span>
+          <span class="ra-txt">
+            <b>Freeze</b>
+            <small>{r.spells.freeze > 0 ? '1 left tonight' : 'used'}</small>
+          </span>
         </button>
-        <button class={`ra-btn ra-over ${aim === 'overcharge' ? 'on' : ''}`} disabled={r.overCool > 0} onClick={() => toggle('overcharge')} style={{ '--cool': `${coolPct}%` }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 a10 10 0 1 0 0.01 0 M12 6 V12 L16 14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" /></svg>
-          <span>Overcharge</span>
-          {r.overCool > 0 && <b>{Math.ceil(r.overCool / 10)}s</b>}
+        <button class={`ra2 ra-over ${aim === 'overcharge' ? 'on' : ''}`} disabled={r.overCool > 0} onClick={() => toggle('overcharge')} style={{ '--cool': `${100 - coolPct}%` }}>
+          <span class="ra-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L14 9 H20 L15 13 L17 20 L12 16 L7 20 L9 13 L4 9 H10 Z" fill="currentColor" /></svg>
+          </span>
+          <span class="ra-txt">
+            <b>Overcharge</b>
+            <small>{r.overCool > 0 ? `ready in ${Math.ceil(r.overCool / 10)}s` : 'ready'}</small>
+          </span>
         </button>
       </div>
     </div>
@@ -1669,9 +1756,14 @@ function Result() {
               Back to building
             </button>
           ) : (
-            <button class="big-btn" onClick={() => session.actions.restart()}>
-              {won ? 'Play again' : 'Try again'}
-            </button>
+            <div class="retry">
+              <button class="big-btn" onClick={() => session.actions.restart(true)}>
+                {won ? 'Play again' : 'Try again'}: same kit
+              </button>
+              <button class="big-btn ghost" onClick={() => session.actions.restart(false)}>
+                Draft a new kit
+              </button>
+            </div>
           )}
         </div>
       </div>

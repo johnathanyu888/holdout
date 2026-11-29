@@ -58,8 +58,7 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
         sfx.play('scream', { pitch: 0.9 + Math.random() * 0.2 });
         break;
       case 'breach':
-        sfx.play('heartbeat', { vol: 1 });
-        break;
+        break; // the house's collapse (after the replay) makes the noise
     }
   }
   // fists on walls

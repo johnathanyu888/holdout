@@ -45,7 +45,8 @@ export function coachStep(day: DayConfig, c: Contraption, tool: string): CoachSt
 
   const plate = c.parts.find((p) => p.type === sensor);
   if (!plate) {
-    if (tool === `part:${sensor}`) return { id: 'placeSensor', text: 'Tap the grass to place it', tile: nearestFree(free, 5, 9) };
+    // no tile picked for them: the forest greys out and the whole lawn is theirs to choose from
+    if (tool === `part:${sensor}`) return { id: 'placeSensor', text: 'Place it strategically: somewhere the zombies will walk' };
     return { id: 'sensor', text: `Pick a ${sensorName}: it makes power when a zombie steps on it`, slot: `part:${sensor}` };
   }
 

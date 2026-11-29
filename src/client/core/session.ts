@@ -62,7 +62,8 @@ export interface Actions {
   /** Rotates the part about to be placed, or the selected placed part. */
   rotate(): void;
   backToBuild(): void;
-  restart(): void;
+  /** A fresh night. keepKit: skip the draft and build with the same picks again. */
+  restart(keepKit?: boolean): void;
   zoomBy(f: number): void;
   fit(): void;
   setSpeed(s: 1 | 2 | 4): void;

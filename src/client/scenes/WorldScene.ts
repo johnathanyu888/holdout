@@ -67,6 +67,8 @@ export class WorldScene extends Phaser.Scene {
    */
   private breach: { stage: 'wait' | 'replay' | 'collapse'; at: number; sim: SimState | null; acc: number; endTick: number; id: number } | null = null;
   private breachG: Phaser.GameObjects.Graphics | null = null;
+  /** The guide's "only the lawn" dimming of the forest round it. */
+  private coachDim: Phaser.GameObjects.Graphics | null = null;
   private nextBeat = 0;
   private readonly cleanup: (() => void)[] = [];
 
@@ -146,7 +148,7 @@ export class WorldScene extends Phaser.Scene {
       startRaid: () => this.startRaid(),
       rotate: () => this.rotate(),
       backToBuild: () => this.backToBuild(),
-      restart: () => this.restart(),
+      restart: (keepKit) => this.restart(keepKit),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -327,6 +329,8 @@ export class WorldScene extends Phaser.Scene {
   /** Briefing -> Build. */
   private startBuild(): void {
     session.phase.set('build');
+    // ease back out to the whole lawn (after a lost night the camera is still on the wreck)
+    this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS);
     if (session.mode === 'demo') session.clock.start();
   }
 
@@ -373,13 +377,18 @@ export class WorldScene extends Phaser.Scene {
     session.placingHouse.set(true);
     session.selected.set(null);
     session.tool.set('house');
+    // the same ease out as the raid's opening: start close on the middle of the lawn, pull back
+    const fit = fittedView(this.camera.size);
+    const mid = (LAWN_ORIGIN + LAWN_END) / 2;
+    this.camera.set({ cx: mid, cy: mid, zoom: fit.zoom * 1.9 });
+    this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS);
   }
 
   /** Called when the build changes: the house just went down after Fight, so the night begins. */
   private houseLanded(): void {
     if (!session.placingHouse.value || !session.store.current.house || session.phase.value !== 'build') return;
     session.placingHouse.set(false);
-    window.setTimeout(() => this.beginRaid(), 350);
+    this.beginRaid();
   }
 
   private beginRaid(): void {
@@ -431,10 +440,13 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Start over: an empty night, back to the briefing. */
-  private restart(): void {
+  private restart(keepKit = false): void {
     this.endRaidVisuals();
     session.result.set(null);
+    const picks = session.draftPicks.value;
     this.clearNight();
+    // same kit: the draft's picks stay, so the briefing goes straight to the inventory
+    if (keepKit) session.draftPicks.set(picks);
     session.clock.stop();
     session.phase.set(session.mode === 'sandbox' ? 'build' : 'briefing');
   }
@@ -466,7 +478,7 @@ export class WorldScene extends Phaser.Scene {
     session.danger.set(0);
     this.zombies.clear();
     this.fx.clear();
-    this.entities.houseSprite()?.clearTint().setScale(PART_SCALE);
+    this.entities.houseSprite()?.clearTint().setScale(PART_SCALE).setAngle(0);
   }
 
   /** Danger 0..1 from the nearest zombie on the lawn: 0 at DANGER_FAR tiles or more, 1 at the door. */
@@ -492,7 +504,7 @@ export class WorldScene extends Phaser.Scene {
    */
   private heartbeat(time: number): void {
     const d = session.danger.value;
-    if (d <= 0 || session.phase.value !== 'raid') {
+    if (d <= 0 || session.phase.value !== 'raid' || this.raid?.done) {
       this.nextBeat = 0;
       return;
     }
@@ -709,6 +721,7 @@ export class WorldScene extends Phaser.Scene {
         }
       }
     }
+    this.drawCoachDim();
     this.fx.update(time);
     this.surge.update(time);
     this.listenNearby();
@@ -820,6 +833,23 @@ export class WorldScene extends Phaser.Scene {
     session.selAnchor.set(a);
   }
 
+  /** While the guide asks for the plate to be placed: everything but the lawn darkens. */
+  private drawCoachDim(): void {
+    const on = session.phase.value === 'build' && session.coach.value?.step.id === 'placeSensor';
+    if (!on) {
+      this.coachDim?.clear();
+      return;
+    }
+    const g = (this.coachDim ??= this.add.graphics().setDepth(DEPTH.fx + 900));
+    g.clear().fillStyle(0x05070a, 0.66);
+    const far = 6000;
+    g.fillRect(-far, -far, far * 2 + LAWN_END, far + LAWN_ORIGIN); // above
+    g.fillRect(-far, LAWN_END, far * 2 + LAWN_END, far); // below
+    g.fillRect(-far, LAWN_ORIGIN, far + LAWN_ORIGIN, LAWN_END - LAWN_ORIGIN); // left
+    g.fillRect(LAWN_END, LAWN_ORIGIN, far, LAWN_END - LAWN_ORIGIN); // right
+    g.lineStyle(4, 0xfff2b0, 0.55).strokeRect(LAWN_ORIGIN, LAWN_ORIGIN, LAWN_END - LAWN_ORIGIN, LAWN_END - LAWN_ORIGIN);
+  }
+
   /** Casts the aimed raid action at a tile (Overcharge: on the trap there). */
   private cast(t: Tile): void {
     const aim = session.raidAim.value;
@@ -863,16 +893,14 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     if (b.stage === 'replay' && b.sim) {
-      b.acc += delta * 0.33;
+      b.acc += delta; // real speed
       while (b.acc >= 100 && b.sim.tick < b.endTick - 1 && b.sim.outcome === 'running') {
         const ev = step(b.sim);
         this.fx.consume(ev.filter((e) => e.type === 'hit' || e.type === 'death' || e.type === 'blast'), time);
         b.acc -= 100;
       }
-      // follow the zombie that got in, close up, and ring it
+      // follow the zombie that got in, close up; it glows red
       const z = b.sim.zombies.find((q) => q.id === b.id);
-      const g = (this.breachG ??= this.add.graphics().setDepth(DEPTH.fx + 200));
-      g.clear();
       if (z) {
         const a = Math.min(1, b.acc / 100);
         const wx = tileUnitToWorld(z.px + (z.x - z.px) * a);
@@ -880,12 +908,15 @@ export class WorldScene extends Phaser.Scene {
         const v = this.camera.current;
         const want = fittedView(this.camera.size).zoom * 2.1;
         this.camera.set({ cx: v.cx + (wx - v.cx) * 0.12, cy: v.cy + (wy - v.cy) * 0.12, zoom: v.zoom + (want - v.zoom) * 0.08 });
-        const pulse = 0.5 + 0.5 * Math.sin(time / 120);
-        g.lineStyle(4, 0xff4a3d, 0.65 + 0.35 * pulse).strokeCircle(wx, wy, 26 + 4 * pulse);
-        g.lineStyle(2, 0xffffff, 0.5).strokeCircle(wx, wy, 34 + 6 * pulse);
+        const view = this.zombies.get(b.id);
+        if (view && !view.root.getData('glow')) {
+          const fx = view.root.postFX?.addGlow(0xff2b22, 6, 0, false, 0.12, 12);
+          if (fx) view.root.setData('glow', fx);
+        }
       }
       if (b.sim.tick >= b.endTick - 1 || b.sim.outcome !== 'running') {
-        g.clear();
+        const view = this.zombies.get(b.id);
+        if (view) view.root.postFX?.clear();
         b.stage = 'collapse';
         b.at = time;
         session.replaying.set(false);

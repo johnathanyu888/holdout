@@ -23,6 +23,8 @@ const SPLAT_KEYS = ['blood-splat-a', 'blood-splat-b', 'blood-splat-c'];
 const SKULL_KEY = 'fx-skull';
 
 export class FxLayer {
+  /** What a collapsed house leaves on the ground (cleared with the next night). */
+  private wreck: Phaser.GameObjects.GameObject[] = [];
   private readonly pending = new Map<number, { amount: number; x: number; y: number; since: number }>();
   private readonly lastSpray = new Map<number, number>();
   private stains: Phaser.GameObjects.Image[] = [];
@@ -451,22 +453,40 @@ export class FxLayer {
     sfx.play('combo');
   }
 
-  /** A screamer screams at (x, y): violet shock rings out to its range, and a small jolt. */
+  /**
+   * A screamer screams at (x, y) for about 1s: the view shakes, then a violet field
+   * swells out from it to its reach (a soft disc with a bright rim and ripples
+   * running out), holds while it screams, and fades as the scream ends.
+   */
   scream(x: number, y: number, r: number): void {
     const wx = tileUnitToWorld(x);
     const wy = tileUnitToWorld(y);
     const R = tileUnitToWorld(r) - tileUnitToWorld(0);
-    this.scene.cameras.main.shake(160, 0.003);
-    for (let i = 0; i < 3; i++) {
-      const ring = this.scene.add
-        .circle(wx, wy, R, 0, 0)
-        .setStrokeStyle(4 - i, i === 1 ? 0xff7ab0 : 0xb98bff, 0.9)
-        .setDepth(DEPTH.fx + 70)
-        .setScale(0.15);
-      this.scene.tweens.add({ targets: ring, scale: 1, alpha: 0, delay: i * 120, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-    }
-    const mouth = this.scene.add.circle(wx, wy, 14, 0xb98bff, 0.5).setDepth(DEPTH.fx + 69).setBlendMode(Phaser.BlendModes.ADD);
-    this.scene.tweens.add({ targets: mouth, scale: 2.4, alpha: 0, duration: 380, onComplete: () => mouth.destroy() });
+    const d = DEPTH.fx + 70;
+    const SCREAM_MS = 1000;
+    this.scene.cameras.main.shake(260, 0.005);
+    this.scene.time.delayedCall(140, () => {
+      const field = this.scene.add.circle(wx, wy, R, 0xb98bff, 0.2).setDepth(d).setScale(0.05);
+      const rim = this.scene.add.circle(wx, wy, R, 0, 0).setStrokeStyle(4, 0xd9c2ff, 0.95).setDepth(d + 1).setScale(0.05);
+      this.scene.tweens.add({ targets: [field, rim], scale: 1, duration: SCREAM_MS * 0.55, ease: 'Cubic.easeOut' });
+      this.scene.tweens.add({
+        targets: [field, rim],
+        alpha: 0,
+        delay: SCREAM_MS * 0.75,
+        duration: 320,
+        onComplete: () => {
+          field.destroy();
+          rim.destroy();
+        },
+      });
+      // ripples running out for the whole scream
+      for (let i = 0; i < 4; i++) {
+        const ring = this.scene.add.circle(wx, wy, R, 0, 0).setStrokeStyle(2.5, i % 2 ? 0xff7ab0 : 0xb98bff, 0.85).setDepth(d + 1).setScale(0.1);
+        this.scene.tweens.add({ targets: ring, scale: 1, alpha: 0, delay: i * (SCREAM_MS / 4), duration: 520, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+      }
+      const mouth = this.scene.add.circle(wx, wy, 14, 0xb98bff, 0.55).setDepth(d + 2).setBlendMode(Phaser.BlendModes.ADD);
+      this.scene.tweens.add({ targets: mouth, scale: 1.8, alpha: 0.15, yoyo: true, repeat: 2, duration: 160, onComplete: () => mouth.destroy() });
+    });
   }
 
   /**
@@ -508,6 +528,7 @@ export class FxLayer {
           .rectangle(x, y, 5 + Math.random() * 9, 3 + Math.random() * 5, col, 1)
           .setStrokeStyle(1.5, 0x25282c)
           .setDepth(d + 2);
+        this.wreck.push(bit);
         const tx = x + Math.cos(a) * dist;
         const peak = y + Math.sin(a) * dist * 0.8 - 30;
         this.scene.tweens.add({ targets: bit, x: tx, duration: 700 + Math.random() * 300, ease: 'Linear' });
@@ -648,6 +669,8 @@ export class FxLayer {
   }
 
   clear(): void {
+    for (const o of this.wreck) o.destroy();
+    this.wreck = [];
     this.pending.clear();
     this.lastSpray.clear();
     for (const s of this.stains) s.destroy();

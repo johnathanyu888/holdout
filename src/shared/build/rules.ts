@@ -106,7 +106,7 @@ export function placePart(
   const why = checkPart(day, c, type, x, y);
   if (why) return { ok: false, reason: why };
   // A mortar comes loaded with up to 3 stone (as much as you have spare).
-  const cfg = type === 'mortar' && config?.ammo === undefined ? { ...config, ammo: Math.max(0, Math.min(MORTAR_START_SHELLS, remaining(day, c).materials.stone)) } : config;
+  const cfg = type === 'mortar' && !config?.ammo ? { ...config, ammo: Math.max(0, Math.min(MORTAR_START_SHELLS, remaining(day, c).materials.stone)) } : config;
   const part: PlacedPart = { id: c.nextId, type, x, y, rot, ...(cfg ? { config: { ...cfg } } : {}) };
   return { ok: true, c: { ...c, parts: [...c.parts, part], nextId: c.nextId + 1 } };
 }

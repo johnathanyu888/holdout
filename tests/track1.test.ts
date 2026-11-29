@@ -715,3 +715,10 @@ describe('combos', () => {
     expect(st.stats.combos).toBe(1);
   });
 });
+
+describe('mortar placed from the item bar', () => {
+  it('comes loaded even though the bar passes its default settings (0 shells)', () => {
+    const c = ok(placePart(demoDay, build([], []), 'mortar', 5, 5, 0, partDef('mortar').defaultConfig));
+    expect(c.parts[0]!.config?.ammo).toBe(3);
+  });
+});
