@@ -21,6 +21,7 @@ const MAX_STAINS = 70;
 const DROP_KEY = 'blood-drop';
 const SPLAT_KEYS = ['blood-splat-a', 'blood-splat-b', 'blood-splat-c'];
 const SKULL_KEY = 'fx-skull';
+const NO_SIGNAL_KEY = 'fx-no-signal';
 
 export class FxLayer {
   /** What a collapsed house leaves on the ground (cleared with the next night). */
@@ -39,6 +40,53 @@ export class FxLayer {
   ) {
     this.makeBloodTextures();
     this.makeSkullTexture();
+    this.makeNoSignalTexture();
+  }
+
+  /** A broken-signal badge: a red disc, a white lightning bolt, a dark slash through it. */
+  private makeNoSignalTexture(): void {
+    if (this.scene.textures.exists(NO_SIGNAL_KEY)) return;
+    const g = this.scene.add.graphics();
+    g.fillStyle(0x25282c, 1).fillCircle(32, 32, 31);
+    g.fillStyle(0xe8394a, 1).fillCircle(32, 32, 26);
+    g.fillStyle(0xffffff, 1);
+    g.fillPoints([{ x: 36, y: 10 }, { x: 20, y: 35 }, { x: 31, y: 35 }, { x: 27, y: 54 }, { x: 44, y: 28 }, { x: 33, y: 28 }], true);
+    g.lineStyle(7, 0x25282c, 1).lineBetween(15, 15, 49, 49);
+    g.lineStyle(3, 0xffffff, 1).lineBetween(15, 15, 49, 49);
+    g.generateTexture(NO_SIGNAL_KEY, 64, 64);
+    g.destroy();
+  }
+
+  /**
+   * A working circuit just broke: a burst of red and yellow sparks where the wire
+   * snapped, and a broken-signal badge that pops up, blinks and floats away.
+   */
+  private circuitBreak(x: number, y: number): void {
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = this.scene.add
+        .circle(x, y, 3, i % 2 ? 0xff5a4a : 0xffe27a, 1)
+        .setDepth(DEPTH.fx + 32)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.scene.tweens.add({
+        targets: sp,
+        x: x + Math.cos(a) * (24 + Math.random() * 26),
+        y: y + Math.sin(a) * (24 + Math.random() * 26),
+        alpha: 0,
+        duration: 380 + Math.random() * 220,
+        onComplete: () => sp.destroy(),
+      });
+    }
+    const ring = this.scene.add.circle(x, y, 18).setStrokeStyle(4, 0xff4d5e, 0.9).setDepth(DEPTH.fx + 31);
+    this.scene.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 520, onComplete: () => ring.destroy() });
+    // the badge is about 40 CSS px on screen, whatever the zoom
+    const dpr = (this.scene.registry.get('viewport') as { dpr?: number } | undefined)?.dpr ?? 1;
+    const u = dpr / this.scene.cameras.main.zoom;
+    const size = Math.max(0.75, (40 * u) / 64);
+    const b = this.scene.add.image(x, y - 30 * u, NO_SIGNAL_KEY).setDepth(DEPTH.fx + 60).setScale(0);
+    this.scene.tweens.add({ targets: b, scale: size, duration: 220, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: b, alpha: { from: 1, to: 0.35 }, duration: 180, yoyo: true, repeat: 2, delay: 260 });
+    this.scene.tweens.add({ targets: b, y: y - 60 * u, alpha: 0, delay: 2000, duration: 450, onComplete: () => b.destroy() });
   }
 
   /** A pale skull: cranium, cheeks, dark eye sockets and nose, a row of teeth. */
@@ -273,7 +321,7 @@ export class FxLayer {
               onComplete: () => destroyView(v),
             });
             this.scene.tweens.add({ targets: v.shadow, alpha: 0, duration: 380 });
-            v.hp.clear();
+            v.hp.setVisible(false);
           }
           break;
         }
@@ -319,9 +367,10 @@ export class FxLayer {
           break;
         }
         case 'wireBroken': {
-          // A wire snaps: a quick flash of sparks.
+          // A wire snaps: a quick flash of sparks (and the broken-signal badge if it was live).
           const x = tileUnitToWorld(e.x + 0.5);
           const y = tileUnitToWorld(e.y + 0.5);
+          if (e.live) this.circuitBreak(x, y);
           for (let i = 0; i < 7; i++) {
             const a = Math.random() * Math.PI * 2;
             const sp = this.scene.add.circle(x, y, 2.2, 0xfff2b0, 1).setDepth(DEPTH.fx + 31).setBlendMode(Phaser.BlendModes.ADD);
@@ -716,6 +765,82 @@ export class FxLayer {
     // a scorch mark that fades
     const scorch = this.scene.add.ellipse(wx, wy, R * 1.3, R * 1.0, 0x120c08, 0.45).setDepth(DEPTH.wires + 4500);
     this.scene.tweens.add({ targets: scorch, alpha: 0, delay: 2500, duration: 4000, onComplete: () => scorch.destroy() });
+  }
+
+  /**
+   * A won night: rockets climb from round the house and burst into rings of
+   * coloured sparks (each spark falls and fades), and confetti flutters down over
+   * the whole view. Sized to the screen (whatever the zoom). Runs for `ms`.
+   */
+  celebrate(hx: number, hy: number, ms: number): void {
+    const COLORS = [0xffd34d, 0xff5d73, 0x5ee0ff, 0x8dff7a, 0xc58bff, 0xffffff];
+    const pick = () => COLORS[Math.floor(Math.random() * COLORS.length)] as number;
+    const depth = DEPTH.fx + 9000;
+    const cam = this.scene.cameras.main;
+    const v = cam.worldView;
+    const dpr = (this.scene.registry.get('viewport') as { dpr?: number } | undefined)?.dpr ?? 1;
+    const u = dpr / cam.zoom; // one CSS pixel on screen, in world px
+    const bursts = 8;
+    for (let i = 0; i < bursts; i++) {
+      this.scene.time.delayedCall((i * (ms - 1000)) / bursts + Math.random() * 120, () => {
+        // spread across the view, the first ones over the house
+        const sx = i < 2 ? hx + (Math.random() - 0.5) * 80 * u : LAWN_ORIGIN + (LAWN_END - LAWN_ORIGIN) * (0.1 + 0.8 * Math.random());
+        const top = Math.max(v.y + 90 * u, LAWN_ORIGIN + (LAWN_END - LAWN_ORIGIN) * (0.05 + 0.5 * Math.random()));
+        const from = Math.min(v.bottom - 20 * u, Math.max(hy, top + 160 * u));
+        const color = pick();
+        const rocket = this.scene.add.circle(sx, from, 4 * u, color).setDepth(depth);
+        sfx.play('firework', { pitch: 0.85 + Math.random() * 0.3 });
+        this.scene.tweens.add({
+          targets: rocket,
+          y: top,
+          duration: 480,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            rocket.destroy();
+            const flash = this.scene.add.circle(sx, top, 22 * u, 0xffffff, 0.85).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
+            this.scene.tweens.add({ targets: flash, scale: 2.6, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
+            const n = 26;
+            const r = (95 + Math.random() * 45) * u;
+            for (let k = 0; k < n; k++) {
+              const ang = (k / n) * Math.PI * 2 + Math.random() * 0.1;
+              const c = k % 3 === 0 ? 0xffffff : color;
+              const sp = this.scene.add.circle(sx, top, 5 * u, c).setDepth(depth).setStrokeStyle(1.5 * u, 0x25282c, 0.6);
+              this.scene.tweens.add({
+                targets: sp,
+                x: sx + Math.cos(ang) * r,
+                y: top + Math.sin(ang) * r + 30 * u,
+                scale: 0.4,
+                alpha: { from: 1, to: 0 },
+                duration: 1000 + Math.random() * 300,
+                ease: 'Cubic.easeOut',
+                onComplete: () => sp.destroy(),
+              });
+            }
+          },
+        });
+      });
+    }
+    // confetti over what the camera shows
+    for (let i = 0; i < 110; i++) {
+      const x = v.x + Math.random() * v.width;
+      const y0 = v.y - 20 * u - Math.random() * v.height * 0.3;
+      const piece = this.scene.add
+        .rectangle(x, y0, 14 * u, 8 * u, pick())
+        .setDepth(depth - 1)
+        .setAngle(Math.random() * 360);
+      const dur = 2000 + Math.random() * 1400;
+      this.scene.tweens.add({
+        targets: piece,
+        y: y0 + v.height * (0.9 + Math.random() * 0.4),
+        x: x + (Math.random() - 0.5) * 120 * u,
+        angle: piece.angle + (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 360),
+        scaleY: { from: 1, to: -1 },
+        delay: Math.random() * Math.max(0, ms - dur),
+        duration: dur,
+        ease: 'Sine.easeIn',
+        onComplete: () => piece.destroy(),
+      });
+    }
   }
 
   update(now: number): void {

@@ -378,6 +378,15 @@ describe('zombie AI: walls and wires', () => {
     expect(st.wire[key(12, 3)]).toBe(0);
     expect(st.powerC[key(12, 3)]).toBe(0);
   });
+  it('a snapped wire says whether it was carrying power (a working circuit broke) or was dead already', () => {
+    const snapped = (inlet: { x: number; y: number }) => {
+      const st = createSim(day(inlet), build([], wires([12, 3])), { schedule: [] });
+      for (let i = 0; i < 8; i++) spawnZombie(st, 'shambler', 12, 0);
+      return run(st, 400).find((e) => e.type === 'wireBroken');
+    };
+    expect(snapped({ x: 13, y: 3 })).toMatchObject({ live: true });
+    expect(snapped({ x: 1, y: 15 })).toMatchObject({ live: false });
+  });
   it('walled in, zombies all go for the same wall and break through it together', () => {
     // a wood box round the house at (8, 8)
     const walls = [];

@@ -53,10 +53,14 @@ export type SoundId =
   | 'blast'
   | 'scream'
   | 'freeze'
-  | 'combo';
+  | 'combo'
+  | 'firework'
+  | 'circuitBreak';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
+  firework: 90,
+  circuitBreak: 250,
   saw: 110,
   blast: 90,
   scream: 400,
@@ -425,6 +429,19 @@ class Sound {
         // a glassy crackle as the frost forms, and a cold shimmer
         this.noise(0.4, { vol: 0.2 * v, type: 'highpass', freq: 5000, attack: 0.01, crackle: true });
         [1760, 2349, 2960].forEach((f, i) => this.tone(f, 0.6, { wave: 'sine', vol: 0.05 * v, delay: i * 0.06 }));
+        break;
+      case 'firework':
+        // a rocket: a thin rising whistle, then a soft pop and a crackle of sparks
+        this.tone(700 * p, 0.45, { wave: 'sine', vol: 0.04 * v, to: 1900, attack: 0.05 });
+        this.noise(0.06, { vol: 0.32 * v, type: 'lowpass', freq: 900, delay: 0.45, attack: 0.002 });
+        this.tone(90, 0.3, { wave: 'sine', vol: 0.3 * v, to: 50, delay: 0.45 });
+        this.noise(0.6, { vol: 0.11 * v, type: 'highpass', freq: 3500, delay: 0.5, crackle: true });
+        break;
+      case 'circuitBreak':
+        // the power dies: a falling buzz that sputters out
+        this.tone(220 * p, 0.45, { wave: 'sawtooth', vol: 0.07 * v, to: 55, lp: 1600 });
+        this.noise(0.3, { vol: 0.12 * v, type: 'bandpass', freq: 1800, to: 300, q: 3, crackle: true });
+        this.tone(660 * p, 0.08, { wave: 'square', vol: 0.04 * v, delay: 0.32, lp: 2000 });
         break;
       case 'combo':
         // a bright two-note ding

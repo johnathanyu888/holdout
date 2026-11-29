@@ -713,7 +713,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       st.wireHp[wk] = (st.wireHp[wk] ?? 0) - 1;
       if ((st.wireHp[wk] as number) <= 0) {
         st.wire[wk] = 0;
-        events.push({ type: 'wireBroken', x: tx0, y: ty0 });
+        events.push({ type: 'wireBroken', x: tx0, y: ty0, live: (st.powerC[wk] ?? 0) > 0 || (st.powerT[wk] ?? 0) > 0 });
       }
     }
     const bx = z.x - hx;

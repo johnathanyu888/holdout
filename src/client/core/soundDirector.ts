@@ -47,6 +47,7 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
         break;
       case 'wireBroken':
         sfx.play('wireSnap');
+        if (e.live) sfx.play('circuitBreak');
         break;
       case 'worn':
         sfx.play('worn');

@@ -19,6 +19,11 @@ const SHOULDER_Y = 38;
 /** Radians of walk cycle per world px walked. */
 const STRIDE = 0.11;
 const SHADOW_KEY = 'zombie-shadow';
+const HP_TRACK_KEY = 'zombie-hp-track';
+const HP_FILL_KEY = 'zombie-hp-fill';
+/** Health bar size (world px). */
+const HP_W = 38;
+const HP_H = 6;
 
 export interface ZombieView {
   root: Phaser.GameObjects.Container;
@@ -26,8 +31,10 @@ export interface ZombieView {
   armL: Phaser.GameObjects.Image;
   armR: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Image;
-  /** The health bar, and the fraction it shows (eases toward the real one). */
-  hp: Phaser.GameObjects.Graphics;
+  /** The health bar (track, fill, and the white bit just lost), and the fraction it shows (eases toward the real one). */
+  hp: Phaser.GameObjects.Container;
+  hpFill: Phaser.GameObjects.Image;
+  hpLost: Phaser.GameObjects.Image;
   shown: number;
   phase: number;
   lastX: number;
@@ -43,6 +50,15 @@ export class ZombieLayer {
       const g = scene.add.graphics();
       g.fillStyle(0x000000, 1).fillEllipse(32, 24, 60, 44);
       g.generateTexture(SHADOW_KEY, 64, 48);
+      g.destroy();
+    }
+    // the health bar as two small textures (images batch; shapes are re-tessellated every frame)
+    if (!scene.textures.exists(HP_TRACK_KEY)) {
+      const g = scene.add.graphics();
+      g.fillStyle(0x0d1116, 0.8).fillRoundedRect(0, 0, HP_W + 3, HP_H + 3, 3);
+      g.generateTexture(HP_TRACK_KEY, HP_W + 3, HP_H + 3);
+      g.clear().fillStyle(0xffffff, 1).fillRoundedRect(0, 0, HP_W, HP_H, 2);
+      g.generateTexture(HP_FILL_KEY, HP_W, HP_H);
       g.destroy();
     }
   }
@@ -66,8 +82,11 @@ export class ZombieLayer {
     const root = s.add.container(0, 0, [armL, armR, body]).setScale(ZOMBIE_SCALE);
     const shadow = s.add.image(0, 0, SHADOW_KEY).setAlpha(0.22).setScale(0.62);
     const facing = Math.atan2(GRID / 2 - z.y, GRID / 2 - z.x); // start facing the lawn's centre
-    const hp = s.add.graphics();
-    return { root, body, armL, armR, shadow, hp, shown: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing };
+    const track = s.add.image(-HP_W / 2 - 1.5, -40 - 1.5, HP_TRACK_KEY).setOrigin(0, 0);
+    const hpFill = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0);
+    const hpLost = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0).setAlpha(0.55).setVisible(false);
+    const hp = s.add.container(0, 0, [track, hpFill, hpLost]);
+    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing };
   }
 
   /** alpha = fraction of the way from the previous sim step to the current one. */
@@ -151,16 +170,13 @@ export class ZombieLayer {
   private drawHp(v: ZombieView, x: number, y: number, frac: number, alpha: number): void {
     const f = Math.max(0, Math.min(1, frac));
     v.shown += (f - v.shown) * 0.25;
-    const w = 38;
-    const h = 6;
-    const bx = x - w / 2;
-    const by = y - 40;
+    v.hp.setPosition(x, y).setDepth(DEPTH.zombies + y + 1).setAlpha(alpha);
     const col = v.shown > 0.6 ? 0x7fd66b : v.shown > 0.3 ? 0xffc46b : 0xff5a4f;
-    const g = v.hp;
-    g.clear().setDepth(DEPTH.zombies + y + 1).setAlpha(alpha);
-    g.fillStyle(0x0d1116, 0.8).fillRoundedRect(bx - 1.5, by - 1.5, w + 3, h + 3, 3);
-    g.fillStyle(col, 1).fillRoundedRect(bx, by, Math.max(0.01, w * v.shown), h, 2);
-    if (f < v.shown - 0.01) g.fillStyle(0xffffff, 0.55).fillRect(bx + w * f, by, w * (v.shown - f), h); // the bit just lost
+    v.hpFill.setTint(col).setCrop(0, 0, Math.max(0.01, HP_W * v.shown), HP_H);
+    // the bit just lost: white, from the real health up to the eased one
+    const lost = f < v.shown - 0.01;
+    v.hpLost.setVisible(lost);
+    if (lost) v.hpLost.setCrop(HP_W * f, 0, HP_W * (v.shown - f), HP_H);
   }
 
   clear(): void {

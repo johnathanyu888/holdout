@@ -20,7 +20,7 @@ export class CameraController {
   private screen: Screen;
   /** True until the player moves the camera; a fitted camera re-fits on resize. */
   private fitted = true;
-  private anim: { from: View; t0: number; ms: number } | null = null;
+  private anim: { from: View; t0: number; ms: number; scale?: number } | null = null;
   private punchAmp = 0;
   private punchT0 = 0;
   private punchNow = 0;
@@ -81,9 +81,12 @@ export class CameraController {
     this.apply();
   }
 
-  /** Eases out to the fitted view over `ms` (driven by tick()). Any camera input cancels it. */
-  fitSmooth(now: number, ms = 550): void {
-    this.anim = { from: { ...this.view }, t0: now, ms };
+  /**
+   * Eases out to the fitted view over `ms` (driven by tick()). Any camera input cancels it.
+   * `scale` below 1 ends a little further out than the fit (the victory pull-back).
+   */
+  fitSmooth(now: number, ms = 550, scale = 1): void {
+    this.anim = { from: { ...this.view }, t0: now, ms, scale };
     this.fitted = true;
   }
 
@@ -109,7 +112,8 @@ export class CameraController {
     }
     const a = this.anim;
     if (!a) return;
-    const to = fittedView(this.screen); // re-read: the HUD may change size mid-animation
+    const fit = fittedView(this.screen); // re-read: the HUD may change size mid-animation
+    const to = { ...fit, zoom: fit.zoom * (a.scale ?? 1) };
     const k = Math.min(1, (now - a.t0) / a.ms);
     const e = 1 - (1 - k) ** 3;
     this.view = {

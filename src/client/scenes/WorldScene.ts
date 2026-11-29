@@ -39,6 +39,9 @@ const RAID_ZOOM_MS = 2200;
 
 /** Delay between the raid's last step and the result card. */
 const RESULT_DELAY_MS = 1200;
+/** A won night: the camera pulls back over the whole lawn, then fireworks and confetti, then the card. */
+const VICTORY_ZOOM_MS = 1400;
+const VICTORY_PARTY_MS = 2600;
 /** Zombies closer than this (tiles) to the house start the danger effect. */
 const DANGER_FAR = 4.5;
 
@@ -728,6 +731,13 @@ export class WorldScene extends Phaser.Scene {
       if (this.raid.done && phase === 'raid') {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
         else {
+          if (this.resultAt === null && this.raid.sim.outcome === 'won') {
+            this.resultAt = time + VICTORY_ZOOM_MS + VICTORY_PARTY_MS;
+            this.camera.fitSmooth(time, VICTORY_ZOOM_MS, 0.72);
+            const h = session.store.current.house;
+            const at = tileToWorld(h?.x ?? GRID >> 1, h?.y ?? GRID >> 1);
+            this.time.delayedCall(VICTORY_ZOOM_MS - 250, () => this.fx.celebrate(at.x, at.y, VICTORY_PARTY_MS));
+          }
           this.resultAt ??= time + RESULT_DELAY_MS;
           if (time >= this.resultAt) this.showResult();
         }

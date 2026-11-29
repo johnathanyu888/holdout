@@ -9,7 +9,7 @@
 // wire visibly plugs into it instead of stopping at the tile edge.
 
 import Phaser from 'phaser';
-import { GRID, TILE, TILE_COUNT, key, tileToWorld } from '@shared/grid';
+import { GRID, LAWN_ORIGIN, TILE, TILE_COUNT, key, tileToWorld } from '@shared/grid';
 import { workingFixtures } from '@shared/build/fixtures';
 import {
   blinkerFloods,
@@ -29,6 +29,8 @@ import { partView } from '../views/registry';
 import { maskOf, wallSprite, wireSprite } from './autotile';
 import { DEPTH } from './layers';
 
+/** Wire damage is baked at this many texture px per world px (crisp when zoomed in). */
+const WIRE_DMG_RES = 2;
 const WIRE_DIM = 0x8c7a6c;
 
 /** Neighbour offsets with the quarter turns that point a west-facing wire_end at them. */
@@ -183,7 +185,12 @@ export class EntityLayer {
   /** Additive overlay: current running along powered wires. */
   private readonly zap: Phaser.GameObjects.Graphics;
   /** Trampled wires: scuffs, cuts, frayed copper and scorch, drawn over the cable. */
+  /** Wire damage is drawn with this (off the display list) and baked into wireDmgRT. */
   private readonly wireDmg: Phaser.GameObjects.Graphics;
+  /** The baked wire damage over the lawn (one quad to draw, not thousands of shapes each frame). */
+  private readonly wireDmgRT: Phaser.GameObjects.RenderTexture;
+  /** What the wire damage was last drawn from (it's only redrawn when this changes). */
+  private wireDmgSig = '';
   private sparks: { x: number; y: number; until: number; seed: number }[] = [];
   /** Cracks drawn over parts as they wear out (raid only), by part id. */
   private readonly cracks = new Map<number, Phaser.GameObjects.Graphics>();
@@ -198,7 +205,12 @@ export class EntityLayer {
     private readonly day: DayConfig,
   ) {
     this.zap = scene.add.graphics().setDepth(DEPTH.wires + 5_000).setBlendMode(Phaser.BlendModes.ADD);
-    this.wireDmg = scene.add.graphics().setDepth(DEPTH.wires + 4_000);
+    this.wireDmg = scene.make.graphics({}, false).setScale(WIRE_DMG_RES);
+    this.wireDmgRT = scene.add
+      .renderTexture(LAWN_ORIGIN, LAWN_ORIGIN, GRID * TILE * WIRE_DMG_RES, GRID * TILE * WIRE_DMG_RES)
+      .setOrigin(0, 0)
+      .setScale(1 / WIRE_DMG_RES)
+      .setDepth(DEPTH.wires + 4_000);
     const p = tileToWorld(day.inlet.x, day.inlet.y);
     this.inlet = scene.add
       .image(p.x, p.y, TEX.structures, 'power_inlet')
@@ -550,7 +562,8 @@ export class EntityLayer {
    */
   private showWear(id: number, s: Phaser.GameObjects.Image, f: number, time: number): void {
     if (f <= 0.02) {
-      this.cracks.get(id)?.clear();
+      const g = this.cracks.get(id);
+      if (g && g.getData('n') !== 0) g.clear().setData('n', 0);
       return;
     }
     const k = Math.min(1, f);
@@ -561,18 +574,22 @@ export class EntityLayer {
       g = this.scene.add.graphics();
       this.cracks.set(id, g);
     }
-    g.clear().setPosition(s.x, s.y).setRotation(s.rotation).setDepth(s.depth + 0.4);
+    g.setPosition(s.x, s.y).setRotation(s.rotation).setDepth(s.depth + 0.4);
     const n = Math.min(6, Math.floor(k * 7));
-    const r = TILE * 0.34;
-    for (let i = 0; i < n; i++) {
-      // fixed crack shapes per part: a main split from the middle, then a kink
-      const a = (i * 2.4 + id * 0.7) % (Math.PI * 2);
-      const len = r * (0.55 + 0.4 * ((i * 37 + id * 13) % 10) / 10);
-      const mx = Math.cos(a) * len * 0.55;
-      const my = Math.sin(a) * len * 0.55;
-      const b = a + (i % 2 ? 0.45 : -0.45);
-      g.lineStyle(2.4, 0x1a1210, 0.85).lineBetween(Math.cos(a) * 4, Math.sin(a) * 4, mx, my);
-      g.lineBetween(mx, my, mx + Math.cos(b) * len * 0.45, my + Math.sin(b) * len * 0.45);
+    if (g.getData('n') !== n) {
+      g.setData('n', n);
+      g.clear();
+      const r = TILE * 0.34;
+      for (let i = 0; i < n; i++) {
+        // fixed crack shapes per part: a main split from the middle, then a kink
+        const a = (i * 2.4 + id * 0.7) % (Math.PI * 2);
+        const len = r * (0.55 + 0.4 * ((i * 37 + id * 13) % 10) / 10);
+        const mx = Math.cos(a) * len * 0.55;
+        const my = Math.sin(a) * len * 0.55;
+        const b = a + (i % 2 ? 0.45 : -0.45);
+        g.lineStyle(2.4, 0x1a1210, 0.85).lineBetween(Math.cos(a) * 4, Math.sin(a) * 4, mx, my);
+        g.lineBetween(mx, my, mx + Math.cos(b) * len * 0.45, my + Math.sin(b) * len * 0.45);
+      }
     }
     if (k > 0.7 && Math.random() < 0.04 * k)
       this.sparks.push({ x: s.x + (Math.random() - 0.5) * 34, y: s.y + (Math.random() - 0.5) * 34, until: time + 0.1, seed: Math.random() * 100 });
@@ -591,9 +608,32 @@ export class EntityLayer {
     powerT?: Uint8Array,
   ): void {
     const g = this.wireDmg;
-    g.clear();
-    if (!sim) return;
+    if (!sim) {
+      if (this.wireDmgSig) this.wireDmgRT.clear();
+      this.wireDmgSig = '';
+      return;
+    }
     const half = TILE / 2;
+    // how worn each wire looks, to a twentieth; sparks still roll every frame
+    let sig = '';
+    for (const [k, mask] of this.wireMask) {
+      const broken = !sim.wire[k];
+      const f = broken ? 1 : 1 - Math.max(0, sim.wireHp[k] ?? WIRE_HP) / WIRE_HP;
+      if (f < 0.08) continue;
+      sig += `${k}.${mask}.${broken ? 'x' : Math.round(f * 20)},`;
+      if (!broken && f > 0.5 && Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0) > 0 && Math.random() < 0.03 * f) {
+        const c = tileToWorld(k % GRID, Math.floor(k / GRID));
+        this.sparks.push({ x: c.x + (Math.random() - 0.5) * 20, y: c.y + (Math.random() - 0.5) * 20, until: time + 0.1, seed: Math.random() * 100 });
+      }
+    }
+    if (sig === this.wireDmgSig) return;
+    this.wireDmgSig = sig;
+    g.clear();
+    // drawn in world px, then baked into the texture (which starts at the lawn's corner)
+    const bake = () => {
+      this.wireDmgRT.clear();
+      if (sig) this.wireDmgRT.draw(g, -LAWN_ORIGIN * WIRE_DMG_RES, -LAWN_ORIGIN * WIRE_DMG_RES);
+    };
     // the four arms: N E S W as unit vectors
     const ARMS: [number, number, number][] = [
       [1, 0, -1],
@@ -647,10 +687,9 @@ export class EntityLayer {
         // scorched where it snapped
         g.fillStyle(0x120c08, 0.35).fillCircle(c.x, c.y, TILE * 0.3);
         g.fillStyle(0x120c08, 0.35).fillCircle(c.x + 4, c.y - 3, TILE * 0.18);
-      } else if (f > 0.5 && Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0) > 0 && Math.random() < 0.03 * f) {
-        this.sparks.push({ x: c.x + (Math.random() - 0.5) * 20, y: c.y + (Math.random() - 0.5) * 20, until: time + 0.1, seed: Math.random() * 100 });
       }
     }
+    bake();
   }
 
   /**
@@ -835,6 +874,7 @@ export class EntityLayer {
   destroy(): void {
     for (const g of this.cracks.values()) g.destroy();
     this.wireDmg.destroy();
+    this.wireDmgRT.destroy();
     this.rangeG?.destroy();
     this.rangeFx?.destroy();
     for (const s of this.rocks.values()) s.destroy();
