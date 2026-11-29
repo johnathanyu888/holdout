@@ -342,7 +342,8 @@ export class WorldScene extends Phaser.Scene {
    * so the finger can sit on it. Finishing the circuit ends the guide for good.
    */
   private updateCoach(): void {
-    const on = session.phase.value === 'build' && session.mode === 'demo' && !readFlag('coach-done');
+    // (it steps aside while the house is being placed after Fight)
+    const on = session.phase.value === 'build' && session.mode === 'demo' && !readFlag('coach-done') && !session.placingHouse.value;
     const step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
     if (on && !step) {
       setFlag('coach-done');

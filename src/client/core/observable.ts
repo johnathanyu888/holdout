@@ -24,9 +24,18 @@ export class Obs<T> {
   }
 }
 
-/** Preact hook: re-render when the observable changes. */
+/**
+ * Preact hook: re-render when the observable changes. The subscription starts in
+ * an effect, after the first paint, so a change in between would be missed: the
+ * effect checks for one and re-renders if the value moved meanwhile.
+ */
 export function useObs<T>(o: Obs<T>): T {
   const [, force] = useState(0);
-  useEffect(() => o.subscribe(() => force((n) => n + 1)), [o]);
-  return o.value;
+  const seen = o.value;
+  useEffect(() => {
+    const off = o.subscribe(() => force((n) => n + 1));
+    if (!Object.is(o.value, seen)) force((n) => n + 1);
+    return off;
+  }, [o]);
+  return seen;
 }

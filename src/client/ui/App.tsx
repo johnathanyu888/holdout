@@ -1134,6 +1134,8 @@ function CoachSpotlight() {
     // stop taps that aren't on the slot
     const block = (e: Event) => {
       const t = e.target as HTMLElement | null;
+      // only while the slot is actually there to tap (not while the item bar is hidden)
+      if (!document.querySelector(`[data-slot="${id}"]`)) return;
       if (t?.closest(`[data-slot="${id}"]`) || t?.closest('.coach')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -1689,7 +1691,8 @@ function RaidActions() {
 
 function RaidBar() {
   const r = useObs(session.raid);
-  if (!r) return null;
+  const replaying = useObs(session.replaying);
+  if (!r || replaying) return null;
   return (
     <div class="raidbar">
       <div class="raid-stats">

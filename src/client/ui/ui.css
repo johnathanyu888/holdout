@@ -5736,3 +5736,14 @@ body {
   flex-direction: column;
   gap: 10px;
 }
+/* messages show above the guide's spotlight */
+.toast {
+  z-index: 70;
+}
+/* the second choice on the end card is the quieter one */
+.card.result .big-btn.ghost,
+.card.result.lost .big-btn.ghost {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14);
+}
