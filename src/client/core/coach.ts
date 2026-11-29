@@ -19,7 +19,7 @@ import type { Contraption } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 
 export interface CoachStep {
-  id: 'sensor' | 'placeSensor' | 'wire' | 'connect' | 'trap' | 'placeTrap';
+  id: 'sensor' | 'placeSensor' | 'flip' | 'wire' | 'connect' | 'trap' | 'placeTrap';
   /** What the bubble says. */
   text: string;
   /** Point at this hotbar slot... */
@@ -37,9 +37,10 @@ const D4 = [
 
 /** The next step, or null once a trap is wired to a sensor (done). */
 export function coachStep(day: DayConfig, c: Contraption, tool: string): CoachStep | null {
-  const sensor = 'pressure_plate';
+  // the lever: flipped on it makes power at once, so the circuit lights up as it's built
+  const sensor = 'latch';
   const trap = (day.kit.saw_blade ?? 0) > 0 ? 'saw_blade' : 'spike_floor';
-  const sensorName = 'pressure plate';
+  const sensorName = 'lever';
   const trapName = trap === 'saw_blade' ? 'saw blade' : 'spike floor';
   const free = (x: number, y: number) => x >= 1 && y >= 1 && x < GRID - 1 && y < GRID - 1 && occupantAt(day, c, x, y).kind === 'empty';
 
@@ -47,8 +48,11 @@ export function coachStep(day: DayConfig, c: Contraption, tool: string): CoachSt
   if (!plate) {
     // no tile picked for them: the forest greys out and the whole lawn is theirs to choose from
     if (tool === `part:${sensor}`) return { id: 'placeSensor', text: 'Place it strategically: somewhere the zombies will walk' };
-    return { id: 'sensor', text: `Pick a ${sensorName}: it makes power when a zombie steps on it`, slot: `part:${sensor}` };
+    return { id: 'sensor', text: `Pick the ${sensorName}: flip it on and it makes power`, slot: `part:${sensor}` };
   }
+
+  // switch it on (tap it, then On in its card)
+  if ((plate.config?.on ?? 0) <= 0) return { id: 'flip', text: 'Tap your lever, then switch it On', tile: { x: plate.x, y: plate.y } };
 
   // the wire touching the plate, and everything joined to it
   const wires = new Set(c.wires.map((w) => key(w.x, w.y)));

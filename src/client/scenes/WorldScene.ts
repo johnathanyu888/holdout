@@ -347,7 +347,7 @@ export class WorldScene extends Phaser.Scene {
     const step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
     if (on && !step) {
       setFlag('coach-done');
-      toast("That's a circuit: a sensor, then wire, then a trap");
+      toast("That's a circuit: power, then wire, then a trap");
       sfx.play('powerOn');
     }
     let at: { x: number; y: number } | null = null;
@@ -389,10 +389,11 @@ export class WorldScene extends Phaser.Scene {
   private houseLanded(): void {
     if (!session.placingHouse.value || !session.store.current.house || session.phase.value !== 'build') return;
     session.placingHouse.set(false);
-    this.beginRaid();
+    this.beginRaid(false);
   }
 
-  private beginRaid(): void {
+  /** zoom: the opening pull-back from the house (skipped when the view already eased out to pick the house). */
+  private beginRaid(zoom = true): void {
     if (session.phase.value !== 'build') return;
     const { day, store } = session;
     if (!store.current.house) {
@@ -418,10 +419,12 @@ export class WorldScene extends Phaser.Scene {
     session.phase.set('raid');
     // The raid opens on the house, close, then the camera pulls back smoothly to
     // show the whole clearing as the night comes down and the first ones arrive.
-    const h = tileToWorld(store.current.house!.x, store.current.house!.y);
-    const fit = fittedView(this.camera.size);
-    this.camera.set({ cx: h.x, cy: h.y, zoom: fit.zoom * 2.3 });
-    this.camera.fitSmooth(this.time.now + 0, RAID_ZOOM_MS);
+    if (zoom) {
+      const h = tileToWorld(store.current.house!.x, store.current.house!.y);
+      const fit = fittedView(this.camera.size);
+      this.camera.set({ cx: h.x, cy: h.y, zoom: fit.zoom * 2.3 });
+      this.camera.fitSmooth(this.time.now + 0, RAID_ZOOM_MS);
+    }
     this.publishRaid();
   }
 
@@ -842,13 +845,27 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const g = (this.coachDim ??= this.add.graphics().setDepth(DEPTH.fx + 900));
-    g.clear().fillStyle(0x05070a, 0.66);
-    const far = 6000;
-    g.fillRect(-far, -far, far * 2 + LAWN_END, far + LAWN_ORIGIN); // above
-    g.fillRect(-far, LAWN_END, far * 2 + LAWN_END, far); // below
-    g.fillRect(-far, LAWN_ORIGIN, far + LAWN_ORIGIN, LAWN_END - LAWN_ORIGIN); // left
-    g.fillRect(LAWN_END, LAWN_ORIGIN, far, LAWN_END - LAWN_ORIGIN); // right
-    g.lineStyle(4, 0xfff2b0, 0.55).strokeRect(LAWN_ORIGIN, LAWN_ORIGIN, LAWN_END - LAWN_ORIGIN, LAWN_END - LAWN_ORIGIN);
+    g.clear();
+    // a frame (the band between two squares round the lawn) filled at one alpha
+    const frame = (inner: number, outer: number, a: number) => {
+      const i0 = LAWN_ORIGIN - inner;
+      const i1 = LAWN_END + inner;
+      const o0 = LAWN_ORIGIN - outer;
+      const o1 = LAWN_END + outer;
+      g.fillStyle(0x05070a, a);
+      g.fillRect(o0, o0, o1 - o0, i0 - o0); // top
+      g.fillRect(o0, i1, o1 - o0, o1 - i1); // bottom
+      g.fillRect(o0, i0, i0 - o0, i1 - i0); // left
+      g.fillRect(i1, i0, o1 - i1, i1 - i0); // right
+    };
+    // the shade deepens from nothing at the lawn's edge to dark over ~220px (eased)
+    const BANDS = 16;
+    const SPAN = 220;
+    for (let i = 0; i < BANDS; i++) {
+      const t = (i + 1) / BANDS;
+      frame((SPAN * i) / BANDS, (SPAN * (i + 1)) / BANDS, 0.72 * t * t * (3 - 2 * t));
+    }
+    frame(SPAN, 8000, 0.72);
   }
 
   /** Casts the aimed raid action at a tile (Overcharge: on the trap there). */
@@ -912,12 +929,19 @@ export class WorldScene extends Phaser.Scene {
         const view = this.zombies.get(b.id);
         if (view && !view.root.getData('glow')) {
           const fx = view.root.postFX?.addGlow(0xff2b22, 6, 0, false, 0.12, 12);
-          if (fx) view.root.setData('glow', fx);
+          if (fx) {
+            view.root.setData('glow', fx);
+            this.tweens.add({ targets: fx, outerStrength: { from: 2, to: 10 }, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+          }
         }
       }
       if (b.sim.tick >= b.endTick - 1 || b.sim.outcome !== 'running') {
         const view = this.zombies.get(b.id);
-        if (view) view.root.postFX?.clear();
+        if (view) {
+          const fx = view.root.getData('glow');
+          if (fx) this.tweens.killTweensOf(fx);
+          view.root.postFX?.clear();
+        }
         b.stage = 'collapse';
         b.at = time;
         session.replaying.set(false);
@@ -936,6 +960,11 @@ export class WorldScene extends Phaser.Scene {
     const r = this.raid;
     if (!r) return;
     const lost = r.sim.outcome === 'lost';
+    // a picture of the field as it ended, for the end card's snapshot (it fills in a frame later)
+    this.game.renderer.snapshot((img) => {
+      const cur = session.result.value;
+      if (cur && img instanceof HTMLImageElement) session.result.set({ ...cur, shot: img.src });
+    });
     session.result.set({
       outcome: lost ? 'lost' : 'won',
       reason: lost ? (r.sim.stats.breachBy !== null ? 'breach' : 'timeout') : 'cleared',

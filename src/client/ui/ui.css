@@ -5747,3 +5747,191 @@ body {
   color: #fff !important;
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14);
 }
+
+/* ---- the guide's spotlight: a soft shade over everything but the slot ---------------- */
+.coach-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  pointer-events: none;
+}
+.coach-spot,
+.coach-spot.shake {
+  box-shadow: 0 0 0 3px #ffd34d, 0 0 24px 6px rgba(255, 211, 77, 0.55);
+}
+@keyframes spot-pulse {
+  50% {
+    box-shadow: 0 0 0 3px #ffd34d, 0 0 34px 10px rgba(255, 211, 77, 0.75);
+  }
+}
+
+/* ---- item bar: one category at a time, roomier rows, a shake on a blocked tab ---------- */
+.tray.v2 .tray-main {
+  gap: 10px;
+}
+.tray.v2 .strip-group {
+  padding: 12px 12px;
+}
+.tray.v2 .tray-tools {
+  padding: 12px;
+}
+#ui .tray.v2 .tray-tab.err {
+  background: #e0483a;
+  color: #fff;
+  animation: tab-shake 360ms ease-in-out;
+}
+@keyframes tab-shake {
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+
+/* ---- inventory: whole names (they wrap to a second line instead of cutting off) --------- */
+.lawn-cell span {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+  line-height: 1.15;
+  max-width: 100%;
+}
+
+/* ---- the raid pills: no leftover box from the old buttons ------------------------------ */
+#ui .ra2::after {
+  display: none;
+}
+
+/* ---- the Fight button: the Saw ---------------------------------------------------------- */
+#ui .fight-saw {
+  position: relative;
+  width: 100%;
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 18px 6px 12px;
+  border: 3px solid #25282c;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #e8452f, #b92a1d);
+  color: #fff;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.28), 0 5px 0 #25282c, 0 12px 24px rgba(185, 42, 29, 0.35);
+  cursor: pointer;
+  transform: rotate(-1deg);
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+#ui .fight-saw .fs-saw {
+  flex: 0 0 auto;
+  width: 50px;
+  height: 50px;
+  filter: drop-shadow(0 3px 0 rgba(37, 40, 44, 0.6));
+  animation: fs-spin 0.9s linear infinite;
+}
+@keyframes fs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#ui .fight-saw .fs-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1;
+}
+#ui .fight-saw .fs-text b {
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+  transform-origin: left center;
+  text-shadow: 0 3px 0 #25282c;
+}
+#ui .fight-saw .fs-text small {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+#ui .fight-saw .key {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(37, 40, 44, 0.35);
+}
+#ui .fight-saw:hover {
+  animation: fs-rattle 0.18s linear infinite;
+}
+#ui .fight-saw:hover .fs-saw {
+  animation-duration: 0.35s;
+}
+@keyframes fs-rattle {
+  50% {
+    transform: rotate(-1deg) translateX(2px);
+  }
+}
+#ui .fight-saw:active {
+  transform: rotate(-1deg) translateY(4px);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25), 0 1px 0 #25282c;
+}
+@media (max-width: 560px) {
+  #ui .fight-saw {
+    min-height: 56px;
+  }
+  #ui .fight-saw .fs-saw {
+    width: 40px;
+    height: 40px;
+  }
+  #ui .fight-saw .fs-text b {
+    font-size: 25px;
+  }
+  #ui .fight-saw .key {
+    display: none;
+  }
+}
+
+/* ---- the end card: Snapshot ------------------------------------------------------------- */
+.snapshot {
+  margin: 6px auto 16px;
+  width: min(300px, 100%);
+  padding: 8px 8px 0;
+  background: #f4f1ea;
+  border-radius: 6px;
+  transform: rotate(-2deg);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
+  animation: snap-in 520ms cubic-bezier(0.2, 1.3, 0.4, 1) 150ms both;
+}
+.snapshot img,
+.snapshot .snap-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 2px;
+  background: #3f6a33;
+}
+.snapshot figcaption {
+  padding: 8px 4px 10px;
+  color: #25282c;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+}
+@keyframes snap-in {
+  from {
+    opacity: 0;
+    transform: rotate(-9deg) translateY(16px) scale(0.9);
+  }
+}
+.card.result.won h1 {
+  color: #7fe6a0;
+}
+.card.result.won .big-btn {
+  background: #7fe6a0;
+  color: #10241a !important;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3), inset 0 -4px 0 #4fae76, 0 4px 0 var(--line);
+}

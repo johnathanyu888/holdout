@@ -38,6 +38,8 @@ export interface RaidResult {
   killed: number;
   spawned: number;
   seconds: number;
+  /** A picture of the field as the night ended (for the end card), if one was taken. */
+  shot?: string;
 }
 
 export interface RaidStatus {

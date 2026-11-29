@@ -64,8 +64,11 @@ export function wiredTraps(day: DayConfig, c: Contraption, inletOnly = false): S
   for (const p of c.parts) {
     if (!hasPartDef(p.type) || partDef(p.type).kind !== 'action') continue;
     for (const [dx, dy] of D) {
-      const gi = group.get(key(p.x + dx, p.y + dy));
+      const n = key(p.x + dx, p.y + dy);
+      const gi = group.get(n);
       if (gi !== undefined && powered[gi]) out.add(p.id);
+      // a sensor or lever right beside it powers it with no wire
+      if (!inletOnly && kind(n) === 'trigger') out.add(p.id);
     }
   }
   return out;
@@ -88,5 +91,5 @@ export function inletInUse(day: DayConfig, c: Contraption): boolean {
 /** The three first steps: house placed, a trap placed, a trap wired to the inlet. */
 export function buildSteps(day: DayConfig, c: Contraption): { house: boolean; trap: boolean; wired: boolean } {
   const trap = c.parts.some((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action');
-  return { house: !!c.house, trap, wired: trap && inletInUse(day, c) };
+  return { house: !!c.house, trap, wired: trap && (inletInUse(day, c) || wiredTraps(day, c).size > 0) };
 }

@@ -45,7 +45,7 @@ export const demoDay: DayConfig = {
   // Rounds 1 and 4 are attack against attack, round 6 is attack against wire: so
   // every draft ends with 2 or 3 attack cards.
   draft: {
-    base: { kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } },
+    base: { kit: { latch: 1, pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } },
     rounds: [
       [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
       [{ parts: { mortar: 1 } }, { parts: { delay: 2 } }],

@@ -148,10 +148,10 @@ describe('draft', () => {
   it('the kit is the base plus each pick, in a stable order', async () => {
     const { draftedKit } = await import('@shared/build/draft');
     const d = demoDay.draft!;
-    expect(draftedKit(d, [])).toEqual({ kit: { pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } });
+    expect(draftedKit(d, [])).toEqual({ kit: { latch: 1, pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } });
     const k = draftedKit(d, [0, 1, 0, 1, 0, 1, 0]);
-    expect(Object.keys(k.kit)).toEqual(['pressure_plate', 'battery', 'saw_blade', 'spike_floor', 'delay', 'latch']);
-    expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, delay: 3, latch: 1, pressure_plate: 7, battery: 1 });
+    expect(Object.keys(k.kit)).toEqual(['latch', 'pressure_plate', 'battery', 'saw_blade', 'spike_floor', 'delay']);
+    expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, delay: 3, latch: 2, pressure_plate: 7, battery: 1 });
     expect(k.materials).toEqual({ wire: 44, wood: 21, stone: 11 });
   });
   it('every way through the draft ends with 2 or 3 attack picks', async () => {
@@ -212,13 +212,15 @@ describe('battery in every kit', () => {
 });
 
 describe('first-night guide', () => {
-  it('walks sensor, place it, wire, connect, trap, place it, then done', async () => {
+  it('walks lever, place it, flip it on, wire, connect, trap, place it, then done', async () => {
     const { coachStep } = await import('../src/client/core/coach');
-    const d = { ...demoDay, obstacles: [], fixtures: [], kit: { pressure_plate: 2, saw_blade: 2 } };
+    const d = { ...demoDay, obstacles: [], fixtures: [], kit: { latch: 1, saw_blade: 2 } };
     const c0 = { house: null, parts: [], wires: [], walls: [], nextId: 1 };
-    expect(coachStep(d, c0, 'select')).toMatchObject({ id: 'sensor', slot: 'part:pressure_plate' });
-    expect(coachStep(d, c0, 'part:pressure_plate')).toMatchObject({ id: 'placeSensor' });
-    const c1 = { ...c0, parts: [{ id: 1, type: 'pressure_plate', x: 5, y: 9, rot: 0 as const }], nextId: 2 };
+    expect(coachStep(d, c0, 'select')).toMatchObject({ id: 'sensor', slot: 'part:latch' });
+    expect(coachStep(d, c0, 'part:latch')).toMatchObject({ id: 'placeSensor' });
+    const off = { ...c0, parts: [{ id: 1, type: 'latch', x: 5, y: 9, rot: 0 as const, config: { on: 0 } }], nextId: 2 };
+    expect(coachStep(d, off, 'select')).toMatchObject({ id: 'flip', tile: { x: 5, y: 9 } });
+    const c1 = { ...off, parts: [{ id: 1, type: 'latch', x: 5, y: 9, rot: 0 as const, config: { on: 1 } }] };
     expect(coachStep(d, c1, 'select')).toMatchObject({ id: 'wire', slot: 'wire' });
     expect(coachStep(d, c1, 'wire')).toMatchObject({ id: 'connect' });
     const c2 = { ...c1, wires: [{ x: 6, y: 9 }] };

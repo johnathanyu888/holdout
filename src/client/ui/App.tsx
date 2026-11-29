@@ -819,9 +819,22 @@ function Tray() {
   }, [tipId, tip?.title]);
 
   // The item bar's views: All (every item, by category) or one category.
-  const [view, setView] = useState<string>('All');
   const groups = hotbarGroups(day, session.mode);
   const itemGroups = groups.filter((g) => g.name !== 'Tools');
+  const [view, setView] = useState<string>(itemGroups[0]?.name ?? 'Power');
+  const [tabErr, setTabErr] = useState<{ tab: string; n: number } | null>(null);
+  const guidedGroup = coach?.step.slot ? slotGroupOf(coach.step.slot) : null;
+  const pickTab = (v: string) => {
+    // the guide wants something in another category: say so, don't switch
+    if (guidedGroup && guidedGroup !== 'Tools' && v !== guidedGroup) {
+      setTabErr((e) => ({ tab: v, n: (e?.n ?? 0) + 1 }));
+      window.setTimeout(() => setTabErr(null), 700); // the red flash and shake, then back to normal
+      toast(`Pick the ${slot(coach!.step.slot!).title ?? slot(coach!.step.slot!).label} first`);
+      sfx.play('error');
+      return;
+    }
+    setView(v);
+  };
   const order = hotbarTools(day, session.mode);
   const stripRef = useRef<HTMLDivElement>(null);
   // a mouse wheel scrolls the strip sideways
@@ -833,10 +846,10 @@ function Tray() {
   };
   // switching views (or a guide pointing at a slot) brings that slot into sight
   useEffect(() => {
-    // only the guide changes the view (to show the slot it points at); your own tab choice stays
+    // only the guide changes the view (to the tab of the slot it points at); your own tab choice stays
     const guided = coach?.step.slot;
     const want = guided ? slotGroupOf(guided) : null;
-    if (want && want !== 'Tools' && view !== 'All' && view !== want) setView('All');
+    if (want && want !== 'Tools' && view !== want) setView(want);
     const id = guided ?? tool;
     const el = id ? stripRef.current?.querySelector<HTMLElement>(`[data-slot="${id}"]`) : null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
@@ -868,13 +881,13 @@ function Tray() {
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
             <div class="tray-tabs" role="tablist" aria-label="Show items">
-              {['All', ...itemGroups.map((g) => g.name)].map((v) => (
+              {itemGroups.map((g) => g.name).map((v) => (
                 <button
-                  key={v}
+                  key={`${v}${tabErr?.tab === v ? tabErr.n : ''}`}
                   role="tab"
                   aria-selected={view === v}
-                  class={`tray-tab t-${v.toLowerCase()} ${view === v ? 'on' : ''}`}
-                  onClick={() => setView(v)}
+                  class={`tray-tab t-${v.toLowerCase()} ${view === v ? 'on' : ''} ${tabErr?.tab === v ? 'err' : ''}`}
+                  onClick={() => pickTab(v)}
                 >
                   {v}
                 </button>
@@ -883,10 +896,9 @@ function Tray() {
             {/* keyed by the view, so switching tabs plays the slide-in */}
             <div class="tray-strip" key={view} ref={stripRef} onWheel={onStripWheel}>
               {itemGroups
-                .filter((g) => view === 'All' || g.name === view)
+                .filter((g) => g.name === view)
                 .map((g) => (
                   <div class={`strip-group g-${g.name.toLowerCase()}`} key={g.name}>
-                    {view === 'All' && <span class="strip-label">{g.name}</span>}
                     <div class="strip-slots">{g.ids.map(btn)}</div>
                   </div>
                 ))}
@@ -908,13 +920,11 @@ function Tray() {
             </span>
           </button>
         ) : (
-          <button class="fight-v2" onClick={() => session.actions.startRaid()} title="Fight (Enter)">
-            <span class="fb-badge">
-              <IconSwords />
-            </span>
-            <span class="fb-text">
-              <b>Fight</b>
-              <small>{ready ? 'Start the night' : 'Place your house, then the night begins'}</small>
+          <button class="fight-saw" onClick={() => session.actions.startRaid()} title="Fight (Enter)">
+            <img class="fs-saw" src={icon('saw_blade')} alt="" />
+            <span class="fs-text">
+              <b>Fight!</b>
+              <small>{ready ? 'Start the night' : 'Then place your house'}</small>
             </span>
             <span class="key">↵</span>
           </button>
@@ -1141,7 +1151,7 @@ function CoachSpotlight() {
       e.stopPropagation();
       if (e.type === 'pointerdown') {
         setShake((n) => n + 1);
-        toast('Pick the Pressure Plate first');
+        toast('Pick the Lever first');
         sfx.play('error');
       }
     };
@@ -1153,13 +1163,23 @@ function CoachSpotlight() {
     };
   }, [id]);
   if (!id || !rect) return null;
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  const r = Math.max(rect.w, rect.h) * 0.75;
   return (
-    <div
-      class={`coach-spot ${shake ? 'shake' : ''}`}
-      key={shake}
-      style={{ left: `${rect.x - 6}px`, top: `${rect.y - 6}px`, width: `${rect.w + 12}px`, height: `${rect.h + 12}px` }}
-      aria-hidden="true"
-    />
+    <>
+      <div
+        class="coach-shade"
+        style={{ background: `radial-gradient(circle at ${cx}px ${cy}px, transparent ${r}px, rgba(5, 7, 10, 0.45) ${r + 50}px, rgba(5, 7, 10, 0.8) ${r + 170}px)` }}
+        aria-hidden="true"
+      />
+      <div
+        class={`coach-spot ${shake ? 'shake' : ''}`}
+        key={shake}
+        style={{ left: `${rect.x - 6}px`, top: `${rect.y - 6}px`, width: `${rect.w + 12}px`, height: `${rect.h + 12}px` }}
+        aria-hidden="true"
+      />
+    </>
   );
 }
 
@@ -1170,20 +1190,50 @@ function CoachSpotlight() {
 function CoachFinger() {
   const coach = useObs(session.coach);
   const [slotAt, setSlotAt] = useState<{ x: number; y: number } | null>(null);
-  useLayoutEffect(() => {
+  // follow the slot every frame (it can appear a moment later, when the item bar switches tab)
+  useEffect(() => {
     const id = coach?.step.slot;
     if (!id) return setSlotAt(null);
+    let raf = 0;
     const place = () => {
       const el = document.querySelector<HTMLElement>(`[data-slot="${id}"]`);
-      if (!el) return setSlotAt(null);
-      const r = el.getBoundingClientRect();
-      setSlotAt({ x: r.left + r.width / 2, y: r.top });
+      const r = el?.getBoundingClientRect();
+      setSlotAt((cur) => (!r ? null : cur && cur.x === r.left + r.width / 2 && cur.y === r.top ? cur : { x: r.left + r.width / 2, y: r.top }));
+      raf = requestAnimationFrame(place);
     };
     place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    return () => cancelAnimationFrame(raf);
   }, [coach?.step.slot]);
+  const [onBtn, setOnBtn] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (coach?.step.id !== 'flip') return setOnBtn(null);
+    let raf = 0;
+    const track = () => {
+      const el = document.querySelector<HTMLElement>('[data-coach="lever-on"]');
+      const r = el?.getBoundingClientRect();
+      setOnBtn((cur) => (r ? (cur && cur.x === r.left + r.width / 2 && cur.y === r.top ? cur : { x: r.left + r.width / 2, y: r.top }) : null));
+      raf = requestAnimationFrame(track);
+    };
+    track();
+    return () => cancelAnimationFrame(raf);
+  }, [coach?.step.id]);
   if (!coach) return null;
+  if (coach.step.id === 'flip' && onBtn)
+    return (
+      <div class="coach on-slot" style={{ left: `${onBtn.x}px`, top: `${onBtn.y}px` }} aria-live="polite">
+        <div class="coach-say">Switch it On</div>
+        <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
+          <path
+            d="M15 4 C15 1.5 19 1.5 19 4 V20 L19.5 14 C19.5 11.5 23.5 11.5 23.5 14 V21 L24 16.5 C24 14 28 14 28 16.5 V23 L28.5 19.5 C28.5 17 32.5 17 32.5 19.5 V31 C32.5 39 27 45 20 45 C14 45 10.5 41.5 8 36 L4 27 C3 24.5 6.5 22.5 8.5 25 L15 32 Z"
+            fill="#fff"
+            stroke="#1a1f24"
+            stroke-width="2.6"
+            stroke-linejoin="round"
+            transform="rotate(180 20 24)"
+          />
+        </svg>
+      </div>
+    );
   if (!coach.step.slot && !coach.step.tile)
     return (
       <div class="coach-banner" key={coach.step.id} aria-live="polite">
@@ -1427,7 +1477,7 @@ function Inspector() {
               <button class={!latchOn ? 'on' : ''} onClick={() => setCfg({ on: 0 })}>
                 Off
               </button>
-              <button class={latchOn ? 'on blink' : ''} onClick={() => setCfg({ on: 1 })}>
+              <button class={latchOn ? 'on blink' : ''} data-coach="lever-on" onClick={() => setCfg({ on: 1 })}>
                 On
               </button>
             </div>
@@ -1721,6 +1771,7 @@ function Result() {
   const r = useObs(session.result);
   if (!r) return null;
   const won = r.outcome === 'won';
+  const shot = r.shot;
   const why =
     r.reason === 'breach' ? 'A zombie reached your house' : r.reason === 'timeout' ? 'Dawn came with zombies still out there' : 'Every zombie is down';
   return (
@@ -1728,14 +1779,10 @@ function Result() {
       <div class={`card result ${won ? 'won' : 'lost'}`}>
         <div class="eyebrow">NIGHT 1 {won ? 'SURVIVED' : 'OVERRUN'}</div>
         <h1>{won ? 'You held out.' : 'They got in.'}</h1>
-        <p class="blurb">{why}</p>
-        <div class="stars" aria-label={won ? '1 star' : 'no stars'}>
-          {[0, 1, 2].map((i) => (
-            <span key={i} class={`star ${won && i === 0 ? 'on' : ''}`}>
-              <StarIcon />
-            </span>
-          ))}
-        </div>
+        <figure class="snapshot">
+          {shot ? <img src={shot} alt="How the night ended" /> : <div class="snap-blank" />}
+          <figcaption>{won ? `Night 1: the house held, ${r.seconds.toFixed(1)}s` : `Night 1: ${why.toLowerCase()} at ${r.seconds.toFixed(1)}s`}</figcaption>
+        </figure>
         <div class="stats">
           <div>
             <b>
