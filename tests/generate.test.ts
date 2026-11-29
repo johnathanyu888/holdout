@@ -31,18 +31,19 @@ describe('build generator (today\'s kit)', () => {
     }
     expect(buildSize(v.c)).toBeLessThan(40);
   }, 120_000);
-  it('veteran build: from any draft, it clears the exact night (30 zombies, its own seed)', async () => {
+  it('veteran build: from any draft, it uses wire and clears the exact night (30 zombies, its own seed)', async () => {
     const { draftedKit, withBattery } = await import('@shared/build/draft');
     const { createSim, step, buildSchedule } = await import('@shared/sim');
     const total = demoDay.spawns.zombies.reduce((a, g) => a + g.count, 0);
-    for (const m of [0, 0b1010101, 0b0110011, 0b1111111]) {
+    for (const m of [0, 0b0000110, 0b0110110, 0b1010101, 0b0110011, 0b1111111]) {
       const picks = [0, 1, 2, 3, 4, 5, 6].map((i) => ((m >> i) & 1) as 0 | 1);
       const k = draftedKit(demoDay.draft!, picks);
       const day = { ...demoDay, kit: withBattery(k.kit), materials: k.materials };
-      const gen = generateDefence(day, emptyContraption(), total, { exact: true, firstWin: true });
+      const gen = generateDefence(day, emptyContraption(), total, { exact: true, firstWin: true, wired: true });
       let r = gen.next();
       while (!r.done) r = gen.next();
       expect(r.value.done).toBe(true);
+      expect(r.value.c.wires.length).toBeGreaterThan(0);
       const left = remaining(day, r.value.c);
       for (const n of Object.values(left.parts)) expect(n).toBeGreaterThanOrEqual(0);
       // and the real night, played as the game plays it, is a win

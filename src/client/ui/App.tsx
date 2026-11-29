@@ -945,7 +945,7 @@ function VeteranButton() {
     if (busy) return;
     setBusy(true);
     const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
-    const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true });
+    const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true, wired: true });
     const tick = () => {
       const r = it.next();
       if (!r.done) return void setTimeout(tick, 0);
@@ -963,6 +963,7 @@ function VeteranButton() {
   return (
     <button class={`veteran ${busy ? 'busy' : ''}`} onClick={go} disabled={busy}>
       <span class="vet-star">★</span>
+      <span class="vet-demo">Demo:</span>
       {busy ? 'Working it out...' : 'Try a veteran build'}
     </button>
   );
@@ -1846,10 +1847,16 @@ function Result() {
             <button class="big-btn" onClick={() => session.actions.backToBuild()}>
               Back to building
             </button>
+          ) : won ? (
+            // Held tonight: that's the day done. Everyone gets a new wave and map tomorrow.
+            <div class="come-back">
+              <b>Come back tomorrow</b>
+              <span>for a new wave and a new map</span>
+            </div>
           ) : (
             <div class="retry">
               <button class="big-btn" onClick={() => session.actions.restart(true)}>
-                {won ? 'Play again' : 'Try again'}
+                Try again
                 <small>with the same kit</small>
               </button>
               <button class="retry-link" onClick={() => session.actions.restart(false)}>

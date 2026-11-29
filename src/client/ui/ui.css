@@ -6080,3 +6080,33 @@ body {
   opacity: 0.75;
   cursor: progress;
 }
+#ui .veteran .vet-demo {
+  margin-right: -2px;
+  color: #b3541e;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+/* ---- won: the day's done, come back tomorrow ------------------------------------------ */
+.come-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 14px 12px;
+  border: 2px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  text-align: center;
+}
+.come-back b {
+  font-size: 19px;
+  font-weight: 900;
+  color: #fff;
+}
+.come-back span {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
