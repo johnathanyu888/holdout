@@ -19,7 +19,7 @@
 //      doesn't need, re-checking each removal with the sim.
 
 import { GRID, TILE_COUNT, edgeDistance, inLawn, key } from '../grid';
-import { buildSchedule, createSim, step } from '../sim';
+import { buildSchedule, createSim, hasPartDef, partDef, step } from '../sim';
 import type { Contraption } from '../types/build';
 import type { DayConfig, SpawnSpec } from '../types/day';
 import { WALL_COST, checkHouse, eraseAt, occupantAt, placeHouse, placePart, placeWall, placeWires, remaining } from './rules';
@@ -321,6 +321,153 @@ function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunR
   return null;
 }
 
+/** A circuit build has at least this share of its traps powered through wire. */
+export const WIRED_SHARE = 0.7;
+
+/** Share of the build's traps that sit next to a wire carrying power from a source (0 if it has no traps). */
+export function wiredShare(day: DayConfig, c: Contraption): number {
+  const traps = c.parts.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action');
+  if (!traps.length) return 0;
+  const fed = feedingWires(day, c);
+  return traps.filter((t) => N4.some(([dx, dy]) => fed.has(key(t.x + dx, t.y + dy)))).length / traps.length;
+}
+
+/**
+ * A wired kill lane: the walled ring 2 tiles out (gap on `side`), then a lane out
+ * from the gap that zombies walk single file over a row of traps. Beside the lane
+ * runs a line of wire (walled on its far side), touching every trap, fed at the
+ * far end by the lever (switched on) or a pressure plate: one circuit powering
+ * the whole row. Inside the ring: a trap by the door and a plate in the gap that
+ * touches it and the first lane trap.
+ */
+function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'lever' | 'plate' = 'lever'): Contraption | null {
+  const ring = funnel(day, c, r, side);
+  if (!ring || !ring.house) return null;
+  let next: Contraption = ring;
+  const [dx, dy] = N4[side] as [number, number];
+  const [px, py] = [-dy, dx];
+  const hx = ring.house.x;
+  const hy = ring.house.y;
+  const at = (k: number, off: number) => ({ x: hx + dx * k + px * off, y: hy + dy * k + py * off });
+  const wall = (t: { x: number; y: number }): boolean => {
+    const o = inLawn(t.x, t.y) ? occupantAt(day, next, t.x, t.y).kind : 'edge';
+    if (o === 'wall' || o === 'rock' || o === 'fixture') return true;
+    if (o !== 'empty' || !inner(t.x, t.y)) return false;
+    const left = remaining(day, next).materials;
+    const mat = left.stone >= WALL_COST ? 'stone' : left.wood >= WALL_COST ? 'wood' : null;
+    const w = mat ? placeWall(day, next, mat, t.x, t.y) : null;
+    if (!w || !w.ok) return false;
+    next = w.c;
+    return true;
+  };
+  // the lane: path (off 0), wire (off +1), walls either side (off -1 and +2)
+  let len = r;
+  for (let k = r + 1; k < GRID; k++) {
+    const p = at(k, 0);
+    const w = at(k, 1);
+    if (!isEmpty(day, next, p.x, p.y) || !isEmpty(day, next, w.x, w.y)) break;
+    const before = next;
+    if (!wall(at(k, -1)) || !wall(at(k, 2))) {
+      next = before;
+      break;
+    }
+    const wr = placeWires(day, next, [w]);
+    if (!wr.ok) {
+      next = before;
+      break;
+    }
+    next = wr.c;
+    len = k;
+  }
+  if (len < r + 3) return null;
+  // the feed at the far end of the wire: the lever (past the end, or on the last wire
+  // tile if that's blocked), else a plate on the path with wire to it
+  let end = at(len + 1, 1);
+  const left = remaining(day, next).parts;
+  if ((left.latch ?? 0) > 0 && (feed === 'lever' || (left.pressure_plate ?? 0) <= 0)) {
+    if (!isEmpty(day, next, end.x, end.y)) {
+      end = at(len, 1);
+      const e = eraseAt(day, next, end.x, end.y);
+      if (!e.ok) return null;
+      next = e.c;
+    }
+    const l = placePart(day, next, 'latch', end.x, end.y, 0, { on: 1 });
+    if (!l.ok) return null;
+    next = l.c;
+  } else {
+    const pp = at(len + 1, 0);
+    const wr = isEmpty(day, next, end.x, end.y) ? placeWires(day, next, [end]) : null;
+    if (!wr || !wr.ok || (left.pressure_plate ?? 0) <= 0) return null;
+    const pl = placePart(day, wr.c, 'pressure_plate', pp.x, pp.y);
+    if (!pl.ok) return null;
+    next = pl.c;
+  }
+  // traps down the lane (saws first, nearest the door first), then the door trap and the gap's plate
+  const trapAt = (k: number): boolean => {
+    const t = at(k, 0);
+    const l = remaining(day, next).parts;
+    const type = (l.saw_blade ?? 0) > 0 ? 'saw_blade' : (l.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+    if (!type || !isEmpty(day, next, t.x, t.y)) return false;
+    const r = placePart(day, next, type, t.x, t.y);
+    if (!r.ok) return false;
+    next = r.c;
+    return true;
+  };
+  for (let k = r + 1; k <= len; k++) if (!trapAt(k)) break;
+  // a mortar or Tesla coil in the kit is solid: it stands in for a stretch of the outer
+  // wall, on the wire (so the circuit runs it too), nearest the house first
+  for (const type of ['mortar', 'tesla_coil']) {
+    for (let k = r + 1; k <= len && (remaining(day, next).parts[type] ?? 0) > 0; k++) {
+      const o = at(k, 2);
+      const w = at(k, 1);
+      if (!inLawn(o.x, o.y) || occupantAt(day, next, o.x, o.y).kind !== 'wall' || occupantAt(day, next, w.x, w.y).kind !== 'wire') continue;
+      const e = eraseAt(day, next, o.x, o.y);
+      const p = e.ok ? placePart(day, e.c, type, o.x, o.y) : null;
+      if (p?.ok) next = p.c;
+    }
+  }
+  // ring 2 out: a trap by the door, and a plate in the gap touching it and the first lane trap
+  if (r === 2 && trapAt(1)) {
+    const g = at(2, 0);
+    if ((remaining(day, next).parts.pressure_plate ?? 0) > 0 && isEmpty(day, next, g.x, g.y)) {
+      const r = placePart(day, next, 'pressure_plate', g.x, g.y);
+      if (r.ok) next = r.c;
+    }
+  }
+  return next;
+}
+
+/**
+ * Wired lanes to try: with the house already placed, one per side; with no house yet,
+ * the house goes near one edge so its lane can run a long way across the lawn
+ * (longest lanes first).
+ */
+function wiredLanes(day: DayConfig, base: Contraption): { name: string; c: Contraption | null }[] {
+  const empty: Contraption = { house: base.house, parts: [], wires: [], walls: [], nextId: base.nextId };
+  if (base.house)
+    return [0, 1, 2, 3].flatMap((s) =>
+      [2, 1].flatMap((r) => (['lever', 'plate'] as const).map((feed) => ({ name: `wired lane ${'NESW'[s]}, ring ${r}, ${feed}`, c: wiredLane(day, empty, s, r, feed) }))),
+    );
+  const out: { name: string; c: Contraption; len: number }[] = [];
+  const far = GRID - 1 - 4;
+  for (let s = 0; s < 4; s++) {
+    const [dx, dy] = N4[s] as [number, number];
+    for (let along = 3; along <= GRID - 4; along++) {
+      // lane heads in direction s, so the house sits 4 in from the opposite edge
+      const hx = dx === 0 ? along : dx > 0 ? 4 : far;
+      const hy = dy === 0 ? along : dy > 0 ? 4 : far;
+      if (checkHouse(day, empty, hx, hy)) continue;
+      const h = placeHouse(day, empty, hx, hy);
+      for (const r of [2, 1])
+        for (const feed of ['lever', 'plate'] as const) {
+          const c = h.ok ? wiredLane(day, h.c, s, r, feed) : null;
+          if (c) out.push({ name: `wired lane ${'NESW'[s]} from ${hx},${hy}, ring ${r}, ${feed}`, c, len: c.wires.length });
+        }
+    }
+  }
+  return out.sort((a, b) => b.len - a.len);
+}
+
 /**
  * Wired from the inlet (always on): every way to run 1 to 5 tiles of wire out from
  * the inlet to a trap on a tile zombies walk, busiest tiles first. Each is a candidate.
@@ -401,7 +548,7 @@ export interface GenOptions {
   exact?: boolean;
   /** Stop at the first build that wins (no trimming it down). */
   firstWin?: boolean;
-  /** The build must use wire: if the win has none, a trap powered through wire (a plate or the lever, then wire) is worked in, and it still has to win. */
+  /** A circuit build: at least WIRED_SHARE of its traps get their power through wire, or it doesn't count as a win. */
   wired?: boolean;
 }
 
@@ -417,7 +564,8 @@ export function* generateDefence(day: DayConfig, base: Contraption, n: number, o
 
   // 1 + 2: each funnel, filled with traps until it holds or the kit runs out
   const funnels: { name: string; c: Contraption | null }[] = [
-    ...[0, 1, 2, 3].map((s) => ({ name: `kill lane ${'NESW'[s]}`, c: killLane(day, start, s) })),
+    ...(opts.wired ? wiredLanes(day, base) : []),
+    ...(opts.wired ? [] : [0, 1, 2, 3].map((s) => ({ name: `kill lane ${'NESW'[s]}`, c: killLane(day, start, s) }))),
     { name: 'open map', c: start },
     ...[2, 3].flatMap((r) => [0, 1, 2, 3].map((s) => ({ name: `walls ${r} out, gap ${'NESW'[s]}`, c: funnel(day, start, r, s) }))),
   ];
@@ -425,7 +573,8 @@ export function* generateDefence(day: DayConfig, base: Contraption, n: number, o
     if (!f.c) continue;
     let c = f.c;
     for (let round = 0; round < 25; round++) {
-      const report = runWave(day, c, n);
+      const raw = runWave(day, c, n);
+      const report = opts.wired && raw.won && wiredShare(day, c) < WIRED_SHARE ? { ...raw, won: false } : raw;
       runs++;
       const cur = { c, report };
       if (better(cur, closest)) closest = cur;
@@ -444,7 +593,7 @@ export function* generateDefence(day: DayConfig, base: Contraption, n: number, o
       for (const k of tiles) {
         if (added >= 2) break;
         const x = k % GRID;
-        const next = addTrap(day, c, x, (k - x) / GRID, report);
+        const next = addTrap(day, c, x, (k - x) / GRID, report, opts.wired);
         if (next) {
           c = next;
           added++;
@@ -460,46 +609,6 @@ export function* generateDefence(day: DayConfig, base: Contraption, n: number, o
     return { attempt: runs, stage: 'no build clears it with this kit', report: r.report, c: r.c, done: false };
   }
 
-  // must use wire: work a wired trap in on the busiest tiles (freeing up one trap from
-  // the build if the kit has none left), keeping the first version that still wins
-  if (opts.wired && best.c.wires.length === 0) {
-    const won = best;
-    let wiredWin: Found | null = null;
-    const hk = won.c.house ? key(won.c.house.x, won.c.house.y) : -1;
-    const busiest: number[] = [];
-    for (let k = 0; k < TILE_COUNT; k++) if (k !== hk && (won.report.traffic[k] ?? 0) > 0) busiest.push(k);
-    busiest.sort((a, b) => (won.report.traffic[b] ?? 0) - (won.report.traffic[a] ?? 0));
-    const traps = won.c.parts.filter((p) => p.type === 'saw_blade' || p.type === 'spike_floor');
-    const bases: Contraption[] = [won.c];
-    for (const t of [...traps].reverse()) {
-      const e = eraseAt(day, won.c, t.x, t.y);
-      if (e.ok) bases.push(e.c);
-    }
-    let tries = 0;
-    const candidates = function* (b: Contraption): Generator<Contraption> {
-      yield* inletTraps(day, b, won.report);
-      for (const k of busiest) {
-        const x = k % GRID;
-        const cand = addTrap(day, b, x, (k - x) / GRID, won.report, true);
-        if (cand) yield cand;
-      }
-    };
-    outer: for (const b of bases) {
-      for (const cand of candidates(b)) {
-        if (cand.wires.length === 0) continue;
-        const r = runWave(day, cand, n);
-        runs++;
-        yield { attempt: runs, stage: 'wiring in a trap', report: r, c: cand, done: false };
-        if (r.won) {
-          wiredWin = { c: cand, report: r };
-          break outer;
-        }
-        if (++tries >= 120) break outer;
-      }
-    }
-    if (!wiredWin) return { attempt: runs, stage: 'no wired build clears it with this kit', report: won.report, c: won.c, done: false };
-    best = wiredWin;
-  }
 
   if (opts.firstWin) return { attempt: runs, stage: 'done', report: best.report, c: best.c, done: true };
 

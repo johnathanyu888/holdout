@@ -6110,3 +6110,8 @@ body {
   font-weight: 700;
   color: rgba(255, 255, 255, 0.7);
 }
+
+/* the intro's zombie stands on the right: it faces left, toward the survivor */
+.intro-speaker.zombie img {
+  transform: scaleX(-1);
+}
