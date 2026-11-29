@@ -8,7 +8,7 @@ import { INLET_MAX_LOAD, INLET_STRENGTH, allZombieDefs, hasPartDef, partDef, pow
 
 const hasZombieDef = (t: string) => allZombieDefs().some((z) => z.type === t);
 import { useObs } from '../core/observable';
-import { clearRock, repairFixture, session, toast } from '../core/session';
+import { clearRock, repairFixture, session, setFlag, toast } from '../core/session';
 import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps } from '@shared/build/connect';
@@ -864,6 +864,7 @@ function Tray() {
   };
   return (
     <div class="tray-wrap">
+      {session.mode === 'demo' && !placing && <VeteranButton />}
       <div class="hotbar" ref={hotbarRef}>
         {tip && (
           <div
@@ -920,17 +921,50 @@ function Tray() {
             </span>
           </button>
         ) : (
-          <button class="fight-saw" onClick={() => session.actions.startRaid()} title="Fight (Enter)">
+          <button class="fight-saw" onClick={() => session.actions.startRaid()}>
             <img class="fs-saw" src={icon('saw_blade')} alt="" />
             <span class="fs-text">
               <b>Fight!</b>
               <small>{ready ? 'Start the night' : 'Then place your house'}</small>
             </span>
-            <span class="key">↵</span>
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * "Try a veteran build": swaps in a build that's been checked (run through tonight's
+ * exact night in the sim) to clear the whole wave, made from the kit you drafted. One
+ * Undo puts your own build back. It ends the guide, since the circuit's done for you.
+ */
+function VeteranButton() {
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    if (busy) return;
+    setBusy(true);
+    const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
+    const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true });
+    const tick = () => {
+      const r = it.next();
+      if (!r.done) return void setTimeout(tick, 0);
+      setBusy(false);
+      if (!r.value.done) return toast('No build clears tonight with this kit: it is on you');
+      setFlag('coach-done');
+      session.selected.set(null);
+      session.tool.set('select');
+      session.store.commit(r.value.c);
+      sfx.play('powerOn');
+      toast('A veteran build: it holds all night. Undo for yours');
+    };
+    setTimeout(tick, 30);
+  };
+  return (
+    <button class={`veteran ${busy ? 'busy' : ''}`} onClick={go} disabled={busy}>
+      <span class="vet-star">★</span>
+      {busy ? 'Working it out...' : 'Try a veteran build'}
+    </button>
   );
 }
 
@@ -944,7 +978,7 @@ function ReplayBars() {
       <i class="bar bottom" />
       <div class="replay-label">
         <span class="rec" />
-        Instant replay <b>how they got in</b>
+        Instant replay
       </div>
     </div>
   );
@@ -1128,7 +1162,8 @@ function CardHint() {
  */
 function CoachSpotlight() {
   const coach = useObs(session.coach);
-  const id = coach?.step.id === 'sensor' ? coach.step.slot : undefined;
+  const id = coach?.step.slot;
+  const name = id === 'wire' ? 'Wire' : id?.startsWith('part:') ? partLabel(id.slice(5)) : 'highlighted item';
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [shake, setShake] = useState(0);
   useEffect(() => {
@@ -1146,12 +1181,13 @@ function CoachSpotlight() {
       const t = e.target as HTMLElement | null;
       // only while the slot is actually there to tap (not while the item bar is hidden)
       if (!document.querySelector(`[data-slot="${id}"]`)) return;
-      if (t?.closest(`[data-slot="${id}"]`) || t?.closest('.coach')) return;
+      // (the veteran build is always there as a way out of the guide)
+      if (t?.closest(`[data-slot="${id}"]`) || t?.closest('.coach') || t?.closest('.veteran')) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.type === 'pointerdown') {
         setShake((n) => n + 1);
-        toast('Pick the Lever first');
+        toast(`Pick the ${name} first`);
         sfx.play('error');
       }
     };
@@ -1161,7 +1197,7 @@ function CoachSpotlight() {
       cancelAnimationFrame(raf);
       for (const type of ['pointerdown', 'click', 'mousedown', 'touchstart']) window.removeEventListener(type, block, { capture: true });
     };
-  }, [id]);
+  }, [id, name]);
   if (!id || !rect) return null;
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
@@ -1477,7 +1513,7 @@ function Inspector() {
               <button class={!latchOn ? 'on' : ''} onClick={() => setCfg({ on: 0 })}>
                 Off
               </button>
-              <button class={latchOn ? 'on blink' : ''} data-coach="lever-on" onClick={() => setCfg({ on: 1 })}>
+              <button class={latchOn ? 'on blink' : ''} data-coach="lever-on" onClick={() => { setCfg({ on: 1 }); session.selected.set(null); }}>
                 On
               </button>
             </div>
@@ -1702,7 +1738,7 @@ function RaidActions() {
   if (!r || replaying) return null;
   const toggle = (a: 'lightning' | 'freeze' | 'overcharge') => session.raidAim.set(aim === a ? null : a);
   const coolPct = Math.round((r.overCool / 150) * 100);
-  const HINT = { lightning: 'Tap a tile: lightning strikes there', freeze: 'Tap a tile: everything round it slows to a crawl', overcharge: 'Tap one of your traps: double damage for 3s' };
+  const HINT = { lightning: 'Tap a tile: lightning strikes there', freeze: 'Tap a tile: frozen solid in the middle, slowed around it', overcharge: 'Tap one of your traps: double damage for 3s' };
   return (
     <div class="raid-actions">
       {aim && <div class="aim-hint">{HINT[aim]}</div>}

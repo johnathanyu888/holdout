@@ -4,7 +4,7 @@
 // and thunder over the woods during the raid.
 
 import Phaser from 'phaser';
-import type { SimEvent } from '@shared/sim';
+import { SPELLS, type SimEvent } from '@shared/sim';
 import { PART_SCALE, ZOMBIE_SCALE } from '../core/assets';
 import type { EntityLayer } from './entities';
 import { DEPTH, tileUnitToWorld } from './layers';
@@ -426,6 +426,11 @@ export class FxLayer {
    */
   private freezeField(wx: number, wy: number, R: number, d: number): void {
     const HOLD = 3000;
+    // the chill: a frosty ring further out, where zombies are slowed (not frozen)
+    const outerR = R * (SPELLS.freeze.chillRadius / SPELLS.freeze.radius);
+    const chill = this.scene.add.circle(wx, wy, outerR, 0xbfeeff, 0).setStrokeStyle(2, 0xdff8ff, 0.55).setDepth(d - 1).setScale(0.3);
+    this.scene.tweens.add({ targets: chill, scale: 1, fillAlpha: 0.12, duration: 620, ease: 'Cubic.easeOut' });
+    this.scene.tweens.add({ targets: chill, alpha: 0, delay: HOLD, duration: 420, onComplete: () => chill.destroy() });
     // the ice sheet, frosting in
     const sheet = this.scene.add.circle(wx, wy, R, 0xcff6ff, 0.0).setDepth(d).setScale(0.2);
     this.scene.tweens.add({ targets: sheet, scale: 1, fillAlpha: 0.32, duration: 420, ease: 'Cubic.easeOut' });

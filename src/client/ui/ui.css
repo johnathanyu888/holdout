@@ -6042,3 +6042,41 @@ body {
   line-height: 1.15;
   text-wrap: balance;
 }
+
+/* ---- "Try a veteran build", sitting just above the item bar ----------------------------- */
+#ui .veteran {
+  align-self: center;
+  margin: 0 auto 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 7px 10px;
+  border: 2px solid #25282c;
+  border-radius: 999px;
+  background: #f4f1ea;
+  color: #25282c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #25282c;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#ui .veteran:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #25282c;
+}
+#ui .veteran .vet-star {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f2b84b;
+  color: #25282c;
+  font-size: 12px;
+}
+#ui .veteran.busy {
+  opacity: 0.75;
+  cursor: progress;
+}

@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { checkHouse, placeHouse, rotatePart } from '@shared/build/rules';
-import { hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
+import { SPELLS, hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import type { Contraption, Rot } from '@shared/types/build';
 import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, ZOMBIE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
@@ -641,6 +641,8 @@ export class WorldScene extends Phaser.Scene {
       select: (t) => {
         // aiming a spell or Overcharge: this tap casts it
         if (session.phase.value === 'raid' && session.raidAim.value && t) return this.cast(t);
+        // picking the house's tile: nothing else gets selected
+        if (session.placingHouse.value) return;
         // in the raid only your parts have anything to show: an empty tile selects nothing
         if (session.phase.value === 'raid' && t && !session.store.current.parts.some((p) => p.x === t.x && p.y === t.y)) {
           session.selected.set(null);
@@ -651,6 +653,7 @@ export class WorldScene extends Phaser.Scene {
       },
       toast,
       putAway: () => session.tool.set('select'),
+      pickingHouse: () => session.placingHouse.value,
     });
     // Double-tap a placed part to turn it (any tool, including right after placing it).
     const base = this.tool;
@@ -763,6 +766,26 @@ export class WorldScene extends Phaser.Scene {
       this.hoverG.fillStyle(0xffffff, 0.12).fillRect(o.x, o.y, TILE, TILE);
       this.hoverG.lineStyle(2 * dpr * px, 0xffffff, 0.55).strokeRect(o.x, o.y, TILE, TILE);
     }
+    // Aiming a spell: where it would land, before you tap (lightning's strike, freeze's ice and chill)
+    const aim = phase === 'raid' ? session.raidAim.value : null;
+    if (ht && (aim === 'lightning' || aim === 'freeze')) {
+      const c = tileOrigin(ht.x, ht.y);
+      const cx = c.x + TILE / 2;
+      const cy = c.y + TILE / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+      if (aim === 'lightning') {
+        const r = SPELLS.lightning.radius * TILE;
+        this.hoverG.fillStyle(0xfff1a0, 0.12 + 0.06 * pulse).fillCircle(cx, cy, r);
+        this.hoverG.lineStyle(3 * dpr * px, 0xffe066, 0.85).strokeCircle(cx, cy, r);
+      } else {
+        const r = SPELLS.freeze.radius * TILE;
+        const R = SPELLS.freeze.chillRadius * TILE;
+        this.hoverG.fillStyle(0xbfeeff, 0.07 + 0.04 * pulse).fillCircle(cx, cy, R);
+        this.hoverG.lineStyle(2 * dpr * px, 0xdff8ff, 0.5).strokeCircle(cx, cy, R);
+        this.hoverG.fillStyle(0x9fe8ff, 0.16 + 0.08 * pulse).fillCircle(cx, cy, r);
+        this.hoverG.lineStyle(3 * dpr * px, 0xeaffff, 0.9).strokeCircle(cx, cy, r);
+      }
+    }
     // Selection: a white tile that breathes (bright, fade, bright), and the part on it glows.
     const sel = session.selected.value;
     this.entities.highlight(sel, t);
@@ -810,7 +833,7 @@ export class WorldScene extends Phaser.Scene {
       setFlag('seen-card-hint');
     }
     const last = parts[parts.length - 1];
-    if (session.phase.value === 'build' && !session.cardHintDone.value && !sel && last && !session.tutorial.value && !session.coach.value) {
+    if (session.phase.value === 'build' && !session.cardHintDone.value && !sel && last && !session.tutorial.value && !session.coach.value && !session.placingHouse.value) {
       const o = tileOrigin(last.x, last.y);
       const p = worldToScreen(this.camera.current, this.camera.size, o.x + TILE / 2, o.y);
       h = { x: Math.round(p.x), y: Math.round(p.y) };

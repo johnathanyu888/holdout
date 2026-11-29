@@ -53,6 +53,8 @@ export interface ToolEnv {
   toast(text: string): void;
   /** Put the active tool away (back to tap-to-select). */
   putAway(): void;
+  /** After Fight: picking the house's tile, so taps do nothing else. */
+  pickingHouse?(): boolean;
 }
 
 export function createTool(id: string, env: ToolEnv): BuildTool {
@@ -62,13 +64,22 @@ export function createTool(id: string, env: ToolEnv): BuildTool {
   return {
     ...tool,
     onTap: (p) => {
-      if (!p.tile) return id === 'select' ? env.select(null) : env.putAway();
+      if (!p.tile) {
+        if (id === 'house' && env.pickingHouse?.()) return refuse(env, 'Pick an open tile on the lawn for your house');
+        return id === 'select' ? env.select(null) : env.putAway();
+      }
       tap?.(p);
     },
   };
 }
 
+function refuse(env: ToolEnv, why: string): void {
+  env.toast(why);
+  sfx.play('error');
+}
+
 function makeTool(id: string, env: ToolEnv): BuildTool {
+  if (id === 'house' && env.pickingHouse?.()) return pickHouseTool(env);
   if (id === 'house') return withMove(env, houseTool(env));
   if (id === 'wire') return wireTool(env);
   if (id === 'erase') return eraseTool(env);
@@ -183,6 +194,21 @@ function houseTool(env: ToolEnv): BuildTool {
           { ...t, tex: TEX.structures, frame: 'home', angle: 0, valid: !checkHouse(env.day, env.store.current, t.x, t.y) },
         ],
       },
+  };
+}
+
+/** Picking the house's tile after Fight: no selecting or dragging, a bad tile just says why. */
+function pickHouseTool(env: ToolEnv): BuildTool {
+  const house = houseTool(env);
+  return {
+    ...house,
+    onTap: (p) => {
+      if (!p.tile) return;
+      const why = checkHouse(env.day, env.store.current, p.tile.x, p.tile.y);
+      if (why) return refuse(env, why);
+      env.store.apply((c) => placeHouse(env.day, c, p.tile!.x, p.tile!.y));
+      env.putAway();
+    },
   };
 }
 

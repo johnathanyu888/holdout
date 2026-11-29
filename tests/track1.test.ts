@@ -671,6 +671,22 @@ describe('raid actions: spells and Overcharge', () => {
     run(st, 30);
     expect(Math.hypot(z.x - x0, z.y - y0)).toBeGreaterThan(0.5);
   });
+  it('Freeze also chills a wider ring: zombies there walk on, but slower', () => {
+    const go = (cast: boolean) => {
+      const st = field();
+      const z = spawnZombie(st, 'shambler', 5, 5);
+      // 2.5 tiles out: past the frozen circle, inside the chill
+      if (cast) st.commands.push({ kind: 'freeze', x: 5.5 + 2.5, y: 5.5 });
+      run(st, 1);
+      const x0 = z.x;
+      const y0 = z.y;
+      run(st, 10);
+      return Math.hypot(z.x - x0, z.y - y0);
+    };
+    const chilled = go(true);
+    expect(chilled).toBeGreaterThan(0.01);
+    expect(chilled).toBeLessThan(go(false) * 0.6);
+  });
   it('Overcharge doubles a trap\'s damage for 3s, then needs 15s to come back', () => {
     const c = build(
       [

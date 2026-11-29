@@ -58,9 +58,11 @@ export interface RunReport {
   field: Int32Array;
 }
 
+const runWaveOn = (day: DayConfig, c: Contraption, n: number, exact?: boolean) => runWave(day, c, n, exact);
+
 /** Runs the wave against a build and reports what happened. */
-export function runWave(day: DayConfig, c: Contraption, n: number): RunReport {
-  const d = waveDay(day, n);
+export function runWave(day: DayConfig, c: Contraption, n: number, exact = false): RunReport {
+  const d = exact ? day : waveDay(day, n);
   const st = createSim(d, c, { schedule: buildSchedule(d.spawns) });
   const traffic = new Float32Array(TILE_COUNT);
   step(st);
@@ -324,7 +326,15 @@ function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunR
  * (its house is kept if it has one; everything else is built fresh). One sim run
  * per next(), so a page can stay responsive between them.
  */
-export function* generateDefence(day: DayConfig, base: Contraption, n: number): Generator<GenProgress, GenProgress> {
+export interface GenOptions {
+  /** Run the day's own night as it is (its spawns and seed), not a wave of n in its pattern. */
+  exact?: boolean;
+  /** Stop at the first build that wins (no trimming it down). */
+  firstWin?: boolean;
+}
+
+export function* generateDefence(day: DayConfig, base: Contraption, n: number, opts: GenOptions = {}): Generator<GenProgress, GenProgress> {
+  const runWave = (d: DayConfig, c: Contraption, k: number) => runWaveOn(d, c, k, opts.exact);
   const start = centreHouse(day, { house: base.house, parts: [], wires: [], walls: [], nextId: base.nextId });
   let runs = 0;
   type Found = { c: Contraption; report: RunReport };
@@ -370,12 +380,15 @@ export function* generateDefence(day: DayConfig, base: Contraption, n: number): 
       }
       if (!added) break; // kit spent, or nowhere left to put a trap
     }
+    if (best && opts.firstWin) break;
   }
 
   if (!best) {
     const r = closest ?? { c: start, report: runWave(day, start, n) };
     return { attempt: runs, stage: 'no build clears it with this kit', report: r.report, c: r.c, done: false };
   }
+
+  if (opts.firstWin) return { attempt: runs, stage: 'done', report: best.report, c: best.c, done: true };
 
   // 3: take away everything the win doesn't need
   let c = best.c;

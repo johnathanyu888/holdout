@@ -355,7 +355,11 @@ export function step(st: SimState): SimEvent[] {
     } else {
       const r = SPELLS.freeze.radius;
       events.push({ type: 'spell', kind: 'freeze', x: cmd.x, y: cmd.y, r });
-      for (const z of live) if (Math.hypot(z.x - cmd.x, z.y - cmd.y) <= r) z.ext.freeze = SPELLS.freeze.steps;
+      for (const z of live) {
+        const d = Math.hypot(z.x - cmd.x, z.y - cmd.y);
+        if (d <= r) z.ext.freeze = SPELLS.freeze.steps;
+        else if (d <= SPELLS.freeze.chillRadius) z.ext.chill = SPELLS.freeze.steps;
+      }
     }
   }
   st.commands = [];
@@ -486,7 +490,7 @@ export function partInput(p: { x: number; y: number; rot: number; type: string }
 /** How far a zombie moves this step: its speed, slowed by spikes, sped up by a scream's rage. */
 function pace(z: Zombie): number {
   const rage = (z.ext.rage ?? 0) > 0 ? (z.ext.rageBoost ?? 1) : 1;
-  const frozen = (z.ext.freeze ?? 0) > 0 ? SPELLS.freeze.slow : 1;
+  const frozen = (z.ext.freeze ?? 0) > 0 ? SPELLS.freeze.slow : (z.ext.chill ?? 0) > 0 ? SPELLS.freeze.chill : 1;
   return z.speed * STEP_SECONDS * z.slowMul * rage * frozen;
 }
 
@@ -499,6 +503,7 @@ function screams(st: SimState, events: SimEvent[]): void {
     if (z.dead) continue;
     if ((z.ext.rage ?? 0) > 0) z.ext.rage = (z.ext.rage ?? 0) - 1;
     if ((z.ext.freeze ?? 0) > 0) z.ext.freeze = (z.ext.freeze ?? 0) - 1;
+    if ((z.ext.chill ?? 0) > 0) z.ext.chill = (z.ext.chill ?? 0) - 1;
     const sc = zombieDef(z.type).scream;
     if (!sc || z.ext.enter) continue;
     z.ext.scream = (z.ext.scream ?? 0) + 1;
