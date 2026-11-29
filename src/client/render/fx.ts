@@ -10,7 +10,7 @@ import type { EntityLayer } from './entities';
 import { DEPTH, tileUnitToWorld } from './layers';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
 import { sfx } from '../core/audio';
-import { type ZombieLayer, destroyView, flashView } from './zombies';
+import { type ZombieLayer, type ZombieView, destroyView, flashView } from './zombies';
 
 /** Damage is summed per zombie and shown at most this often (saws hit every step). */
 const NUMBER_INTERVAL_MS = 300;
@@ -33,6 +33,12 @@ export class FxLayer {
   private nextThunder = 0;
   private bolt: Phaser.GameObjects.Graphics | null = null;
   /** Broken-circuit pins, one per snapped live wire (by tile key): they stay for the rest of the night. */
+  /** Where each zombie died this night (world px), for the skull markers. */
+  private deaths: { x: number; y: number }[] = [];
+  /** Zombies still playing their death squash (finishDeaths() clears them at once). */
+  private readonly dying = new Set<ZombieView>();
+  /** The skull markers laid down at the end of a won night. */
+  private marks: Phaser.GameObjects.Image[] = [];
   private readonly breaks = new Map<number, { pin: Phaser.GameObjects.Container; t0: number }>();
 
   constructor(
@@ -329,9 +335,11 @@ export class FxLayer {
           this.lastSpray.delete(e.id);
           this.stain(tileUnitToWorld(e.x), tileUnitToWorld(e.y), 0.85 + Math.random() * 0.3, 8000);
           this.skull(tileUnitToWorld(e.x), tileUnitToWorld(e.y));
+          this.deaths.push({ x: tileUnitToWorld(e.x), y: tileUnitToWorld(e.y) });
           this.spray(tileUnitToWorld(e.x), tileUnitToWorld(e.y), now + SPRAY_INTERVAL_MS * 2, -e.id, 9);
           const v = this.zombies.release(e.id);
           if (v) {
+            this.dying.add(v);
             for (const p of [v.body, v.armL, v.armR]) p.clearTint();
             v.root.setData('flash', false);
             this.scene.tweens.add({
@@ -341,7 +349,10 @@ export class FxLayer {
               alpha: 0,
               duration: 380,
               ease: 'Quad.easeIn',
-              onComplete: () => destroyView(v),
+              onComplete: () => {
+                this.dying.delete(v);
+                destroyView(v);
+              },
             });
             this.scene.tweens.add({ targets: v.shadow, alpha: 0, duration: 380 });
             v.hp.setVisible(false);
@@ -866,6 +877,28 @@ export class FxLayer {
     }
   }
 
+  /** Ends every death squash still playing (the zombie's gone at once). */
+  finishDeaths(): void {
+    for (const v of this.dying) {
+      this.scene.tweens.killTweensOf([v.root, v.shadow]);
+      destroyView(v);
+    }
+    this.dying.clear();
+  }
+
+  /** A small skull on the ground wherever a zombie died tonight (stays until the next night). */
+  markDeaths(): void {
+    for (const d of this.deaths) {
+      const m = this.scene.add
+        .image(d.x, d.y, SKULL_KEY)
+        .setDepth(DEPTH.fx + d.y)
+        .setScale(1)
+        .setAlpha(0.9)
+        .setAngle((Math.random() - 0.5) * 24);
+      this.marks.push(m);
+    }
+  }
+
   update(now: number): void {
     for (const [id, p] of this.pending) if (now - p.since >= NUMBER_INTERVAL_MS) this.flushOne(id);
     this.updateBreaks(now);
@@ -911,5 +944,9 @@ export class FxLayer {
     this.stains = [];
     for (const b of this.breaks.values()) b.pin.destroy();
     this.breaks.clear();
+    this.finishDeaths();
+    for (const m of this.marks) m.destroy();
+    this.marks = [];
+    this.deaths = [];
   }
 }

@@ -6360,3 +6360,79 @@ body {
     visibility: hidden;
   }
 }
+
+/* ---- the Fight button sits a little higher off the bottom edge ------------------------- */
+#ui .tray-wrap .fight-dock,
+#ui .fight-dock {
+  padding: 5px 0 12px;
+}
+
+/* ---- draft: "Pick for me" under the cards ----------------------------------------------- */
+#ui .draft-auto {
+  display: block;
+  margin: 12px auto 0;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+#ui .draft-auto:hover:not(:disabled) {
+  color: #fff;
+}
+#ui .draft-auto:disabled {
+  text-decoration: none;
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  /* raid spell buttons: the label centred in the room beside the icon, clear of both ends */
+  #ui .ra2 {
+    padding: 0 4px 0 3px;
+    gap: 0;
+  }
+  #ui .ra2 .ra-ico {
+    width: 28px;
+    height: 28px;
+  }
+  #ui .ra2 .ra-ico svg {
+    width: 16px;
+    height: 16px;
+  }
+  #ui .ra2 .ra-txt {
+    flex: 1 1 auto;
+    align-items: center;
+    padding: 0 4px;
+  }
+  #ui .ra2 .ra-txt b {
+    font-size: 11px;
+    letter-spacing: -0.01em;
+  }
+
+  /* intro: the wizard's bubble keeps clear of the right edge */
+  .intro-bubble.mags {
+    max-width: calc(100vw - var(--wz) * 0.7 - 40px);
+  }
+}
+@media (max-width: 560px) {
+  .raid-actions .ra-row {
+    gap: 6px;
+  }
+  #ui .ra2 .ra-ico {
+    width: 26px;
+    height: 26px;
+  }
+  #ui .ra2 .ra-ico svg {
+    width: 15px;
+    height: 15px;
+  }
+  #ui .ra2 .ra-txt b {
+    font-size: 10.5px;
+  }
+}

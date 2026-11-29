@@ -653,6 +653,11 @@ export class WorldScene extends Phaser.Scene {
         if (session.phase.value === 'raid' && session.raidAim.value && t) return this.cast(t);
         // picking the house's tile: nothing else gets selected
         if (session.placingHouse.value) return;
+        // the night's over (won or lost): the field is just a picture now
+        if (session.phase.value === 'result' || (session.phase.value === 'raid' && this.raid?.done)) {
+          session.selected.set(null);
+          return;
+        }
         // in the raid only your parts have anything to show: an empty tile selects nothing
         if (session.phase.value === 'raid' && t && !session.store.current.parts.some((p) => p.x === t.x && p.y === t.y)) {
           session.selected.set(null);
@@ -744,11 +749,17 @@ export class WorldScene extends Phaser.Scene {
         else {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
             this.resultAt = time + VICTORY_ZOOM_MS + VICTORY_PARTY_MS;
+            // The end-card photo: the whole build in view, a little skull wherever one
+            // died, and none of them left on the field (the last ones' death squash
+            // included). Then the camera pulls back from there.
+            session.selected.set(null);
+            session.raidAim.set(null);
+            this.camera.fit();
+            this.fx.finishDeaths();
+            this.fx.markDeaths();
             this.victoryShot = null;
-            this.game.renderer.snapshot((img) => {
-              if (img instanceof HTMLImageElement) this.victoryShot = img.src;
-            });
-            this.camera.fitSmooth(time, VICTORY_ZOOM_MS, 0.72);
+            this.lawnShot((src) => (this.victoryShot = src));
+            this.time.delayedCall(120, () => this.camera.fitSmooth(this.time.now, VICTORY_ZOOM_MS, 0.72));
             const h = session.store.current.house;
             const at = tileToWorld(h?.x ?? GRID >> 1, h?.y ?? GRID >> 1);
             this.time.delayedCall(VICTORY_ZOOM_MS - 250, () => this.fx.celebrate(at.x, at.y, VICTORY_PARTY_MS));
@@ -1007,6 +1018,42 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     if (b.stage === 'collapse' && time >= b.at + 1900) this.showResult();
+  }
+
+  /**
+   * A picture of the whole lawn for the end card: the next frame, cropped to the
+   * card's 4:3 frame around the lawn (a little margin of woods), so a tall phone
+   * screen still gives the whole build, nothing cut off top or bottom. Where the
+   * screen doesn't reach that far, the gap is the woods' dark green.
+   */
+  private lawnShot(done: (src: string) => void): void {
+    // where the lawn is on the canvas (device px), from the view as it is now (the
+    // picture comes back a moment later, by when the camera may have moved on)
+    const v = this.camera.current;
+    const size = this.camera.size;
+    const dpr = (this.registry.get('viewport') as ViewportSize).dpr;
+    const sx = (wx: number) => ((wx - v.cx) * v.zoom + size.w / 2) * dpr;
+    const sy = (wy: number) => ((wy - v.cy) * v.zoom + size.h / 2) * dpr;
+    const x0 = sx(LAWN_ORIGIN);
+    const y0 = sy(LAWN_ORIGIN);
+    const side = sx(LAWN_END) - x0;
+    const h = side * 1.1;
+    const w = (h * 4) / 3;
+    const left = x0 + side / 2 - w / 2;
+    const top = y0 + side / 2 - h / 2;
+    this.game.renderer.snapshot((img) => {
+      if (!(img instanceof HTMLImageElement)) return;
+      const out = document.createElement('canvas');
+      out.width = 800;
+      out.height = 600;
+      const ctx = out.getContext('2d');
+      if (!ctx) return done(img.src);
+      const k = out.width / w;
+      ctx.fillStyle = '#1d2b1c';
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(img, -left * k, -top * k, img.width * k, img.height * k);
+      done(out.toDataURL('image/jpeg', 0.88));
+    });
   }
 
   private showResult(): void {

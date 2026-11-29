@@ -114,7 +114,7 @@ export class CameraController {
     if (!a) return;
     const fit = fittedView(this.screen); // re-read: the HUD may change size mid-animation
     const to = { ...fit, zoom: fit.zoom * (a.scale ?? 1) };
-    const k = Math.min(1, (now - a.t0) / a.ms);
+    const k = Math.max(0, Math.min(1, (now - a.t0) / a.ms));
     const e = 1 - (1 - k) ** 3;
     this.view = {
       cx: a.from.cx + (to.cx - a.from.cx) * e,

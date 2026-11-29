@@ -650,6 +650,14 @@ function DraftRound(p: { round: number; total: number; offers: [DraftOffer, Draf
     setPicked({ round: p.round, side: pick });
     setTimeout(() => p.onPick(pick), 260);
   };
+  // "Pick for me": every pick left is made for you, one after another (a card at random
+  // each round, dealt and taken like a tap), straight through to your inventory.
+  const [auto, setAuto] = useState(false);
+  useEffect(() => {
+    if (!auto || readyRound !== p.round || chosen !== null) return;
+    const t = setTimeout(() => take(Math.random() < 0.5 ? 0 : 1), 120);
+    return () => clearTimeout(t);
+  }, [auto, readyRound, p.round, chosen]);
   return (
     <div class="draft">
       <div class="draft-head">
@@ -672,6 +680,9 @@ function DraftRound(p: { round: number; total: number; offers: [DraftOffer, Draf
         ))}
         <span class="draft-or">OR</span>
       </div>
+      <button class="draft-auto" onClick={() => setAuto(true)} disabled={auto}>
+        {auto ? 'Picking for you...' : 'Pick for me'}
+      </button>
     </div>
   );
 }
