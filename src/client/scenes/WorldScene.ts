@@ -22,7 +22,7 @@ import { FxLayer } from '../render/fx';
 import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
 import { SurgeLayer } from '../render/surge';
-import { inletInUse, poweredTraps, wiredTraps } from '@shared/build/connect';
+import { inletInUse, poweredTraps, wiring } from '@shared/build/connect';
 import { waveDay } from '@shared/build/generate';
 import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
@@ -89,7 +89,7 @@ export class WorldScene extends Phaser.Scene {
   private coachDim: Phaser.GameObjects.Graphics | null = null;
   private nextBeat = 0;
   /** Traps wired to power as the raid began (and not cut off since). */
-  private wiredAtStart = new Set<number>();
+  private wiredAtStart: ReturnType<typeof wiring> = { traps: new Set(), wires: new Set() };
   /** Kinds of zombie already seen tonight. */
   private readonly seen = new Set<string>();
   /** The night's colour is off for the end card's photo. */
@@ -389,7 +389,7 @@ export class WorldScene extends Phaser.Scene {
    */
   private updateCoach(): void {
     // (it steps aside while the house is being placed after Fight)
-    const on = session.phase.value === 'build' && session.mode === 'demo' && !readFlag('coach-done') && !session.placingHouse.value;
+    const on = session.phase.value === 'build' && session.mode === 'demo' && !session.trial && !readFlag('coach-done') && !session.placingHouse.value;
     let step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
     if (on && step?.id === 'end') {
       // the kit can't finish the guided circuit any more: let them go
@@ -452,22 +452,40 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** zoom: the opening pull-back from the house (skipped when the view already eased out to pick the house). */
-  /** Every trap's wiring to something that makes power, with the wires standing now. */
-  private wiredNow(): Set<number> {
+  /** Every trap, and wire, joined to something that makes power, with the wires standing now. */
+  private wiredNow(): ReturnType<typeof wiring> {
     const c = session.store.current;
     const sim = this.raid?.sim;
     const parts = [...c.parts, ...workingFixtures(session.day)];
-    return wiredTraps(session.day, { ...c, parts, wires: sim ? c.wires.filter((w) => sim.wire[key(w.x, w.y)]) : c.wires });
+    return wiring(session.day, { ...c, parts, wires: sim ? c.wires.filter((w) => sim.wire[key(w.x, w.y)]) : c.wires });
   }
 
-  /** A wire snapped: every trap that had power through it and has no way to it now gets the broken-circuit badge. */
+  /**
+   * A wire snapped: every wire still standing that had power through it, and every trap,
+   * that has no way to any now gets the broken-circuit badge (and glows red).
+   */
   private findCutOff(): void {
+    const sim = this.raid?.sim;
+    if (!sim) return;
     const now = this.wiredNow();
     for (const p of [...session.store.current.parts, ...workingFixtures(session.day)]) {
-      if (!this.wiredAtStart.has(p.id) || now.has(p.id)) continue;
-      this.wiredAtStart.delete(p.id);
+      if (!this.wiredAtStart.traps.has(p.id) || now.traps.has(p.id)) continue;
+      this.wiredAtStart.traps.delete(p.id);
       this.fx.cutOff(p.x, p.y);
     }
+    for (const k of this.wiredAtStart.wires) {
+      if (now.wires.has(k)) continue;
+      this.wiredAtStart.wires.delete(k);
+      if (!sim.wire[k]) continue;
+      this.entities.cut.add(k);
+      this.fx.cutOffWire(k % GRID, Math.floor(k / GRID));
+    }
+    // (one that was cut off, badged, and has now snapped itself)
+    for (const k of this.entities.cut)
+      if (!sim.wire[k]) {
+        this.entities.cut.delete(k);
+        this.fx.clearCutOff(k % GRID, Math.floor(k / GRID));
+      }
   }
 
   /** The first of a kind tonight: its name and what it does, across the top. */

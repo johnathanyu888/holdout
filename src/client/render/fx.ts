@@ -41,7 +41,7 @@ export class FxLayer {
   private readonly numbers = new Set<Phaser.GameObjects.Text>();
   /** The skull markers laid down at the end of a won night. */
   private marks: Phaser.GameObjects.Image[] = [];
-  private readonly breaks = new Map<number, { pin: Phaser.GameObjects.Container; t0: number }>();
+  private readonly breaks = new Map<string, { pin: Phaser.GameObjects.Container; t0: number }>();
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -69,7 +69,7 @@ export class FxLayer {
 
   /**
    * A working circuit just broke: a burst of red and yellow sparks where the wire
-   * snapped, and a broken-signal badge that pops up, blinks and floats away.
+   * snapped (the badges go on what it cut off, see cutOff).
    */
   private circuitBreak(x: number, y: number): void {
     for (let i = 0; i < 12; i++) {
@@ -89,26 +89,31 @@ export class FxLayer {
     }
     const ring = this.scene.add.circle(x, y, 18).setStrokeStyle(4, 0xff4d5e, 0.9).setDepth(DEPTH.fx + 31);
     this.scene.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 520, onComplete: () => ring.destroy() });
-    this.pinBreak(x, y);
   }
 
-  /**
-   * A small broken-circuit badge over the snapped wire, for the rest of the night
-   * (the cut circuit itself glows red, see EntityLayer), kept the same size on
-   * screen whatever the zoom (update()).
-   */
-  private pinBreak(x: number, y: number): void {
-    const k = Math.round(x) * 100_000 + Math.round(y);
+  /** A small broken-circuit badge at (x, y) for the rest of the night (`tile`: how big, in css px, and what it's on). */
+  private pinBreak(k: string, x: number, y: number, size: number): void {
     if (this.breaks.has(k)) return;
-    // built in CSS px (scaled to the zoom every frame): a small badge just above the break
-    const badge = this.scene.add.image(0, -16, NO_SIGNAL_KEY).setScale(22 / 64);
+    const badge = this.scene.add.image(0, 0, NO_SIGNAL_KEY).setScale(size / 64);
     const pin = this.scene.add.container(x, y, [badge]).setDepth(DEPTH.fx + 8500).setScale(0);
-    this.breaks.set(k, { pin, t0: this.scene.time.now });
+    this.breaks.set(k, { pin, t0: this.scene.time.now + Math.random() * 180 });
+  }
+
+  /** A wire still standing on a circuit that's been cut: a small badge on it. */
+  cutOffWire(x: number, y: number): void {
+    this.pinBreak(`w${x},${y}`, tileUnitToWorld(x + 0.5), tileUnitToWorld(y + 0.5), 17);
+  }
+
+  /** The wire itself has gone now: its badge goes too. */
+  clearCutOff(x: number, y: number): void {
+    const b = this.breaks.get(`w${x},${y}`);
+    b?.pin.destroy();
+    this.breaks.delete(`w${x},${y}`);
   }
 
   /** A trap whose wire was cut: the same badge over it, for the rest of the night. */
   cutOff(x: number, y: number): void {
-    this.pinBreak(tileUnitToWorld(x + 0.5), tileUnitToWorld(y + 0.5) - 14);
+    this.pinBreak(`t${x},${y}`, tileUnitToWorld(x + 0.5), tileUnitToWorld(y + 0.5) - 26, 22);
   }
 
   /** Keeps the broken-circuit badges popping in and the same size on screen. */
@@ -119,8 +124,8 @@ export class FxLayer {
     for (const b of this.breaks.values()) {
       const t = (now - b.t0) / 1000;
       // pop in (overshoot), then stay put, a little see-through
-      const pop = t < 0.25 ? Phaser.Math.Easing.Back.Out(t / 0.25) : 1;
-      b.pin.setScale(u * pop);
+      const pop = t < 0 ? 0 : t < 0.25 ? Phaser.Math.Easing.Back.Out(t / 0.25) : 1;
+      b.pin.setScale(Math.min(u, 1.9) * pop);
       b.pin.setAlpha(0.85);
     }
   }
@@ -381,8 +386,30 @@ export class FxLayer {
         case 'ability':
           this.ability(e);
           break;
+        case 'corrode': {
+          // acid eating at it: what it lost, in green, and a hiss of fumes
+          const x = tileUnitToWorld(e.x + 0.5);
+          const y = tileUnitToWorld(e.y + 0.5);
+          if (!e.wire) {
+            const t = this.scene.add
+              .text(x, y - 20, `-${Math.round(e.f * 100)}%`, { fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif', fontStyle: '900', fontSize: '19px', color: '#d4e85a', stroke: '#1E2328', strokeThickness: 6 })
+              .setOrigin(0.5)
+              .setResolution(3)
+              .setDepth(DEPTH.fx + 400);
+            this.scene.tweens.add({ targets: t, y: y - 48, alpha: 0, duration: 900, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+          }
+          for (let i = 0; i < (e.wire ? 2 : 5); i++) {
+            const f = this.scene.add.circle(x + (Math.random() - 0.5) * 34, y + (Math.random() - 0.5) * 26, 4 + Math.random() * 4, 0xc4e04a, 0.7).setDepth(DEPTH.fx + 20);
+            this.scene.tweens.add({ targets: f, y: f.y - 26, scale: 1.6, alpha: 0, duration: 600 + Math.random() * 300, onComplete: () => f.destroy() });
+          }
+          sfx.play('sizzle');
+          break;
+        }
         case 'ignite':
           sfx.play('ignite');
+          break;
+        case 'slam':
+          this.slam(e.x, e.y, e.hit);
           break;
         case 'knock':
           this.knock(e.x, e.y);
@@ -464,17 +491,7 @@ export class FxLayer {
         }
         case 'partFired': {
           const s = this.entities.partSprite(e.partId);
-          if (s && s.frame.name === 'crusher') {
-            // it comes down: dust all round, and a jolt
-            this.scene.cameras.main.shake(120, 0.004);
-            for (let i = 0; i < 12; i++) {
-              const a = (i / 12) * Math.PI * 2;
-              const p = this.scene.add.circle(s.x + Math.cos(a) * 22, s.y + Math.sin(a) * 22, 6, 0xb8ada0, 0.6).setDepth(DEPTH.fx + 10);
-              this.scene.tweens.add({ targets: p, x: s.x + Math.cos(a) * 52, y: s.y + Math.sin(a) * 52, scale: 1.6, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
-            }
-            break;
-          }
-          if (s && (s.frame.name === 'flame_vent' || s.frame.name === 'wrecking_ball')) break;
+          if (s && ['flame_vent', 'wrecking_ball', 'crusher'].includes(s.frame.name)) break;
           if (s) {
             this.scene.tweens.add({
               targets: s,
@@ -991,7 +1008,7 @@ export class FxLayer {
       case 'bolt':
         this.callout('Bolt', e.x, e.y, '#ff8a5a');
         puff(x, y + 8, 0xcdbb9a, 9, 34);
-        sfx.play('bolt');
+        sfx.play('bolt', { pitch: 0.9 + Math.random() * 0.2 });
         break;
       case 'blink': {
         this.callout('Blink', e.tx ?? e.x, e.ty ?? e.y, '#c9b0ff');
@@ -1036,16 +1053,18 @@ export class FxLayer {
           this.callout('Zapped', e.x, e.y, '#7fe6f0');
           this.lightning(e.tx ?? e.x, e.ty ?? e.y, [{ x: e.x, y: e.y }]);
           sfx.play('zap');
+          sfx.play('yelp');
         }
+        sfx.play('bite');
         puff(tx, ty, 0xd9823b, 8, 26);
         break;
       case 'acid': {
         this.callout('Burst', e.x, e.y, '#d4e85a');
         const pool = this.scene.add.circle(x, y, R, 0x9fb83a, 0.5).setStrokeStyle(4, 0xd4e85a, 0.8).setDepth(DEPTH.wires + 4_420).setScale(0.2);
         this.scene.tweens.add({ targets: pool, scale: 1, duration: 240, ease: 'Back.easeOut' });
-        this.scene.tweens.add({ targets: pool, alpha: 0, delay: 2600, duration: 1400, onComplete: () => pool.destroy() });
-        for (let i = 0; i < 10; i++)
-          this.scene.time.delayedCall(i * 220, () => {
+        this.scene.tweens.add({ targets: pool, alpha: 0, delay: 2900, duration: 700, onComplete: () => pool.destroy() });
+        for (let i = 0; i < 16; i++)
+          this.scene.time.delayedCall(i * 190, () => {
             const bx = x + (Math.random() - 0.5) * R * 1.4;
             const by = y + (Math.random() - 0.5) * R * 1.4;
             const b = this.scene.add.circle(bx, by, 4).setStrokeStyle(2, 0xe6f58a, 0.9).setDepth(DEPTH.wires + 4_430);
@@ -1055,6 +1074,44 @@ export class FxLayer {
         break;
       }
     }
+  }
+
+  /** A crusher lands: a jolt, a shock ring, dust rolling out, stones flying, the ground cracked, and a mess if it got one. */
+  private slam(tx: number, ty: number, hit: number): void {
+    const x = tileUnitToWorld(tx + 0.5);
+    const y = tileUnitToWorld(ty + 0.5);
+    const d = DEPTH.fx + 12;
+    this.scene.cameras.main.shake(200, hit ? 0.009 : 0.006);
+    const ring = this.scene.add.circle(x, y, 74).setStrokeStyle(7, 0xfff2d8, 0.95).setDepth(d + 2).setScale(0.35);
+    this.scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 340, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.2;
+      const p = this.scene.add.circle(x + Math.cos(a) * 24, y + Math.sin(a) * 24, 8 + Math.random() * 6, 0xc4b8a8, 0.7).setDepth(d);
+      const r = 62 + Math.random() * 26;
+      this.scene.tweens.add({ targets: p, x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, scale: 1.7, alpha: 0, duration: 520 + Math.random() * 160, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 50 + Math.random() * 50;
+      const b = this.scene.add.rectangle(x, y, 5 + Math.random() * 5, 5 + Math.random() * 4, hit && i % 2 ? 0x8f2a24 : 0x6b5f52).setRotation(a).setDepth(d + 3);
+      this.scene.tweens.add({ targets: b, x: x + Math.cos(a) * r, y: { from: y, to: y + Math.sin(a) * r }, angle: 300, scale: 0.4, alpha: { from: 1, to: 0 }, duration: 560, ease: 'Quad.easeOut', onComplete: () => b.destroy() });
+    }
+    const g = this.scene.add.graphics().setDepth(DEPTH.wires + 4_450);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.4 * Math.random();
+      const b = a + (Math.random() - 0.5) * 0.6;
+      const m = 34 + Math.random() * 8;
+      const l = 48 + Math.random() * 22;
+      g.lineStyle(4, 0x1e1610, 0.75).beginPath().moveTo(x + Math.cos(a) * 22, y + Math.sin(a) * 22).lineTo(x + Math.cos(a) * m, y + Math.sin(a) * m).lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l).strokePath();
+    }
+    this.scene.tweens.add({ targets: g, alpha: 0, delay: 1400, duration: 1200, onComplete: () => g.destroy() });
+    if (hit) {
+      this.callout('Crush', tx + 0.5, ty + 0.5, '#ff8a7a');
+      const splat = this.scene.add.ellipse(x, y + 4, 92, 74, 0x7a1f1a, 0.75).setDepth(DEPTH.wires + 4_440).setScale(0.4);
+      this.scene.tweens.add({ targets: splat, scale: 1, duration: 140, ease: 'Back.easeOut' });
+      this.scene.tweens.add({ targets: splat, alpha: 0, delay: 2600, duration: 2000, onComplete: () => splat.destroy() });
+    }
+    sfx.play('crush');
   }
 
   /** A wrecking ball connects. */

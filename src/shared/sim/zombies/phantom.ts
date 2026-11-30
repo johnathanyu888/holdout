@@ -1,5 +1,5 @@
-// Phantom: every 3.5s it blinks 2 tiles ahead along its path, straight past whatever
-// traps are there. Spread your traps out.
+// Phantom: every 3.5s it blinks 2 tiles ahead along its path, past whatever traps are
+// there, and never onto a spot where another zombie died. Spread your traps out.
 
 import { registerZombie } from '../core/registry';
 

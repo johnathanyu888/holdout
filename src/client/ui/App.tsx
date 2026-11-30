@@ -1,5 +1,6 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
+import { AbilityDemo } from './AbilityDemo';
 import { Wizard } from './Wizard';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -112,7 +113,7 @@ const WIRING: Record<string, Step[]> = {
 
 /** Each part's key numbers, as label and value rows of the table on its card. */
 const STATS: Record<string, [string, string][]> = {
-  pressure_plate: [['Power', '10'], ['When', 'stepped on, and 3s after']],
+  pressure_plate: [['Power', '10'], ['Runs', '1 trap'], ['When', 'stepped on, and 3s after']],
   battery: [['Power', '10'], ['Charge', '8s'], ['Use', 'Activate it in the raid']],
   delay: [['Wait', '0.5 to 2s'], ['Power out', '10']],
   latch: [['Power', '10 while on'], ['Flip it', 'here, or any time in the raid']],
@@ -121,7 +122,7 @@ const STATS: Record<string, [string, string][]> = {
   tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
   mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power'], ['Shells', '1 stone each']],
   flame_vent: [['Fire', '30 a second'], ['Reach', '3 tiles ahead'], ['Burns on', '10 a second, 2s']],
-  crusher: [['Slam', '120'], ['Stuns', '0.5s'], ['Rises', '2.2s']],
+  crusher: [['Slam', '120'], ['Works off', 'a pressure plate only'], ['Rises', '2.2s']],
   wrecking_ball: [['Hit', '50, all round'], ['Reach', '2.2 tiles'], ['Knocks', '1 tile out'], ['Winds up', '3s']],
   piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
 };
@@ -502,11 +503,7 @@ function Briefing() {
           {stage === 'zombie' && (
             <>
               <div class="yard-hero">
-                <AbilityDemo
-                  name={mut?.ability.name ?? ''}
-                  extra={day.spawns.zombies.some((g) => g.type === 'screamer')}
-                  star={day.spawns.zombies.map((g) => g.type).find((t) => t !== 'shambler' && t !== 'screamer')}
-                />
+                <AbilityDemo types={day.spawns.zombies.map((g) => g.type)} place={yardOf(day.scene)} />
                 {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
                 <div class="yard-title">
                   <span>
@@ -554,68 +551,17 @@ function Briefing() {
   );
 }
 
-/**
- * A tiny looping scene that shows tonight's ability. Swarm: groups of two or
- * three zombies closing on the house from every side at once. Anything else: a
- * zombie walking up to the house.
- */
 const ZOMBIE_TEXT: Record<string, string> = {
   shambler: 'Slow and plain, but there are a lot of them.',
   screamer: 'Screams: zombies near it charge for 3s.',
   sprinter: 'Digs in, then bolts. Nothing slows it while it runs.',
   mender: 'Heals every hurt zombie in its green circle.',
   brute: 'Smashes the ground: traps nearby stop, walls crack.',
-  phantom: 'Blinks 2 tiles ahead, right past your traps.',
-  bloater: 'Bursts into acid that eats traps, and 2 crawlers.',
+  phantom: 'Blinks 2 tiles ahead, past your traps, never onto a spot one died on.',
+  bloater: 'Tough. Bursts into acid that eats traps and wire, and 2 crawlers.',
   crawler: 'Small and very quick. One good hit finishes it.',
   gnawer: 'Stops to bite through wire. Live wire shocks it.',
 };
-
-function AbilityDemo(p: { name: string; extra?: boolean; star?: string }) {
-  const swarm = p.name === 'Swarm';
-  // [from side, offset along that side, delay] for each zombie
-  const zs: [string, number, number][] = swarm
-    ? [
-        ['l', -14, 0],
-        ['l', 10, 0.12],
-        ['r', -8, 0.5],
-        ['r', 14, 0.6],
-        ['r', 2, 0.72],
-        ['t', -12, 1.0],
-        ['t', 12, 1.1],
-        ['b', -6, 1.4],
-        ['b', 10, 1.5],
-      ]
-    : [['l', 0, 0]];
-  return (
-    <div class={`ability-demo ${swarm ? 'swarm' : 'plain'}`} style={{ '--place': `url(${yardOf(session.day.scene)})` } as Record<string, string>} aria-hidden="true">
-      <img class="ad-house" src={icon('home')} alt="" />
-      {zs.map(([side, off, d], i) =>
-        p.extra && side === 'r' ? null : (
-          <img
-            key={i}
-            class={`ad-z from-${side}`}
-            src={icon(p.star && (side === 'r' || side === 't') ? p.star : 'shambler')}
-            alt=""
-            style={{ '--o': `${off}px`, animationDelay: `${d}s` } as Record<string, string>}
-          />
-        ),
-      )}
-      {p.extra && (
-        <>
-          {/* the screamer: walks in, stops and screams (its field swells out), walks on */}
-          <span class="ad-scr">
-            <i class="ad-field" />
-            <img src={icon('screamer')} alt="" />
-          </span>
-          {/* the two beside it hear it and charge */}
-          <img class="ad-rager" src={icon('shambler')} alt="" style={{ '--o': '-22px' } as Record<string, string>} />
-          <img class="ad-rager" src={icon('shambler')} alt="" style={{ '--o': '20px', animationDelay: '0.08s' } as Record<string, string>} />
-        </>
-      )}
-    </div>
-  );
-}
 
 /**
  * One pick: two cards, left or right. The cards deal in from their sides; a tap
@@ -690,10 +636,10 @@ function OfferBody(p: { offer: DraftOffer }) {
     })),
   ];
   return (
-    <div class="offer">
+    <div class={`offer ${items.length > 2 ? 'many' : ''}`}>
       {items.map((it, i) => (
         <Fragment key={it.key}>
-          {i > 0 && <span class="offer-plus">+</span>}
+          {i > 0 && items.length <= 2 && <span class="offer-plus">+</span>}
           <div class="offer-item">
             <img src={icon(it.icon)} alt="" />
             <b>
@@ -1054,6 +1000,23 @@ function NightPicker() {
       window.removeEventListener('keydown', onKey, true);
     };
   }, []);
+  // everything on it fits, whatever the screen: the middle is scaled down till it does
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = body.current;
+      if (!el) return;
+      let z = 1;
+      el.style.setProperty('zoom', '1');
+      for (let i = 0; i < 14 && z > 0.55 && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1); i++) {
+        z -= 0.04;
+        el.style.setProperty('zoom', String(z));
+      }
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [changed, n]);
   const choose = (k: number) => {
     setN(k);
     setCounts(countsOf(dayForNight(k)));
@@ -1080,7 +1043,7 @@ function NightPicker() {
             ×
           </button>
         </div>
-        <div class="np-body">
+        <div class="np-body" ref={body}>
           <div class="np-nights">
             {WEEK.map((d, i) => (
               <button key={d.id} class={`np-night ${n === i + 1 ? 'on' : ''}`} aria-pressed={n === i + 1} onClick={() => choose(i + 1)} style={{ backgroundImage: `url(${yardOf(d.scene)})` }}>
@@ -1452,7 +1415,7 @@ function NextHint() {
   const text = readFlag('hint-done') ? null : nextHint(session.day, c);
   // something works now: that's the idea understood
   if (text === null) setFlag('hint-done');
-  if (!text || !readFlag('coach-done') || coach || placing || selected) return null;
+  if (!text || !(readFlag('coach-done') || session.trial) || coach || placing || selected) return null;
   return (
     <div class="coach-banner next-hint" key={text} role="status">
       {text}
@@ -1687,9 +1650,18 @@ function Inspector() {
     const got = pv.inputs.get(selPart.id) ?? { c: 0, t: 0 };
     const s = Math.max(got.c, got.t);
     const pct = `${Math.round(powerMul(s) * 100)}% power`;
-    if (def.kind === 'action')
-      power =
-        s >= def.needs && (pv.loaded.includes(selPart.id) || pv.leverPowered.includes(selPart.id))
+    const plates = Object.values(pv.plateTrap);
+    if (def.oneTrap) {
+      const runs = [...c.parts, ...workingFixtures(session.day)].find((q) => q.id === pv.plateTrap[selPart.id]);
+      power = runs ? { text: `Runs the ${(SHORT[runs.type] ?? partLabel(runs.type)).toLowerCase()}`, ok: true } : { text: 'No trap on it yet', ok: false };
+    } else if (def.kind === 'action')
+      power = plates.includes(selPart.id)
+        ? { text: 'On a pressure plate', ok: true }
+        : pv.plateOver.includes(selPart.id)
+          ? { text: 'Plate runs another trap', ok: false }
+          : def.sensorOnly
+            ? { text: 'Needs a pressure plate', ok: false }
+            : s >= def.needs && (pv.loaded.includes(selPart.id) || pv.leverPowered.includes(selPart.id))
           ? { text: `Powered, ${pct}`, ok: true }
           : s >= def.needs
             ? { text: `Inlet full (${INLET_MAX_LOAD} of ${INLET_MAX_LOAD})`, ok: false }
@@ -1729,7 +1701,7 @@ function Inspector() {
           {def.label}
           {power && <span class={`insp-power ${power.ok ? 'ok' : 'bad'}`}>{power.text}</span>}
         </div>
-        {strength !== null && def.kind !== 'trigger' && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
+        {strength !== null && def.kind !== 'trigger' && !def.sensorOnly && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
         <div class="insp-sub">{(type === 'delay' && blink ? BLINK_INFO : PART_INFO[type]) ?? ''}</div>
         {STATS[type] && (
           <table class="insp-stats">
@@ -1974,13 +1946,13 @@ function TimeWarp() {
 
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
-  pressure_plate: 'Powers its wire while stepped on, and for 3s after: traps beyond it run as the zombie walks through.',
+  pressure_plate: 'Runs one trap, beside it or on its wire, while stepped on and for 3s after.',
   battery: 'Stored power. Switch it on when you choose.',
   delay: 'Passes power on after a wait.',
   tesla_coil: 'Zaps the nearest zombie in reach.',
   mortar: 'Load it with stone, then it charges for 4s of power and lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
   flame_vent: 'Throws fire 3 tiles ahead, over walls, and sets what it touches alight. Point it down the path.',
-  crusher: 'Slams down on a zombie under it: one huge hit. Best on the tough ones.',
+  crusher: 'Slams down on a zombie under it: one huge hit. Only a pressure plate sets it off.',
   wrecking_ball: 'Swings right round when one comes near: hits everyone in reach and knocks them back.',
   saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
   spike_floor: 'Punches every second and slows zombies on its tile.',
@@ -2149,11 +2121,6 @@ function Result() {
               <button class="retry-link" onClick={() => session.actions.restart(false)}>
                 or draft a new kit
               </button>
-              {session.trial && (
-                <button class="retry-link" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
-                  or go back to tonight
-                </button>
-              )}
             </div>
           )}
         </div>

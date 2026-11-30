@@ -22,6 +22,7 @@ import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import { DEPTH } from './layers';
+import { drawReach, reachColour, reaches } from './reach';
 
 const SIDE_DX = [1, 0, -1, 0];
 const SIDE_DY = [0, 1, 0, -1];
@@ -43,6 +44,8 @@ export interface PreviewInfo {
   loaded: number[];
   leverPowered: number[];
   otherFed: number[];
+  plateTrap: Record<number, number>;
+  plateOver: number[];
 }
 
 export interface GuideInput {
@@ -95,6 +98,7 @@ export class GuideLayer {
       if (selPart) {
         this.drawPartGuide(selPart.type, selPart.x, selPart.y, selPart.rot, o.time);
         this.drawTrace(o, selPart);
+        this.drawPlateLink(o, selPart);
       } else if (sel && o.c.wires.some((w) => w.x === sel.x && w.y === sel.y)) {
         this.drawTraceFrom(o, key(sel.x, sel.y));
       }
@@ -102,6 +106,11 @@ export class GuideLayer {
       if (o.tool.startsWith('part:') && o.hover) {
         const type = o.tool.slice(5);
         const rot = hasPartDef(type) && partDef(type).rotatable ? o.rot : 0;
+        if (reaches(type)) {
+          const w = tileToWorld(o.hover.x, o.hover.y);
+          const colour = reachColour(o.parts.filter((p) => reaches(p.type)).length);
+          drawReach(this.under, { type, x: w.x, y: w.y, rot, colour, k: 1, time: o.time, id: 0 });
+        }
         this.drawPartGuide(type, o.hover.x, o.hover.y, rot, o.time);
       }
     }
@@ -114,7 +123,7 @@ export class GuideLayer {
   private facing(type: string): number | null {
     if (!hasPartDef(type)) return null;
     const def = partDef(type);
-    if (type === 'piston') return 0;
+    if (type === 'piston' || type === 'flame_vent') return 0;
     return def.pins?.out[0] ?? null;
   }
 
@@ -161,6 +170,29 @@ export class GuideLayer {
     head(2.5, 0x0d1116, 0.45);
     g.lineStyle(5, col, a).lineBetween(x1, y1, shaftEnd.x, shaftEnd.y);
     head(0, col, a);
+  }
+
+  /** A pressure plate runs one trap: which one, for the plate or the trap that's selected. */
+  private drawPlateLink(o: GuideInput, sel: PlacedPart): void {
+    for (const [plate, trap] of Object.entries(o.preview?.plateTrap ?? {})) {
+      if (Number(plate) !== sel.id && trap !== sel.id) continue;
+      const p = o.parts.find((q) => q.id === Number(plate));
+      const t = o.parts.find((q) => q.id === trap);
+      if (!p || !t) continue;
+      const a = tileToWorld(p.x, p.y);
+      const b = tileToWorld(t.x, t.y);
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const off = (o.time * 34) % 20;
+      for (let d = off - 20; d < len; d += 20) {
+        const t0 = Math.max(0, d) / len;
+        const t1 = Math.min(len, d + 11) / len;
+        if (t1 <= t0) continue;
+        const l = [a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0, a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1] as const;
+        this.g.lineStyle(8, 0x0d1116, 0.5).lineBetween(...l);
+        this.g.lineStyle(4.5, 0xffd34d, 1).lineBetween(...l);
+      }
+      for (const q of [a, b]) this.g.lineStyle(4, 0xffd34d, 1).strokeCircle(q.x, q.y, TILE * 0.5);
+    }
   }
 
   // ---- power trace and strength numbers ---------------------------------------------
@@ -285,8 +317,8 @@ export class GuideLayer {
         this.labelAt(bx, by, String(slot + 1), 0x0d1116, 13, false);
       } else if (pv.leverPowered.includes(p.id) || pv.otherFed.includes(p.id)) {
         // fed by a lever or a sensor: no inlet slot needed, no badge
-      } else if (s >= def.needs && !loadedSet.has(p.id)) {
-        // Reachable, but the inlet has no slot left: a red unplugged badge.
+      } else if (pv.plateOver.includes(p.id) || (s >= def.needs && !loadedSet.has(p.id))) {
+        // Reachable, but the inlet has no slot left (or its plate runs another trap): a red unplugged badge.
         g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, 11);
         g.fillStyle(RED, 1).fillCircle(bx, by, 8.5);
         g.lineStyle(2.6, 0xffffff, 1).lineBetween(bx - 4, by - 4, bx + 4, by + 4).lineBetween(bx + 4, by - 4, bx - 4, by + 4);

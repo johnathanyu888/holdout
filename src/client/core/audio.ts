@@ -64,7 +64,15 @@ export type SoundId =
   | 'blink'
   | 'smash'
   | 'chew'
-  | 'acid';
+  | 'acid'
+  | 'sizzle'
+  | 'bite'
+  | 'yelp'
+  | 'heal'
+  | 'splat'
+  | 'digIn'
+  | 'rearUp'
+  | 'crushDrop';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -84,6 +92,15 @@ const THROTTLE: Partial<Record<SoundId, number>> = {
   smash: 250,
   chew: 400,
   acid: 200,
+  sizzle: 450,
+  bite: 120,
+  yelp: 150,
+  heal: 250,
+  splat: 120,
+  digIn: 220,
+  rearUp: 300,
+  crushDrop: 100,
+  death: 60,
   zap: 60,
   spike: 50,
   plate: 60,
@@ -466,8 +483,8 @@ class Sound {
         break;
       case 'scream':
         // a shriek: a harsh high voice sliding down, with a raw hiss on top
-        this.tone(1250 * p, 0.7, { wave: 'sawtooth', vol: 0.09 * v, to: 520, lp: 3200, vibrato: 14 });
-        this.tone(1650 * p, 0.6, { wave: 'square', vol: 0.04 * v, to: 700, lp: 2800, vibrato: 11 });
+        this.tone(1250 * p, 0.7, { wave: 'sawtooth', vol: 0.14 * v, to: 520, lp: 3200, vibrato: 14 });
+        this.tone(1650 * p, 0.6, { wave: 'square', vol: 0.07 * v, to: 700, lp: 2800, vibrato: 11 });
         this.noise(0.6, { vol: 0.16 * v, type: 'bandpass', freq: 2400, to: 900, q: 1.4, attack: 0.02 });
         break;
       case 'mortar':
@@ -503,22 +520,74 @@ class Sound {
         this.noise(0.6, { vol: 0.24 * v, type: 'bandpass', freq: 300, to: 900, q: 1.2, attack: 0.2, delay: 0.1 });
         break;
       case 'bolt':
-        this.noise(0.4, { vol: 0.2 * v, type: 'bandpass', freq: 700, to: 2200, q: 1, attack: 0.02 });
+        // off it goes: a snarl, the rush of air, and feet pounding away
+        this.voice('roar', { vol: 0.4 * v, pitch: 1.7 * p });
+        this.noise(0.5, { vol: 0.32 * v, type: 'bandpass', freq: 500, to: 2800, q: 0.9, attack: 0.02 });
+        for (let i = 0; i < 6; i++) this.tone(120, 0.07, { wave: 'sine', vol: (0.3 - i * 0.04) * v, to: 60, delay: 0.06 + i * 0.075 });
+        break;
+      case 'digIn':
+        // a low growl winding up, and feet scraping the ground
+        this.tone(70, 0.5, { wave: 'sawtooth', vol: 0.14 * v, to: 170, lp: 700, attack: 0.08, vibrato: 22 });
+        for (let i = 0; i < 3; i++) this.noise(0.09, { vol: 0.18 * v, type: 'bandpass', freq: 900, to: 400, q: 1, delay: i * 0.15 });
         break;
       case 'blink':
-        this.tone(420 * p, 0.28, { wave: 'sine', vol: 0.16 * v, to: 1500 });
-        this.noise(0.25, { vol: 0.1 * v, type: 'highpass', freq: 2600, attack: 0.01 });
+        // sucked out of the air, and back with a ghostly chord
+        this.noise(0.22, { vol: 0.22 * v, type: 'bandpass', freq: 3500, to: 300, q: 2, attack: 0.12 });
+        this.tone(1300 * p, 0.2, { wave: 'sine', vol: 0.16 * v, to: 180 });
+        [466, 622, 932].forEach((f, i) => this.tone(f * p, 0.7, { wave: 'sine', vol: 0.11 * v, to: f * 1.06, delay: 0.16 + i * 0.03, attack: 0.04, vibrato: 7 }));
+        this.noise(0.5, { vol: 0.1 * v, type: 'highpass', freq: 3000, attack: 0.08, delay: 0.16 });
+        break;
+      case 'rearUp':
+        // a deep breath and a rising bellow
+        this.voice('roar', { vol: 0.75 * v, pitch: 0.6 * p });
+        this.tone(55, 0.8, { wave: 'sawtooth', vol: 0.1 * v, to: 95, lp: 420, attack: 0.2 });
+        break;
+      case 'heal':
+        // a soft shimmer rising, like a choir breathing in
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f * p, 0.55, { wave: 'sine', vol: 0.12 * v, delay: i * 0.07, attack: 0.05 }));
+        this.tone(262, 0.8, { wave: 'triangle', vol: 0.1 * v, attack: 0.15, vibrato: 5 });
+        this.noise(0.5, { vol: 0.05 * v, type: 'highpass', freq: 5000, attack: 0.1 });
+        break;
+      case 'bite':
+        // teeth through cable: a hard crunch and a snap of copper
+        this.noise(0.05, { vol: 0.5 * v, type: 'bandpass', freq: 1500 * p, q: 1.6, attack: 0.001 });
+        this.tone(190, 0.08, { wave: 'square', vol: 0.12 * v, to: 90, lp: 1200 });
+        this.noise(0.07, { vol: 0.25 * v, type: 'highpass', freq: 4000, attack: 0.001, delay: 0.05 });
+        break;
+      case 'yelp':
+        this.voice('death', { vol: 0.4 * v, pitch: 2 * p });
+        break;
+      case 'splat':
+        // bursting: a wet pop and gobs landing
+        this.tone(150, 0.16, { wave: 'sine', vol: 0.55 * v, to: 45, attack: 0.002 });
+        this.noise(0.16, { vol: 0.5 * v, type: 'lowpass', freq: 1500, to: 260, attack: 0.002 });
+        for (let i = 0; i < 6; i++) this.noise(0.06, { vol: 0.2 * v, type: 'bandpass', freq: 400 + Math.random() * 700, q: 2, delay: 0.1 + i * 0.06 });
+        break;
+      case 'sizzle':
+        this.noise(0.5, { vol: 0.14 * v, type: 'highpass', freq: 3600, to: 2400, attack: 0.03, crackle: true });
+        break;
+      case 'crushDrop':
+        // the catch lets go and the chain runs out
+        this.tone(700, 0.05, { wave: 'square', vol: 0.12 * v, lp: 2600 });
+        for (let i = 0; i < 6; i++) this.noise(0.025, { vol: 0.16 * v, type: 'highpass', freq: 2800, delay: 0.04 + i * 0.035 });
+        this.noise(0.3, { vol: 0.2 * v, type: 'bandpass', freq: 1400, to: 300, q: 1, attack: 0.1 });
         break;
       case 'smash':
-        this.tone(48, 0.6, { wave: 'sine', vol: 0.7 * v, to: 24, attack: 0.003 });
-        this.noise(0.5, { vol: 0.35 * v, type: 'lowpass', freq: 800, to: 90, attack: 0.003 });
+        // two fists into the ground: a boom, earth breaking, rubble settling
+        this.tone(46, 0.9, { wave: 'sine', vol: 0.95 * v, to: 22, attack: 0.003 });
+        this.noise(0.06, { vol: 0.5 * v, type: 'bandpass', freq: 1200, q: 0.8, attack: 0.001 });
+        this.noise(0.8, { vol: 0.5 * v, type: 'lowpass', freq: 1000, to: 80, attack: 0.003 });
+        for (let i = 0; i < 5; i++) this.noise(0.06, { vol: 0.16 * v, type: 'bandpass', freq: 700 + Math.random() * 900, q: 2.5, delay: 0.22 + i * 0.08 });
         break;
       case 'chew':
-        for (let i = 0; i < 5; i++) this.noise(0.05, { vol: 0.16 * v, type: 'bandpass', freq: 1100 + Math.random() * 700, q: 2, delay: i * 0.13 });
+        // gnashing at it: quick wet crunches and a snarl
+        this.voice('roar', { vol: 0.22 * v, pitch: 2.1 * p });
+        for (let i = 0; i < 8; i++) this.noise(0.05, { vol: 0.28 * v, type: 'bandpass', freq: 1000 + Math.random() * 900, q: 2.4, delay: i * 0.16, attack: 0.002 });
         break;
       case 'acid':
-        this.noise(0.12, { vol: 0.4 * v, type: 'lowpass', freq: 700, to: 200, attack: 0.002 });
-        this.noise(0.9, { vol: 0.16 * v, type: 'highpass', freq: 3000, to: 1800, attack: 0.05 });
+        this.noise(0.14, { vol: 0.5 * v, type: 'lowpass', freq: 800, to: 200, attack: 0.002 });
+        this.noise(2.4, { vol: 0.16 * v, type: 'highpass', freq: 3200, to: 2000, attack: 0.1 });
+        for (let i = 0; i < 9; i++) this.tone(240 + Math.random() * 260, 0.09, { wave: 'sine', vol: 0.09 * v, to: 620, delay: 0.3 + i * 0.22 });
         break;
       case 'zap':
         // a high-voltage arc: the snap of the strike, then a harsh crackling buzz
@@ -536,9 +605,13 @@ class Sound {
         this.noise(0.07, { vol: 0.14 * v, type: 'lowpass', freq: 700 * p });
         break;
       case 'death':
-        // a dying "uhh..." falling away, and the body hitting the ground
-        this.voice('death', { vol: 0.45 * v, pitch: p });
-        this.tone(80, 0.18, { wave: 'sine', vol: 0.3 * v, to: 45, delay: 0.35 });
+        // a choked cry falling away, bone cracking, a wet thud as the body lands, and a last breath
+        this.voice('death', { vol: 0.8 * v, pitch: p });
+        this.noise(0.04, { vol: 0.34 * v, type: 'bandpass', freq: 1900, q: 1.5, attack: 0.001 });
+        this.noise(0.14, { vol: 0.3 * v, type: 'lowpass', freq: 900, to: 220, attack: 0.002, delay: 0.02 });
+        this.tone(105, 0.2, { wave: 'sine', vol: 0.5 * v, to: 42, delay: 0.3 });
+        this.noise(0.1, { vol: 0.2 * v, type: 'lowpass', freq: 500, delay: 0.3, attack: 0.002 });
+        this.noise(0.45, { vol: 0.07 * v, type: 'bandpass', freq: 800, to: 350, q: 0.8, delay: 0.4, attack: 0.12 });
         break;
       case 'groan':
         // "uuuhhh": a long, low moan

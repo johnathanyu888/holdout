@@ -24,6 +24,11 @@ const D = [
  * sensor; with inletOnly, just the ones whose wiring reaches the inlet itself.
  */
 export function wiredTraps(day: DayConfig, c: Contraption, inletOnly = false): Set<number> {
+  return wiring(day, c, inletOnly).traps;
+}
+
+/** The same, and every wire tile joined to the inlet or a sensor. */
+export function wiring(day: DayConfig, c: Contraption, inletOnly = false): { traps: Set<number>; wires: Set<number> } {
   const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
   const partAt = new Map(c.parts.map((p) => [key(p.x, p.y), p]));
   const kind = (k: number) => {
@@ -71,7 +76,8 @@ export function wiredTraps(day: DayConfig, c: Contraption, inletOnly = false): S
       if (!inletOnly && kind(n) === 'trigger') out.add(p.id);
     }
   }
-  return out;
+  const fed = new Set([...group].filter(([k, gi]) => wires.has(k) && powered[gi]).map(([k]) => k));
+  return { traps: out, wires: fed };
 }
 
 /**
@@ -120,6 +126,7 @@ export function nextHint(day: DayConfig, c: Contraption): string | null {
   if (!c.parts.some(isTrap)) return 'Place a trap where zombies will walk. Traps do nothing without power';
   const wired = wiredTraps(day, c);
   if (c.parts.some((p) => isTrap(p) && wired.has(p.id))) {
+    if (!c.parts.some((p) => isTrap(p) && wired.has(p.id) && !partDef(p.type).sensorOnly)) return 'A crusher only works off a pressure plate: put one beside it, or on its wire';
     if (c.parts.some((p) => p.type === 'latch' && !(p.config?.on ?? 0))) return 'Wired up! Now tap your lever and switch it On';
     return 'The power fades along the wire: use less wire, or start nearer';
   }

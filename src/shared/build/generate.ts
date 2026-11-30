@@ -19,7 +19,7 @@
 //      doesn't need, re-checking each removal with the sim.
 
 import { GRID, TILE_COUNT, edgeDistance, inLawn, key } from '../grid';
-import { buildSchedule, createSim, hasPartDef, partDef, step } from '../sim';
+import { buildSchedule, createSim, hasPartDef, partDef, powerPreview, step } from '../sim';
 import type { Contraption } from '../types/build';
 import type { DayConfig, SpawnSpec } from '../types/day';
 import { WALL_COST, checkHouse, eraseAt, occupantAt, placeHouse, placePart, placeWall, placeWires, remaining } from './rules';
@@ -97,8 +97,16 @@ export function buildSize(c: Contraption): number {
   return c.parts.length + c.wires.length + c.walls.length;
 }
 
-/** The floor trap to use next: saws, then crushers, then spikes. */
-const floorTrap = (left: Record<string, number>): string | null => ['saw_blade', 'crusher', 'spike_floor'].find((t) => (left[t] ?? 0) > 0) ?? null;
+/** Floor traps left, best first: saws, crushers (which need a plate of their own), spikes. */
+const floorTraps = (left: Record<string, number>): string[] => ['saw_blade', 'crusher', 'spike_floor'].filter((t) => (left[t] ?? 0) > 0);
+/** The floor trap to use next. */
+const floorTrap = (left: Record<string, number>, crushers = true): string | null => floorTraps(left).find((t) => crushers || t !== 'crusher') ?? null;
+
+/** Will this part get power (the inlet's slots, a lever, a plate that has power for it)? */
+function runs(day: DayConfig, c: Contraption, id: number): boolean {
+  const pv = powerPreview(day, c);
+  return pv.loaded.includes(id) || pv.leverPowered.includes(id) || pv.otherFed.includes(id);
+}
 
 const N4: [number, number][] = [
   [0, -1],
@@ -263,15 +271,22 @@ function feedingWires(day: DayConfig, c: Contraption): Set<number> {
 function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunReport, wired = false): Contraption | null {
   if (!isEmpty(day, c, x, y)) return null;
   const left = remaining(day, c).parts;
-  const type = floorTrap(left);
-  if (!type) return null;
+  for (const type of floorTraps(left)) {
+    const r = addTrapOf(day, c, type, x, y, rep, wired);
+    if (r) return r;
+  }
+  return null;
+}
+
+function addTrapOf(day: DayConfig, c: Contraption, type: string, x: number, y: number, rep: RunReport, wired: boolean): Contraption | null {
   const placed = placePart(day, c, type, x, y);
   if (!placed.ok) return null;
   const next = placed.c;
+  const id = c.nextId;
   const fed = feedingWires(day, next);
-  if (N4.some(([dx, dy]) => fed.has(key(x + dx, y + dy)))) return next;
+  if (N4.some(([dx, dy]) => fed.has(key(x + dx, y + dy))) && runs(day, next, id)) return next;
   const SOURCES = ['pressure_plate', 'latch', 'battery'];
-  if (!wired && N4.some(([dx, dy]) => next.parts.some((p) => p.x === x + dx && p.y === y + dy && SOURCES.includes(p.type)))) return next;
+  if (!wired && N4.some(([dx, dy]) => next.parts.some((p) => p.x === x + dx && p.y === y + dy && SOURCES.includes(p.type))) && runs(day, next, id)) return next;
   const traffic = (k: number) => rep.traffic[k] ?? 0;
   const up = (k: number) => rep.field[k] ?? 0;
   const here = up(key(x, y));
@@ -283,7 +298,7 @@ function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunR
       .sort((a, b) => traffic(key(b[0], b[1])) - traffic(key(a[0], a[1])))[0];
     if (plate) {
       const p = placePart(day, next, 'pressure_plate', plate[0], plate[1]);
-      if (p.ok) return p.c;
+      if (p.ok && runs(day, p.c, id)) return p.c;
     }
   }
   // the wire tile beside the trap: the quietest one
@@ -304,7 +319,7 @@ function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunR
         .sort((a, b) => traffic(key(b[0], b[1])) - traffic(key(a[0], a[1])))[0];
       if (plate) {
         const p = placePart(day, w.c, 'pressure_plate', plate[0], plate[1]);
-        if (p.ok) return p.c;
+        if (p.ok && runs(day, p.c, id)) return p.c;
       }
     }
     // else the lever: touching the trap if there's room, else beside this wire
@@ -312,12 +327,12 @@ function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunR
       const touch = wired ? undefined : besideTrap.filter(([sx, sy]) => isEmpty(day, next, sx, sy)).sort((a, b) => traffic(key(a[0], a[1])) - traffic(key(b[0], b[1])))[0];
       if (touch) {
         const l = placePart(day, next, 'latch', touch[0], touch[1], 0, { on: 1 });
-        if (l.ok) return l.c;
+        if (l.ok && runs(day, l.c, id)) return l.c;
       }
       const spot = around.sort((a, b) => traffic(key(a[0], a[1])) - traffic(key(b[0], b[1])))[0];
       if (spot) {
         const l = placePart(day, w.c, 'latch', spot[0], spot[1], 0, { on: 1 });
-        if (l.ok) return l.c;
+        if (l.ok && runs(day, l.c, id)) return l.c;
       }
     }
   }
@@ -339,11 +354,11 @@ export function wiredShare(day: DayConfig, c: Contraption): number {
  * A wired kill lane: the walled ring 2 tiles out (gap on `side`), then a lane out
  * from the gap that zombies walk single file over a row of traps. Beside the lane
  * runs a line of wire (walled on its far side), touching every trap, fed at the
- * far end by the lever (switched on) or a pressure plate: one circuit powering
- * the whole row. Inside the ring: a trap by the door and a plate in the gap that
+ * far end by the lever (switched on): one circuit powering the whole row (a crusher
+ * in it has a plate of its own, the tile before it). Inside the ring: a trap by the door and a plate in the gap that
  * touches it and the first lane trap.
  */
-function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'lever' | 'plate' = 'lever'): Contraption | null {
+function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2): Contraption | null {
   const ring = funnel(day, c, r, side);
   if (!ring || !ring.house) return null;
   let next: Contraption = ring;
@@ -384,10 +399,11 @@ function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'l
   }
   if (len < r + 3) return null;
   // the feed at the far end of the wire: the lever (past the end, or on the last wire
-  // tile if that's blocked), else a plate on the path with wire to it
+  // tile if that's blocked)
   let end = at(len + 1, 1);
   const left = remaining(day, next).parts;
-  if ((left.latch ?? 0) > 0 && (feed === 'lever' || (left.pressure_plate ?? 0) <= 0)) {
+  if ((left.latch ?? 0) <= 0) return null;
+  {
     if (!isEmpty(day, next, end.x, end.y)) {
       end = at(len, 1);
       const e = eraseAt(day, next, end.x, end.y);
@@ -397,26 +413,28 @@ function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'l
     const l = placePart(day, next, 'latch', end.x, end.y, 0, { on: 1 });
     if (!l.ok) return null;
     next = l.c;
-  } else {
-    const pp = at(len + 1, 0);
-    const wr = isEmpty(day, next, end.x, end.y) ? placeWires(day, next, [end]) : null;
-    if (!wr || !wr.ok || (left.pressure_plate ?? 0) <= 0) return null;
-    const pl = placePart(day, wr.c, 'pressure_plate', pp.x, pp.y);
-    if (!pl.ok) return null;
-    next = pl.c;
   }
   // traps down the lane (saws first, nearest the door first), then the door trap and the gap's plate
-  const trapAt = (k: number): boolean => {
+  // (how many tiles it took: a crusher takes two, with the plate that works it; 0: none left)
+  const trapAt = (k: number, pairs = true): number => {
     const t = at(k, 0);
+    const p = at(k + 1, 0);
     const l = remaining(day, next).parts;
-    const type = floorTrap(l);
-    if (!type || !isEmpty(day, next, t.x, t.y)) return false;
+    const pair = pairs && (l.pressure_plate ?? 0) > 0 && isEmpty(day, next, p.x, p.y);
+    const type = floorTrap(l, pair);
+    if (!type || !isEmpty(day, next, t.x, t.y)) return 0;
     const r = placePart(day, next, type, t.x, t.y);
-    if (!r.ok) return false;
-    next = r.c;
-    return true;
+    if (!r.ok) return 0;
+    const plate = type === 'crusher' ? placePart(day, r.c, 'pressure_plate', p.x, p.y) : r;
+    if (!plate.ok) return 0;
+    next = plate.c;
+    return type === 'crusher' ? 2 : 1;
   };
-  for (let k = r + 1; k <= len; k++) if (!trapAt(k)) break;
+  for (let k = r + 1; k <= len; ) {
+    const n = trapAt(k);
+    if (!n) break;
+    k += n;
+  }
   // a mortar, Tesla coil, wrecking ball or flamethrower in the kit is solid: it stands in for a stretch of the outer
   // wall, on the wire (so the circuit runs it too), nearest the house first
   // (a flamethrower faces across the lane)
@@ -434,7 +452,7 @@ function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'l
     }
   }
   // ring 2 out: a trap by the door, and a plate in the gap touching it and the first lane trap
-  if (r === 2 && trapAt(1)) {
+  if (r === 2 && trapAt(1, false)) {
     const g = at(2, 0);
     if ((remaining(day, next).parts.pressure_plate ?? 0) > 0 && isEmpty(day, next, g.x, g.y)) {
       const r = placePart(day, next, 'pressure_plate', g.x, g.y);
@@ -453,7 +471,7 @@ function wiredLanes(day: DayConfig, base: Contraption): { name: string; c: Contr
   const empty: Contraption = { house: base.house, parts: [], wires: [], walls: [], nextId: base.nextId };
   if (base.house)
     return [0, 1, 2, 3].flatMap((s) =>
-      [2, 1].flatMap((r) => (['lever', 'plate'] as const).map((feed) => ({ name: `wired lane ${'NESW'[s]}, ring ${r}, ${feed}`, c: wiredLane(day, empty, s, r, feed) }))),
+      [2, 1].map((r) => ({ name: `wired lane ${'NESW'[s]}, ring ${r}`, c: wiredLane(day, empty, s, r) })),
     );
   const out: { name: string; c: Contraption; len: number }[] = [];
   const far = GRID - 1 - 4;
@@ -465,11 +483,10 @@ function wiredLanes(day: DayConfig, base: Contraption): { name: string; c: Contr
       const hy = dy === 0 ? along : dy > 0 ? 4 : far;
       if (checkHouse(day, empty, hx, hy)) continue;
       const h = placeHouse(day, empty, hx, hy);
-      for (const r of [2, 1])
-        for (const feed of ['lever', 'plate'] as const) {
-          const c = h.ok ? wiredLane(day, h.c, s, r, feed) : null;
-          if (c) out.push({ name: `wired lane ${'NESW'[s]} from ${hx},${hy}, ring ${r}, ${feed}`, c, len: c.wires.length });
-        }
+      for (const r of [2, 1]) {
+        const c = h.ok ? wiredLane(day, h.c, s, r) : null;
+        if (c) out.push({ name: `wired lane ${'NESW'[s]} from ${hx},${hy}, ring ${r}`, c, len: c.wires.length });
+      }
     }
   }
   return out.sort((a, b) => b.len - a.len);
@@ -481,7 +498,7 @@ function wiredLanes(day: DayConfig, base: Contraption): { name: string; c: Contr
  */
 function inletTraps(day: DayConfig, c: Contraption, rep: RunReport): Contraption[] {
   const left = remaining(day, c).parts;
-  const type = floorTrap(left);
+  const type = floorTrap(left, false);
   if (!type) return [];
   // shortest wire paths out from the inlet over open tiles
   const prev = new Map<number, number>();

@@ -40,6 +40,8 @@ export interface Signal {
   strength: number;
   /** Power that started at the inlet (directly or through chips). Only inlet power is capped. */
   inlet?: boolean;
+  /** Chips: passing on this pressure plate's power (its part id, 0 or absent: not a plate's). */
+  plate?: number;
 }
 
 /** Power arriving at a part this step, per layer (0 = none). */
@@ -85,6 +87,10 @@ export interface SimPart {
   input: PowerIn;
   /** The sensor-made part of `input` (chips use it to tell where their power came from). */
   sens: PowerIn;
+  /** The part of it a pressure plate made (sensor-only traps need it). */
+  plate: PowerIn;
+  /** Chips: the plate whose power reaches it (its part id, 0: none, or other power too). */
+  plateId: number;
   /** What the part emits into the next flood (triggers this step, chips one step later). */
   output: Signal | null;
   /** True while the part is visibly working (for the renderer: spinning, spikes up...). */
@@ -126,6 +132,10 @@ export interface SimState {
   inletT: Uint8Array;
   /** Ids of the action parts the inlet powers (fixed for the raid, from the build preview). */
   inletLoad: number[];
+  /** Each pressure plate's one trap: plate id to trap id (fixed for the raid, see powerPreview). */
+  plateTrap: Record<number, number>;
+  /** Pools of acid on the ground: what's in them keeps losing durability till they dry up. */
+  pools: { x: number; y: number; r: number; left: number; wear: number; wire: number }[];
   zombies: Zombie[]; // sorted by id
   nextZombieId: number;
   schedule: SpawnEntry[];
@@ -198,6 +208,10 @@ export interface PartDef {
    * a part reads the strongest wire on any side and emits into all of them.
    */
   pins?: { in: number[]; out: number[] };
+  /** Triggers: its power runs one trap only (a pressure plate). */
+  oneTrap?: boolean;
+  /** Actions: only a pressure plate's power works it (a crusher): not the inlet, a lever or a battery. */
+  sensorOnly?: boolean;
   /** Solid: zombies can't walk over it (they path round, like a wall). */
   solid?: boolean;
   /** Wear a part can take before it stops for the raid (see SimCtx.damage). Absent = never wears out. */
@@ -242,12 +256,15 @@ export interface ZombieDef {
   blink?: { every: number; tiles: number; ghost: number };
   /** Smashes: every `every` steps, if a trap or wall is within `range` tiles, it slams the ground: those traps stop for `jam` steps and the walls lose `wall`. */
   smash?: { every: number; range: number; jam: number; wall: number };
-  /** Chews: beside a wire it stops for `steps` and bites `bite` out of it, at most `max` times. A live wire shocks it for `shock`. */
+  /** Chews: beside a wire it stops for `steps` and bites `bite` out of it (the soundest one in reach), at most `max` times. A live wire shocks it for `shock`. */
   chew?: { steps: number; bite: number; max: number; shock: number; rest: number };
   /** Bursts when it dies, into `count` of another type. */
   split?: { type: string; count: number };
-  /** Bursts acid when it dies: parts within `range` tiles lose `wear` (0 to 1) of their durability, and wires `wire` hp. */
-  acid?: { range: number; wear: number; wire: number };
+  /**
+   * Bursts acid when it dies: parts within `range` tiles lose `wear` (0 to 1) of their durability and wires `wire` hp at
+   * once, and again every second from the pool it leaves, `pool` times.
+   */
+  acid?: { range: number; wear: number; wire: number; pool: number };
   /** How much harder it hits walls (punches and scrapes). */
   wallMul?: number;
   /** Too heavy for pistons and wrecking balls to shove. */

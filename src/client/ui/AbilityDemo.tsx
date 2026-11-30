@@ -1,0 +1,435 @@
+// The briefing's preview: a little yard where tonight's zombies show what they do, slowly,
+// one kind after another: the brute smashing a saw still, the phantom blinking past one,
+// the gnawer biting through a wire... Each is a short scripted scene, drawn on a canvas
+// with the game's own pictures, and its name and what's happening say so in the corner.
+
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { zombieDef } from '@shared/sim/core/registry';
+import { session } from '../core/session';
+import { icon } from './icons';
+
+/** How long one kind's scene runs (s). */
+const SCENE = 6.5;
+
+type Ctx = CanvasRenderingContext2D;
+interface Stage {
+  g: Ctx;
+  /** Scene time, 0 to SCENE, and the clock (for wobble). */
+  t: number;
+  now: number;
+  /** Width in scene units (the height is always 100), and the middle. */
+  w: number;
+  cx: number;
+  img(name: string): HTMLImageElement;
+}
+
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+/** 0 to 1 as t goes from a to b. */
+const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
+const ease = (k: number) => k * k * (3 - 2 * k);
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+function sprite(s: Stage, name: string, x: number, y: number, size: number, o: { rot?: number; alpha?: number; sx?: number; sy?: number } = {}): void {
+  const im = s.img(name);
+  if (!im.complete || !im.naturalWidth) return;
+  const { g } = s;
+  g.save();
+  g.globalAlpha *= o.alpha ?? 1;
+  g.translate(x, y);
+  g.rotate(o.rot ?? 0);
+  g.scale(o.sx ?? 1, o.sy ?? 1);
+  g.drawImage(im, -size / 2, -size / 2, size, size);
+  g.restore();
+}
+
+const WALK = 22;
+
+/** A zombie facing `dir` (1 right, -1 left), with a walking sway unless `still`. */
+function zombie(s: Stage, type: string, x: number, y: number, dir: number, o: { still?: boolean; hp?: number; sx?: number; sy?: number; alpha?: number; size?: number; rage?: boolean; shake?: number } = {}): void {
+  const size = (o.size ?? 1) * WALK * (type === 'brute' ? 1.35 : type === 'bloater' ? 1.2 : type === 'crawler' ? 0.7 : 1);
+  const sway = o.still ? 0 : Math.sin(s.now * 7 + x * 0.1) * 0.08;
+  const jx = (o.shake ?? 0) * Math.sin(s.now * 61);
+  const { g } = s;
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  g.beginPath();
+  g.ellipse(x + 1, y + size * 0.3, size * 0.36, size * 0.2, 0, 0, 7);
+  g.fill();
+  if (o.rage) {
+    g.fillStyle = 'rgba(255,74,61,0.35)';
+    g.beginPath();
+    g.arc(x, y, size * 0.62, 0, 7);
+    g.fill();
+  }
+  sprite(s, type, x + jx, y, size, { rot: (dir < 0 ? Math.PI : 0) + sway, alpha: o.alpha, sx: o.sx, sy: (o.sy ?? 1) * (dir < 0 ? -1 : 1) });
+  if (o.hp !== undefined) bar(s, x, y - size * 0.72, o.hp);
+}
+
+function bar(s: Stage, x: number, y: number, f: number): void {
+  const { g } = s;
+  g.fillStyle = '#1e2328';
+  g.fillRect(x - 9, y - 1.8, 18, 3.6);
+  g.fillStyle = f > 0.6 ? '#7fd66b' : f > 0.3 ? '#ffc46b' : '#ff5a4f';
+  g.fillRect(x - 8, y - 1, 16 * clamp(f), 2);
+}
+
+function ring(s: Stage, x: number, y: number, r: number, colour: string, alpha: number, fill = 0): void {
+  if (alpha <= 0 || r <= 0) return;
+  const { g } = s;
+  g.save();
+  g.globalAlpha *= alpha;
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  if (fill) {
+    g.fillStyle = colour;
+    g.globalAlpha *= fill;
+    g.fill();
+    g.globalAlpha /= fill;
+  }
+  g.strokeStyle = colour;
+  g.lineWidth = 2;
+  g.stroke();
+  g.restore();
+}
+
+function line(s: Stage, x1: number, y1: number, x2: number, y2: number, colour: string, w: number, alpha = 1): void {
+  const { g } = s;
+  g.save();
+  g.globalAlpha *= alpha;
+  g.strokeStyle = colour;
+  g.lineWidth = w;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(x1, y1);
+  g.lineTo(x2, y2);
+  g.stroke();
+  g.restore();
+}
+
+/** Puffs flying out from (x, y): k 0 to 1. */
+function burst(s: Stage, x: number, y: number, k: number, colour: string, reach: number, n = 10, r = 3): void {
+  if (k <= 0 || k >= 1) return;
+  const { g } = s;
+  g.save();
+  g.globalAlpha *= 1 - k;
+  g.fillStyle = colour;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + i * 0.4;
+    const d = reach * (1 - (1 - k) ** 2) * (0.6 + 0.4 * ((i * 7) % 5) / 5);
+    g.beginPath();
+    g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (1 - k * 0.6), 0, 7);
+    g.fill();
+  }
+  g.restore();
+}
+
+function shout(s: Stage, text: string, x: number, y: number, k: number, colour: string): void {
+  if (k <= 0 || k >= 1) return;
+  const { g } = s;
+  g.save();
+  g.globalAlpha *= k < 0.75 ? 1 : (1 - k) / 0.25;
+  g.translate(clamp(x, 30, s.w - 30), Math.max(31, y) - 4 * k); // (clear of the tags along the top)
+  const z = k < 0.15 ? 0.5 + (k / 0.15) * 0.6 : 1.1;
+  g.scale(z, z);
+  g.font = '900 9px system-ui, -apple-system, Segoe UI, sans-serif';
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  g.lineWidth = 3;
+  g.strokeStyle = '#1e2328';
+  g.strokeText(text, 0, 0);
+  g.fillStyle = colour;
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+function saw(s: Stage, x: number, y: number, on: boolean, dim = 0): void {
+  sprite(s, 'saw_blade', x, y, 26, { rot: on ? s.now * 9 : 0.4, alpha: 1 - dim });
+}
+
+function wire(s: Stage, x1: number, x2: number, y: number, live: boolean, gap?: [number, number]): void {
+  const runs = gap ? [[x1, gap[0]], [gap[1], x2]] : [[x1, x2]];
+  for (const [a, b] of runs as [number, number][]) {
+    if (b <= a) continue;
+    line(s, a, y, b, y, '#25282c', 5);
+    line(s, a, y, b, y, '#d9823b', 2.6);
+  }
+  if (live)
+    for (let i = 0; i < 4; i++) {
+      const k = (s.now * 0.5 + i / 4) % 1;
+      const x = lerp(x1, x2, k);
+      line(s, x - 3, y, x + 3, y, '#d8fbff', 2);
+    }
+}
+
+/** Slow walkers on the left, so it's never one alone. */
+function walkers(s: Stage): void {
+  for (let i = 0; i < 2; i++) zombie(s, 'shambler', lerp(-12 - i * 20, s.cx - 34 - i * 16, clamp(s.t / SCENE)), i ? 34 : 70, 1, {});
+}
+
+const house = (s: Stage, shake = 0) => sprite(s, 'home', s.cx + Math.sin(s.now * 40) * shake, 50, 32);
+
+/** One scene a kind: what's drawn at time t, and the words under its name. */
+const SCENES: Record<string, (s: Stage) => void> = {
+  shambler(s) {
+    house(s);
+    const from: [number, number, number][] = [
+      [-1, 40, 0], [-1, 58, 0.5], [1, 36, 0.9], [1, 54, 1.2], [1, 66, 1.7], [-1, 72, 2.1], [-1, 28, 2.4],
+    ];
+    for (const [side, y, d] of from) {
+      const k = clamp((s.t - d * 0.5) / 5.6);
+      zombie(s, 'shambler', side < 0 ? lerp(-14 - d * 8, s.cx - 24, k) : lerp(s.w + 14 + d * 8, s.cx + 24, k), lerp(y, 50 + (y - 50) * 0.5, k), -side);
+    }
+  },
+  sprinter(s) {
+    house(s);
+    walkers(s);
+    // walks in, digs in (trembling), then bolts right at the house
+    const stop = s.w - 46;
+    const t = s.t;
+    const dig = t > 2 && t < 3.3;
+    const run = seg(t, 3.3, 4.1);
+    const x = t < 2 ? lerp(s.w + 14, stop, seg(t, 0, 2)) : lerp(stop, s.cx + 26, ease(run));
+    if (dig) {
+      burst(s, stop + 8, 56, ((t - 2) * 1.6) % 1, '#cdbb9a', 12, 6, 2.4);
+      const k = seg(t, 2, 3.3);
+      s.g.fillStyle = '#ff5a4f';
+      s.g.beginPath();
+      s.g.moveTo(stop + 14, 34);
+      s.g.arc(stop + 14, 34, 4.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+      s.g.fill();
+    }
+    if (run > 0 && run < 1) for (const o of [-6, 0, 6]) line(s, x + 14, 50 + o, x + 40, 50 + o, '#ffe0b0', 2, 0.85);
+    burst(s, stop, 54, seg(t, 3.3, 4), '#cdbb9a', 22);
+    zombie(s, 'sprinter', x, 50, -1, { still: dig, shake: dig ? 1.2 : 0, sx: dig ? 0.82 : run > 0 && run < 1 ? 1.25 : 1, sy: dig ? 1.14 : run > 0 && run < 1 ? 0.85 : 1 });
+    shout(s, 'BOLT!', stop - 10, 32, seg(t, 3.3, 4.6), '#ff8a5a');
+  },
+  screamer(s) {
+    house(s);
+    const t = s.t;
+    const x = lerp(s.w + 14, s.w - 48, seg(t, 0, 2));
+    const yell = t > 2 && t < 3.6;
+    for (let i = 0; i < 3; i++) ring(s, x, 50, 44 * seg(t, 2.1 + i * 0.4, 3.1 + i * 0.4), '#d9c2ff', 1 - seg(t, 2.1 + i * 0.4, 3.1 + i * 0.4), 0.15);
+    const charge = ease(seg(t, 3.1, 4.6));
+    for (const [y, d] of [[32, 0], [70, 0.2]] as const) {
+      const sx = lerp(s.w + 10, s.w - 30, seg(t, d, 2.6));
+      zombie(s, 'shambler', lerp(sx, s.cx + 24, charge), lerp(y, y > 50 ? 58 : 42, charge), -1, { rage: t > 2.8, sx: charge > 0 && charge < 1 ? 1.15 : 1 });
+    }
+    zombie(s, 'screamer', x, 50, -1, { still: yell, shake: yell ? 1 : 0, sx: yell ? 1.18 : 1, sy: yell ? 1.18 : 1 });
+    shout(s, 'SCREAM!', x - 6, 31, seg(t, 2.1, 3.6), '#ff7ab0');
+    if (t > 3) shout(s, 'CHARGE', lerp(s.w - 30, s.cx + 30, charge), 24, seg(t, 3.1, 4.5), '#ff8a5a');
+  },
+  mender(s) {
+    house(s);
+    const t = s.t;
+    const x = lerp(s.w + 14, s.w - 56, seg(t, 0, 2.2));
+    const heals = [2.6, 4.2].map((a) => seg(t, a, a + 0.9));
+    ring(s, x, 50, 36, '#7fe6a0', 0.55, 0.2);
+    const hp = 0.25 + 0.36 * ease(heals[0] as number) + 0.36 * ease(heals[1] as number);
+    for (const [ox, y] of [[-22, 32], [-18, 70], [22, 62]] as const) {
+      for (const k of heals) {
+        if (k > 0 && k < 1) {
+          line(s, x, 50, x + ox, y, '#c8ffd8', 2.4, 1 - k);
+          shout(s, '+24', x + ox, y - 12, k, '#7fe6a0');
+        }
+      }
+      zombie(s, 'shambler', x + ox, y, -1, { hp, still: t > 2.2 && t < 5.2 });
+    }
+    for (const k of heals) ring(s, x, 50, 36 * k, '#7fe6a0', 1 - k);
+    zombie(s, 'mender', x, 50, -1, { still: t > 2.2 });
+  },
+  brute(s) {
+    house(s);
+    const t = s.t;
+    const sx = s.w - 62;
+    const x = lerp(s.w + 18, sx + 24, seg(t, 0, 2.2));
+    const up = seg(t, 2.4, 3.2);
+    const hit = t >= 3.2;
+    const jam = hit && t < 6.2;
+    wire(s, s.cx + 14, sx, 50, !jam);
+    saw(s, sx, 50, !jam, jam ? 0.45 : 0);
+    sprite(s, 'wall_stone_ew_a', sx - 2, 22, 26);
+    if (hit) {
+      // the wall cracks
+      line(s, sx - 6, 15, sx + 1, 22, '#1e1610', 1.6);
+      line(s, sx + 1, 22, sx - 4, 30, '#1e1610', 1.6);
+      line(s, sx + 1, 22, sx + 6, 27, '#1e1610', 1.6);
+    }
+    if (jam)
+      for (let i = 0; i < 3; i++) {
+        const a = s.now * 5 + (i * Math.PI * 2) / 3;
+        s.g.fillStyle = '#ffd34d';
+        s.g.beginPath();
+        s.g.arc(sx + Math.cos(a) * 11, 40 + Math.sin(a) * 4, 2.2, 0, 7);
+        s.g.fill();
+      }
+    ring(s, x, 50, 44 * ease(seg(t, 3.2, 3.6)), '#ffd9a0', 1 - seg(t, 3.5, 4), 0.2);
+    burst(s, x, 54, seg(t, 3.2, 3.9), '#b8ada0', 40, 14, 4);
+    const z = 1 + 0.22 * up * (hit ? 1 - seg(t, 3.2, 3.35) : 1);
+    zombie(s, 'brute', x, 50 - (hit ? 0 : 5 * up), -1, { still: t > 2.2, sx: z, sy: z, shake: up > 0 && !hit ? 0.9 : 0 });
+    shout(s, 'SMASH!', x - 4, 24, seg(t, 3.2, 4.6), '#ffa04f');
+    if (jam) shout(s, 'STOPPED', sx, 72, seg(t, 3.5, 6.1), '#ffd34d');
+  },
+  phantom(s) {
+    house(s);
+    const t = s.t;
+    const sx = s.w - 58;
+    wire(s, s.cx + 14, sx, 50, true);
+    saw(s, sx, 50, true);
+    const a = s.w - 24;
+    const b = s.cx + 50;
+    const gone = t > 3 && t < 3.4;
+    const x = t < 2.6 ? lerp(s.w + 14, a, seg(t, 0, 2.6)) : t < 3.2 ? a : lerp(b, s.cx + 26, seg(t, 4, 6.3));
+    const k = seg(t, 3, 3.7);
+    if (k > 0 && k < 1) {
+      line(s, a, 50, b, 50, '#8e6be0', 9, 0.5 * (1 - k));
+      line(s, a, 50, b, 50, '#eee6ff', 3, 1 - k);
+    }
+    burst(s, a, 50, seg(t, 3, 3.6), '#8e6be0', 22);
+    burst(s, b, 50, seg(t, 3.2, 3.9), '#c9b0ff', 24);
+    ring(s, b, 50, 20 * seg(t, 3.2, 3.8), '#c9b0ff', 1 - seg(t, 3.2, 3.8));
+    zombie(s, 'phantom', x, 50, -1, { alpha: gone ? 0.15 : 0.9, still: t > 2.6 && t < 4, shake: t > 2.5 && t < 3 ? 0.8 : 0 });
+    shout(s, 'BLINK!', b, 30, seg(t, 3.2, 4.6), '#c9b0ff');
+    walkers(s);
+  },
+  bloater(s) {
+    house(s);
+    const t = s.t;
+    const sx = s.w - 58;
+    const x = lerp(s.w + 16, sx, seg(t, 0, 2.2));
+    const hurt = seg(t, 2, 3.4);
+    const dead = t >= 3.4;
+    const eat = dead ? seg(t, 3.4, 6) : 0;
+    const broken = t > 5.4;
+    wire(s, s.cx + 14, sx, 50, !broken, broken ? [sx - 18, sx - 8] : undefined);
+    saw(s, sx, 50, !broken, eat * 0.55);
+    if (dead) {
+      const r = 26 * ease(seg(t, 3.4, 3.7));
+      s.g.fillStyle = 'rgba(159,184,58,0.55)';
+      s.g.beginPath();
+      s.g.arc(sx, 50, r, 0, 7);
+      s.g.fill();
+      ring(s, sx, 50, r, '#d4e85a', 0.9);
+      for (let i = 0; i < 6; i++) {
+        const k = (s.now * 0.9 + i / 6) % 1;
+        ring(s, sx + Math.cos(i * 2.1) * 15, 50 + Math.sin(i * 2.6) * 13, 1 + 3 * k, '#eef7a0', 1 - k);
+      }
+      for (const a of [3.7, 4.4, 5.1]) shout(s, '-6%', sx, 38, seg(t, a, a + 0.8), '#d4e85a');
+      // two crawlers scuttle out
+      for (const o of [-1, 1]) zombie(s, 'crawler', lerp(sx - 6, s.cx + 24, seg(t, 3.7, 5.8)), 50 + o * lerp(6, 12, seg(t, 3.7, 4.4)), -1, {});
+    } else zombie(s, 'bloater', x, 50, -1, { hp: 1 - hurt, sx: 1 + 0.4 * hurt, sy: 1 + 0.4 * hurt, shake: hurt > 0 ? 0.7 : 0, still: hurt > 0 });
+    burst(s, sx, 50, seg(t, 3.4, 4.1), '#b9c95f', 38, 16, 4);
+    shout(s, 'BURST!', sx, 28, seg(t, 3.4, 4.6), '#d4e85a');
+  },
+  crawler(s) {
+    house(s);
+    for (let i = 0; i < 4; i++) {
+      const k = (s.t / 2.4 + i * 0.27) % 1.15;
+      const side = i % 2 ? 1 : -1;
+      zombie(s, 'crawler', side < 0 ? lerp(-10, s.cx - 22, clamp(k)) : lerp(s.w + 10, s.cx + 22, clamp(k)), 38 + i * 8, -side, { alpha: k > 1 ? 0 : 1 });
+    }
+  },
+  gnawer(s) {
+    house(s);
+    const t = s.t;
+    const end = s.w - 26;
+    const bx = s.w - 56;
+    const cut = t >= 4.3;
+    wire(s, s.cx + 14, end, 62, !cut, cut && t > 4.8 ? [bx - 6, bx + 6] : undefined);
+    saw(s, end, 62, !cut, cut ? 0.4 : 0);
+    const chewing = t > 2 && !cut;
+    if (chewing)
+      for (let i = 0; i < 4; i++) {
+        const a = s.now * 9 + i * 1.6;
+        s.g.fillStyle = i % 2 ? '#ffd34d' : '#fff';
+        s.g.beginPath();
+        s.g.arc(bx + Math.cos(a) * 6, 62 + Math.sin(a) * 4, 1.5, 0, 7);
+        s.g.fill();
+      }
+    if (cut && t < 4.8) line(s, bx - 6, 62, bx + 6, 62, Math.sin(t * 60) > 0 ? '#fff6d8' : '#ff2b22', 5);
+    const zap = seg(t, 4.3, 4.9);
+    if (zap > 0 && zap < 1) {
+      for (let i = 0; i < 3; i++) line(s, bx + (i - 1) * 4, 62, bx + Math.sin(s.now * 50 + i * 2) * 8, 48, '#7fe6f0', 1.6, 1 - zap);
+    }
+    const x = t < 2 ? lerp(s.w + 14, bx, seg(t, 0, 2)) : lerp(bx, s.cx + 26, seg(t, 5.2, 6.5) * 0.5);
+    zombie(s, 'gnawer', x, 50, -1, { still: t > 2 && t < 5.2, shake: chewing ? 1 : 0, sx: chewing ? 1 + 0.08 * Math.sin(s.now * 34) : 1, hp: t > 4.3 ? 0.55 : undefined });
+    shout(s, 'CHEW', bx, 32, seg(t, 2, 3.6), '#ffd34d');
+    shout(s, 'ZAPPED!', bx, 32, seg(t, 4.3, 5.6), '#7fe6f0');
+  },
+};
+
+const SHOWS: Record<string, string> = {
+  shambler: 'They come in crowds',
+  sprinter: 'Digs in, then bolts',
+  screamer: 'Screams: the rest charge',
+  mender: 'Heals the others',
+  brute: 'Smash: traps stop, walls crack',
+  phantom: 'Blinks past your traps',
+  bloater: 'Bursts: acid eats traps and wire',
+  crawler: 'Small and very quick',
+  gnawer: 'Bites wire, gets shocked',
+};
+
+export function AbilityDemo(p: { types: string[]; place: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  // the ones with something to show first; the plain ones only if that's all there is
+  const special = p.types.filter((t) => t !== 'shambler' && SCENES[t]);
+  const list = special.length ? special : ['shambler'];
+  const [shown, setShown] = useState(list[0] as string);
+  useEffect(() => {
+    const el = ref.current;
+    const g = el?.getContext('2d');
+    if (!el || !g) return;
+    const pics = new Map<string, HTMLImageElement>();
+    const img = (name: string) => {
+      let im = pics.get(name);
+      if (!im) {
+        im = new Image();
+        im.src = icon(name);
+        pics.set(name, im);
+      }
+      return im;
+    };
+    const t0 = performance.now();
+    let raf = 0;
+    let cur = list[0] as string;
+    const frame = (ms: number) => {
+      raf = requestAnimationFrame(frame);
+      if (session.picking.value) return; // the night picker's on top
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (!cw || !ch) return;
+      if (el.width !== Math.round(cw * dpr) || el.height !== Math.round(ch * dpr)) {
+        el.width = Math.round(cw * dpr);
+        el.height = Math.round(ch * dpr);
+      }
+      const now = (ms - t0) / 1000;
+      const i = Math.floor(now / SCENE) % list.length;
+      const type = list[i] as string;
+      if (type !== cur) {
+        cur = type;
+        setShown(type);
+      }
+      const t = now % SCENE;
+      // the scene is 100 units high; its ends fade
+      const u = (ch * dpr) / 100;
+      const w = (cw * dpr) / u;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, el.width, el.height);
+      g.setTransform(u, 0, 0, u, 0, 6 * u); // (a little low: the name tags are along the top)
+      g.globalAlpha = Math.min(1, t / 0.35, (SCENE - t) / 0.35);
+      (SCENES[type] as (s: Stage) => void)({ g, t, now, w, cx: w / 2, img });
+      g.globalAlpha = 1;
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [p.types.join()]);
+  return (
+    <div class="ability-demo" style={{ '--place': `url(${p.place})` } as Record<string, string>} aria-hidden="true">
+      <canvas ref={ref} class="ad-canvas" />
+      <span class="ad-tag" key={shown}>
+        <b>{zombieDef(shown).label}</b>
+        {SHOWS[shown]}
+      </span>
+    </div>
+  );
+}

@@ -22,10 +22,10 @@ const spikeDraft = draftOf(
   [{ parts: { spike_floor: 5 } }, { parts: { saw_blade: 4 } }],
   [{ materials: { wire: 14 } }, { materials: { wood: 9 } }],
   [{ parts: { wrecking_ball: 1 } }, { parts: { flame_vent: 1 } }],
-  [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2 } }],
+  [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2, pressure_plate: 2 } }],
   [{ parts: { pressure_plate: 3 } }, { parts: { latch: 1, delay: 1 } }],
   [{ parts: { saw_blade: 3 } }, { parts: { spike_floor: 3, pressure_plate: 1 } }],
-  [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12 }, parts: { pressure_plate: 1 } }],
+  [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12, wood: 6 }, parts: { pressure_plate: 1 } }],
 );
 
 /** Crushers on offer twice: one huge hit at a time, for the tough ones. */
@@ -33,10 +33,10 @@ const crushDraft = draftOf(
   [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
   [{ parts: { mortar: 1 } }, { parts: { flame_vent: 1 } }],
   [{ parts: { pressure_plate: 3 } }, { parts: { battery: 1, pressure_plate: 1 } }],
-  [{ parts: { crusher: 2, pressure_plate: 1 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
+  [{ parts: { crusher: 2, pressure_plate: 2 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
   [{ parts: { latch: 1, delay: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }],
-  [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2 } }],
-  [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12, wood: 4 }, parts: { pressure_plate: 1 } }],
+  [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2, pressure_plate: 2 } }],
+  [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12, wood: 8 }, parts: { pressure_plate: 1 } }],
 );
 
 /** A mortar (every shell is a stone), then crushers and a wrecking ball: big hits. */
@@ -44,7 +44,7 @@ const mortarDraft = draftOf(
   [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
   [{ parts: { mortar: 1 }, materials: { stone: 4 } }, { parts: { saw_blade: 3 } }],
   [{ parts: { latch: 1 } }, { parts: { pressure_plate: 3 } }],
-  [{ parts: { crusher: 2, pressure_plate: 1 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
+  [{ parts: { crusher: 2, pressure_plate: 2 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
   [{ parts: { wrecking_ball: 1 } }, { parts: { piston: 1, delay: 1 } }],
   [{ parts: { saw_blade: 3 } }, { materials: { wire: 20 } }],
   [{ materials: { wood: 6, stone: 8 } }, { materials: { wire: 12, wood: 4 } }],
@@ -89,7 +89,7 @@ export const WEEK: DayConfig[] = [
     scene: 'graveyard',
     inlet: { x: 8, y: 11 },
     mutation: swarm('Groups of 2 or 3, from every side.', 'uncommon'),
-    spawns: wave('choir', { shambler: 16, screamer: 5, mender: 4 }, { groupGap: 20 }),
+    spawns: wave('choir', { shambler: 15, screamer: 4, mender: 3 }, { groupGap: 20 }),
     draft: mortarDraft,
     fixtures: coil(10, 8),
     obstacles: [
@@ -106,7 +106,7 @@ export const WEEK: DayConfig[] = [
     scene: 'canyon',
     inlet: { x: 10, y: 10 },
     mutation: swarm('Packs of 4 or 5, with a pause between them.', 'uncommon'),
-    spawns: wave('stampede', { shambler: 17, brute: 3 }, { groupMin: 4, groupMax: 5, groupGap: 44 }),
+    spawns: wave('stampede', { shambler: 16, brute: 3 }, { groupMin: 4, groupMax: 5, groupGap: 44 }),
     draft: crushDraft,
     fixtures: coil(6, 7),
     obstacles: [
@@ -140,7 +140,7 @@ export const WEEK: DayConfig[] = [
     scene: 'swamp',
     inlet: { x: 5, y: 6 },
     mutation: swarm('In ones and twos, from every side, and they keep on coming.'),
-    spawns: wave('trickle', { shambler: 18, bloater: 5 }, { groupMin: 1, groupMax: 2, groupGap: 13 }),
+    spawns: wave('trickle', { shambler: 15, bloater: 3 }, { groupMin: 1, groupMax: 2, groupGap: 13 }),
     draft: spikeDraft,
     fixtures: coil(10, 6),
     obstacles: [

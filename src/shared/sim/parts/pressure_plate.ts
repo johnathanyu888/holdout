@@ -1,7 +1,8 @@
 // Pressure plate: constant power (strength 10) while a zombie stands on it, and
 // for 3s (30 steps) after the last one steps off: long enough for the traps
 // further along the path to keep running while that zombie walks through them.
-// Traps on a plate only run (and wear) while zombies are about.
+// Traps on a plate only run (and wear) while zombies are about. It has the power for one
+// trap: the nearest one that nothing else runs (see powerPreview's plateTrap).
 
 import { registerPart } from '../core/registry';
 import { SOURCE_STRENGTH } from '../core/types';
@@ -13,6 +14,7 @@ registerPart({
   label: 'Pressure plate',
   kind: 'trigger',
   needs: 0,
+  oneTrap: true,
   rotatable: false,
   initState: () => ({ hold: 0 }),
   sense(ctx, p) {

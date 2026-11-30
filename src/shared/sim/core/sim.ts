@@ -75,6 +75,8 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
         s: {},
         input: { c: 0, t: 0 },
         sens: { c: 0, t: 0 },
+        plate: { c: 0, t: 0 },
+        plateId: 0,
         output: null,
         active: false,
       };
@@ -119,7 +121,9 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     sensT: new Uint8Array(TILE_COUNT),
     inletC: new Uint8Array(TILE_COUNT),
     inletT: new Uint8Array(TILE_COUNT),
-    inletLoad: powerPreview(day, c).loaded,
+    inletLoad: [],
+    plateTrap: {},
+    pools: [],
     zombies: [],
     nextZombieId: 1,
     schedule: opts.schedule ? [...opts.schedule].sort((a, b) => a.step - b.step) : buildSchedule(day.spawns),
@@ -136,6 +140,9 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     spells: { lightning: 1, freeze: 1 },
     overCool: 0,
   };
+  const pv = powerPreview(day, c);
+  st.inletLoad = pv.loaded;
+  st.plateTrap = pv.plateTrap;
   refreshField(st);
   return st;
 }
@@ -169,7 +176,7 @@ function hitWall(st: SimState, k: number, amount: number, events: SimEvent[]): v
 /** A zombie that burst this step: what comes out of it, where (added once the traps have acted). */
 interface Birth {
   split?: { type: string; count: number };
-  acid?: { range: number; wear: number; wire: number };
+  acid?: { range: number; wear: number; wire: number; pool: number };
   x: number;
   y: number;
   wary: number;
@@ -435,6 +442,11 @@ export function step(st: SimState): SimEvent[] {
     }
     events.push({ type: 'split', x: b.x, y: b.y, ids });
   }
+  // 4c. acid on the ground goes on eating, once a second
+  if (st.pools.length) {
+    for (const p of st.pools) if (--p.left % STEPS_PER_SECOND === 0) corrode(st, ctx, p, events);
+    st.pools = st.pools.filter((p) => p.left > 0);
+  }
 
   // 5. move (screams, burning and the other abilities first)
   screams(st, events);
@@ -450,41 +462,84 @@ export function step(st: SimState): SimEvent[] {
   return events;
 }
 
+const NO_POWER: PowerIn = { c: 0, t: 0 };
+const most = (a: PowerIn, b: PowerIn): PowerIn => ({ c: Math.max(a.c, b.c), t: Math.max(a.t, b.t) });
+// (scratch, for one plate's flood at a time)
+const plateC = new Uint8Array(TILE_COUNT);
+const plateT = new Uint8Array(TILE_COUNT);
+
+/** The plate a part's output comes from: itself if it's one, the one a chip is passing on, else 0. */
+function plateOf(p: SimPart): number {
+  if (hasPartDef(p.type) && partDef(p.type).oneTrap) return p.id;
+  return p.output?.inlet ? 0 : (p.output?.plate ?? 0);
+}
+
 function runFlood(st: SimState): void {
-  // Inlet-made and sensor-made power flood separately, so the inlet's load can be capped.
+  // Inlet-made and sensor-made power flood separately, so the inlet's load can be capped;
+  // and each pressure plate's (and what chips pass on of it) by itself, as it runs one trap.
   const sources: Source[] = [{ k: key(st.day.inlet.x, st.day.inlet.y), layer: 'c', strength: INLET_STRENGTH, inlet: true }];
-  for (const p of st.parts) if (p.output) sources.push(...partSources(p, p.output));
+  const plates = new Map<number, Source[]>();
+  for (const p of st.parts) {
+    p.plate = NO_POWER;
+    if (!p.output) continue;
+    const own = partSources(p, p.output);
+    const plate = plateOf(p);
+    if (!plate) sources.push(...own);
+    else if (plates.has(plate)) (plates.get(plate) as Source[]).push(...own);
+    else plates.set(plate, own);
+  }
   // Wires zombies have trampled pass on less (strength scales with what's left of the tile).
   const wear = { hp: st.wireHp, max: WIRE_HP };
   flood(st.wire, sources.filter((s) => !s.inlet), st.sensC, st.sensT, wear);
   flood(st.wire, sources.filter((s) => s.inlet), st.inletC, st.inletT, wear);
+  const load = new Set(st.inletLoad);
+  for (const p of st.parts) {
+    const def = hasPartDef(p.type) ? partDef(p.type) : null;
+    const s = def?.sensorOnly ? NO_POWER : partInput(p, st.sensC, st.sensT);
+    p.sens = s;
+    p.plateId = 0;
+    if (def?.sensorOnly || (def?.kind === 'action' && !load.has(p.id))) p.input = s;
+    else p.input = most(s, partInput(p, st.inletC, st.inletT));
+  }
+  for (const [id, own] of plates) {
+    flood(st.wire, own, plateC, plateT, wear);
+    for (const p of st.parts) {
+      if (!hasPartDef(p.type)) continue;
+      const kind = partDef(p.type).kind;
+      if (kind === 'trigger' || (kind === 'action' && st.plateTrap[id] !== p.id)) continue;
+      const s = partInput(p, plateC, plateT);
+      if (!s.c && !s.t) continue;
+      // a chip that other power reaches passes that on; else this plate's
+      if (kind === 'chip' && !p.input.c && !p.input.t) p.plateId = id;
+      p.plate = most(p.plate, s);
+      p.sens = most(p.sens, s);
+      p.input = most(p.input, s);
+    }
+    for (let k = 0; k < TILE_COUNT; k++) {
+      if ((plateC[k] as number) > (st.sensC[k] as number)) st.sensC[k] = plateC[k] as number;
+      if ((plateT[k] as number) > (st.sensT[k] as number)) st.sensT[k] = plateT[k] as number;
+    }
+  }
   for (let k = 0; k < TILE_COUNT; k++) {
     st.powerC[k] = Math.max(st.sensC[k] as number, st.inletC[k] as number);
     st.powerT[k] = Math.max(st.sensT[k] as number, st.inletT[k] as number);
-  }
-  const load = new Set(st.inletLoad);
-  for (const p of st.parts) {
-    const s = partInput(p, st.sensC, st.sensT);
-    p.sens = s;
-    const action = hasPartDef(p.type) && partDef(p.type).kind === 'action';
-    if (action && !load.has(p.id)) p.input = s;
-    else {
-      const i = partInput(p, st.inletC, st.inletT);
-      p.input = { c: Math.max(s.c, i.c), t: Math.max(s.t, i.t) };
-    }
   }
   // Touching: a plate, lever, battery or repeater right beside a trap powers it
   // with no wire between (one less than its strength), like redstone.
   for (const p of st.parts) {
     if (!p.output) continue;
+    const plate = plateOf(p);
     for (const src of partSources(p, p.output)) {
       if (src.inlet) continue; // inlet power always goes through wire (and its 3-part limit)
       const v = Math.max(0, src.strength - 1);
+      const got = src.layer === 'c' ? { c: v, t: 0 } : { c: 0, t: v };
       for (const n of src.to !== undefined ? [src.to] : neighbours4(src.k)) {
         const i = st.partAt[n] ?? -1;
         const q = i >= 0 ? st.parts[i] : undefined;
         if (!q || q === p || !hasPartDef(q.type) || partDef(q.type).kind !== 'action') continue;
-        q.input = src.layer === 'c' ? { c: Math.max(q.input.c, v), t: q.input.t } : { c: q.input.c, t: Math.max(q.input.t, v) };
+        if (plate ? st.plateTrap[plate] !== q.id : partDef(q.type).sensorOnly) continue;
+        if (plate) q.plate = most(q.plate, got);
+        q.input = most(q.input, got);
       }
     }
   }
@@ -666,17 +721,35 @@ function abilities(st: SimState, ctx: SimCtx, events: SimEvent[]): void {
   }
 }
 
-/** Where a blink lands: `tiles` ahead along its path, never within 3 tiles of the house (null: nowhere to go). */
+/**
+ * Where a blink lands: `tiles` ahead along its path, never within 3 tiles of the house
+ * (null: nowhere to go). It knows where they died: it takes the way round like the wary
+ * do, never lands on a tile one died on, nor (once any has died) on a trap. Then it
+ * lands one further or one short instead, or doesn't go.
+ */
 function blinkTo(st: SimState, z: Zombie, tiles: number): [number, number] | null {
   let x = Math.floor(z.x);
   let y = Math.floor(z.y);
-  let moved = 0;
-  for (; moved < tiles; moved++) {
-    const n = nextTile(st.field, st.wallHp, x, y);
+  const path: [number, number][] = [];
+  for (let i = 0; i <= tiles; i++) {
+    const n = nextTile(st.wfield, st.wallHp, x, y) ?? nextTile(st.field, st.wallHp, x, y);
     if (!n || Math.max(Math.abs(n[0] - st.house.x), Math.abs(n[1] - st.house.y)) < 3) break;
     [x, y] = n;
+    path.push(n);
   }
-  return moved === tiles ? [x + 0.5, y + 0.5] : null;
+  const trap = (k: number) => {
+    const p = st.parts[st.partAt[k] ?? -1];
+    return !!p && !p.s.worn && hasPartDef(p.type) && partDef(p.type).kind === 'action';
+  };
+  // somewhere no one has died near, if there is one; else just not the spot itself
+  // (a tile feared DEATH_FEAR is one they died on, its neighbours get half)
+  for (const fear of [0, DEATH_FEAR - 1])
+    for (const n of [tiles, tiles + 1, tiles - 1]) {
+      const t = path[n - 1];
+      const k = t ? key(t[0], t[1]) : -1;
+      if (t && (st.danger[k] ?? 0) <= fear && !(st.stats.killed > 0 && trap(k))) return [t[0] + 0.5, t[1] + 0.5];
+    }
+  return null;
 }
 
 function chew(st: SimState, ctx: SimCtx, z: Zombie, c: NonNullable<ReturnType<typeof zombieDef>['chew']>, events: SimEvent[]): void {
@@ -706,32 +779,46 @@ function chew(st: SimState, ctx: SimCtx, z: Zombie, c: NonNullable<ReturnType<ty
   if ((z.ext.bites ?? 0) >= c.max || (z.ext.stun ?? 0) > 0 || !due(z, c.rest)) return;
   const cx = Math.floor(z.x);
   const cy = Math.floor(z.y);
+  let at = -1;
   for (const [dx, dy] of [[0, 0], ...DIRS.slice(0, 4)] as [number, number][]) {
     const x = cx + dx;
     const y = cy + dy;
     if (x < 0 || y < 0 || x >= GRID || y >= GRID || !st.wire[key(x, y)]) continue;
-    z.ext.chewing = c.steps;
-    z.ext.chewAt = key(x, y);
-    events.push({ type: 'ability', name: 'chew', id: z.id, x: z.x, y: z.y, tx: x + 0.5, ty: y + 0.5 });
-    return;
+    if (at < 0 || (st.wireHp[key(x, y)] as number) > (st.wireHp[at] as number)) at = key(x, y);
   }
+  if (at < 0) return;
+  z.ext.chewing = c.steps;
+  z.ext.chewAt = at;
+  events.push({ type: 'ability', name: 'chew', id: z.id, x: z.x, y: z.y, tx: (at % GRID) + 0.5, ty: Math.floor(at / GRID) + 0.5 });
 }
 
-/** A bloater's insides: traps near it corrode, and wires. */
-function burstAcid(st: SimState, ctx: SimCtx, x: number, y: number, a: { range: number; wear: number; wire: number }, events: SimEvent[]): void {
-  const near = (tx: number, ty: number) => Math.hypot(tx + 0.5 - x, ty + 0.5 - y) <= a.range;
+type Acid = { x: number; y: number; r: number; wear: number; wire: number };
+
+/** A bloater's insides: a splash over the traps and wires near it, and a pool that goes on eating them. */
+function burstAcid(st: SimState, ctx: SimCtx, x: number, y: number, a: { range: number; wear: number; wire: number; pool: number }, events: SimEvent[]): void {
+  events.push({ type: 'ability', name: 'acid', id: 0, x, y, r: a.range });
+  const pool = { x, y, r: a.range, left: a.pool * STEPS_PER_SECOND + 1, wear: a.wear, wire: a.wire };
+  corrode(st, ctx, pool, events);
+  st.pools.push(pool);
+}
+
+/** Everything the acid is on loses some of its durability. */
+function corrode(st: SimState, ctx: SimCtx, a: Acid, events: SimEvent[]): void {
+  const near = (tx: number, ty: number) => Math.hypot(tx + 0.5 - a.x, ty + 0.5 - a.y) <= a.r;
   for (const p of st.parts) {
     const dur = hasPartDef(p.type) ? partDef(p.type).durability : undefined;
-    if (dur && near(p.x, p.y)) ctx.wear(p, dur * a.wear);
+    if (!dur || p.s.worn || !near(p.x, p.y)) continue;
+    ctx.wear(p, dur * a.wear);
+    events.push({ type: 'corrode', x: p.x, y: p.y, f: a.wear, wire: false });
   }
   for (let k = 0; k < TILE_COUNT; k++) {
     if (!st.wire[k] || !near(k % GRID, Math.floor(k / GRID))) continue;
     st.wireHp[k] = (st.wireHp[k] ?? 0) - a.wire;
+    events.push({ type: 'corrode', x: k % GRID, y: Math.floor(k / GRID), f: a.wire / WIRE_HP, wire: true });
     if ((st.wireHp[k] as number) > 0) continue;
     st.wire[k] = 0;
     events.push({ type: 'wireBroken', x: k % GRID, y: Math.floor(k / GRID), live: (st.powerC[k] ?? 0) > 0 || (st.powerT[k] ?? 0) > 0 });
   }
-  events.push({ type: 'ability', name: 'acid', id: 0, x, y, r: a.range });
 }
 
 function steer(z: Zombie, tx: number, ty: number, stepLen: number, turn: number): void {
@@ -973,6 +1060,8 @@ export function powerPreview(
   loaded: number[];
   leverPowered: number[];
   otherFed: number[];
+  plateTrap: Record<number, number>;
+  plateOver: number[];
 } {
   const wire = new Uint8Array(TILE_COUNT);
   for (const w of c.wires) wire[key(w.x, w.y)] = 1;
@@ -1015,7 +1104,8 @@ export function powerPreview(
   const shown = settle(true);
   const fromInlet = levers.length ? settle(false) : shown;
   const inputs = new Map<number, PowerIn>();
-  for (const p of all) inputs.set(p.id, partInput(p, shown.powerC, shown.powerT));
+  const only = (p: { type: string }) => hasPartDef(p.type) && !!partDef(p.type).sensorOnly;
+  for (const p of all) inputs.set(p.id, only(p) ? { c: 0, t: 0 } : partInput(p, shown.powerC, shown.powerT));
   // what touches what: action parts right beside a source part
   const at = new Map(all.map((p) => [key(p.x, p.y), p]));
   const touching = (src: { x: number; y: number; rot: number; type: string }) =>
@@ -1023,8 +1113,9 @@ export function powerPreview(
       .flatMap((q) => (q.to !== undefined ? [q.to] : neighbours4(q.k)))
       .map((n) => at.get(n))
       .filter((q): q is (typeof all)[number] => !!q && hasPartDef(q.type) && partDef(q.type).kind === 'action');
+  const touched = (src: { x: number; y: number; rot: number; type: string }) => touching(src).filter((q) => !only(q));
   for (const l of levers)
-    for (const q of touching(l)) {
+    for (const q of touched(l)) {
       const cur = inputs.get(q.id) ?? { c: 0, t: 0 };
       inputs.set(q.id, { c: Math.max(cur.c, SOURCE_STRENGTH - 1), t: cur.t });
     }
@@ -1035,6 +1126,7 @@ export function powerPreview(
   const actions = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action');
   // The inlet's load: the INLET_MAX_LOAD action parts it reaches strongest (ties: placed first).
   const reach = actions
+    .filter((p) => !only(p))
     .map((p) => {
       const got = partInput(p, fromInlet.powerC, beat);
       return { id: p.id, s: Math.max(got.c, got.t), needs: partDef(p.type).needs };
@@ -1043,27 +1135,60 @@ export function powerPreview(
     .sort((a, b) => b.s - a.s || a.id - b.id);
   const loaded = reach.slice(0, INLET_MAX_LOAD).map((r) => r.id);
   // Parts a lever (not the inlet) powers: no slot needed, no limit.
-  const leverPowered: number[] = levers.flatMap((l) => touching(l).map((q) => q.id));
+  const leverPowered: number[] = levers.flatMap((l) => touched(l).map((q) => q.id));
   if (levers.length) {
     const lc = new Uint8Array(TILE_COUNT);
     const lt = new Uint8Array(TILE_COUNT);
     flood(wire, leverSources, lc, lt);
     for (const p of actions) {
       const got = partInput(p, lc, lt);
-      if (Math.max(got.c, got.t) >= partDef(p.type).needs && !leverPowered.includes(p.id)) leverPowered.push(p.id);
+      if (!only(p) && Math.max(got.c, got.t) >= partDef(p.type).needs && !leverPowered.includes(p.id)) leverPowered.push(p.id);
     }
   }
   // Parts wired to a sensor or lever (off or on): they'll get power from it, not the
   // inlet, so they don't need one of its slots.
+  const isPlate = (p: { type: string }) => hasPartDef(p.type) && !!partDef(p.type).oneTrap;
   const triggers = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'trigger');
-  const otherFed: number[] = [...new Set(triggers.flatMap((t) => touching(t).map((q) => q.id)))];
-  if (triggers.length) {
+  const free = triggers.filter((p) => !isPlate(p));
+  const otherFed: number[] = [...new Set(free.flatMap((t) => touched(t).map((q) => q.id)))];
+  if (free.length) {
     const oc = new Uint8Array(TILE_COUNT);
     const ot = new Uint8Array(TILE_COUNT);
-    flood(wire, triggers.flatMap((p) => partSources(p, { layer: 'c', strength: SOURCE_STRENGTH })), oc, ot);
-    for (const p of actions) if (partInput(p, oc, ot).c > 0 && !otherFed.includes(p.id)) otherFed.push(p.id);
+    flood(wire, free.flatMap((p) => partSources(p, { layer: 'c', strength: SOURCE_STRENGTH })), oc, ot);
+    for (const p of actions) if (!only(p) && partInput(p, oc, ot).c > 0 && !otherFed.includes(p.id)) otherFed.push(p.id);
   }
-  return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered, otherFed };
+  // Each plate runs one trap: of those its power gets to (through wire, repeaters, or
+  // touching), one that nothing else runs yet, then the one it reaches strongest (ties:
+  // placed first).
+  const plateTrap: Record<number, number> = {};
+  const reached = new Set<number>();
+  const taken = new Set<number>();
+  const pc = new Uint8Array(TILE_COUNT);
+  const pt = new Uint8Array(TILE_COUNT);
+  for (const plate of triggers.filter(isPlate).sort((a, b) => a.id - b.id)) {
+    const on = [plate];
+    const strength = new Map<number, number>();
+    const reach1 = (id: number, v: number) => strength.set(id, Math.max(strength.get(id) ?? 0, v));
+    for (let n = 0; n < on.length; n++) {
+      const src = on[n] as (typeof on)[number];
+      flood(wire, partSources(src, { layer: 'c', strength: SOURCE_STRENGTH }), pc, pt);
+      for (const p of chips) if (!on.includes(p) && partInput(p, pc, pt).c > 0) on.push(p);
+      for (const p of actions) reach1(p.id, partInput(p, pc, pt).c);
+      for (const q of touching(src)) reach1(q.id, SOURCE_STRENGTH - 1);
+    }
+    const rank = (p: (typeof actions)[number]) => (taken.has(p.id) ? 2 : 0) + (loaded.includes(p.id) || otherFed.includes(p.id) ? 1 : 0);
+    const can = actions.filter((p) => (strength.get(p.id) ?? 0) >= Math.max(1, partDef(p.type).needs));
+    for (const p of can) reached.add(p.id);
+    can.sort((a, b) => rank(a) - rank(b) || (strength.get(b.id) as number) - (strength.get(a.id) as number) || a.id - b.id);
+    const best = can[0];
+    if (!best) continue;
+    plateTrap[plate.id] = best.id;
+    taken.add(best.id);
+  }
+  // Traps on a plate's wire that no plate has power left for.
+  const plateOver = [...reached].filter((id) => !taken.has(id) && !otherFed.includes(id) && !loaded.includes(id));
+  for (const id of taken) if (!otherFed.includes(id)) otherFed.push(id);
+  return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered, otherFed, plateTrap, plateOver };
 }
 
 // ---- hashing (determinism goldens) ------------------------------------------

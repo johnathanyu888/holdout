@@ -72,6 +72,7 @@ export interface WireWear {
 /** Floods one layer into `out` (cleared first). Bucket queue from the strongest down. */
 export function floodLayer(wire: Uint8Array, sources: readonly Source[], out: Uint8Array, wear?: WireWear): void {
   out.fill(0);
+  if (!sources.length) return;
   const buckets: number[][] = Array.from({ length: MAX_STRENGTH + 1 }, () => []);
   const relax = (n: number, v0: number) => {
     // a damaged wire tile carries less: its strength scales with what's left of it

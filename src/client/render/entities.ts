@@ -28,6 +28,7 @@ import { JOIN_SCALE, PART_SCALE, TEX } from '../core/assets';
 import { partView } from '../views/registry';
 import { maskOf, wallSprite, wireSprite } from './autotile';
 import { DEPTH } from './layers';
+import { drawReach, glowTexture, reachColour, reaches } from './reach';
 
 /** Wire damage is baked at this many texture px per world px (crisp when zoomed in). */
 const WIRE_DMG_RES = 2;
@@ -162,6 +163,10 @@ function lerpColour(a: number, b: number, t: number): number {
   return ch(16) | ch(8) | ch(0);
 }
 
+/** How long a snapped wire flashes before it's gone. */
+const SNAP_SECONDS = 1.1;
+const NONE: Set<number> = new Set();
+
 interface Stub {
   sprite: Phaser.GameObjects.Image;
   /** Tile key of the wire it continues (its power is what it shows). */
@@ -201,9 +206,12 @@ export class EntityLayer {
   private readonly wireDmgRT: Phaser.GameObjects.RenderTexture;
   /** What the wire damage was last drawn from (it's only redrawn when this changes). */
   private wireDmgSig = '';
-  /** Wires that have carried power at some point this raid (for telling a cut circuit from an idle one). */
-  private readonly everLive = new Set<number>();
-  private everLiveSim: SimState | null = null;
+  /** Wires cut off by a snapped one, still standing (the scene fills this in): they glow red. */
+  readonly cut = new Set<number>();
+  /** Wires that snapped this raid, and when (they flash, then they're gone). */
+  private readonly snapped = new Map<number, number>();
+  /** Which wires the joins were last drawn for (those standing). */
+  private wireJoins = 'all';
   private sparks: { x: number; y: number; until: number; seed: number }[] = [];
   /** Cracks drawn over parts as they wear out (raid only), by part id. */
   private readonly cracks = new Map<number, Phaser.GameObjects.Graphics>();
@@ -304,6 +312,9 @@ export class EntityLayer {
     const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < GRID && y < GRID;
     const linked = (x: number, y: number) => inGrid(x, y) && (wireSet.has(key(x, y)) || linkSet.has(key(x, y)));
     this.wireMask.clear();
+    this.wireJoins = 'all';
+    this.snapped.clear();
+    this.cut.clear();
     this.syncTiles(this.wires, c.wires, (w, s) => {
       const mask = maskOf(w.x, w.y, linked);
       this.wireMask.set(key(w.x, w.y), mask);
@@ -469,60 +480,42 @@ export class EntityLayer {
     }
   }
 
-  /**
-   * Circuits a snapped wire has cut (raid only): every wire joined to a broken
-   * tile that carried power earlier this raid and carries none now (the whole
-   * stretch, plus the snapped tiles themselves), and the parts touching them.
-   * A plate's circuit sitting idle between zombies isn't cut: only stretches
-   * next to a break count.
-   */
-  private deadCircuit(sim: SimState | null, powerC?: Uint8Array, powerT?: Uint8Array): { wires: Set<number>; parts: Set<number> } {
-    const wires = new Set<number>();
-    const parts = new Set<number>();
-    if (!sim) {
-      this.everLive.clear();
-      this.everLiveSim = null;
-      return { wires, parts };
-    }
-    if (sim !== this.everLiveSim) {
-      this.everLive.clear();
-      this.everLiveSim = sim;
-    }
-    const strength = (k: number) => Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0);
-    const broken: number[] = [];
-    for (const k of this.wireMask.keys()) {
-      if (!sim.wire[k]) broken.push(k);
-      else if (strength(k) > 0) this.everLive.add(k);
-    }
-    if (!broken.length) return { wires, parts };
-    const N = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const;
-    const near = (k: number) => N.map(([dx, dy]) => [(k % GRID) + dx, Math.floor(k / GRID) + dy] as const).filter(([x, y]) => x >= 0 && y >= 0 && x < GRID && y < GRID).map(([x, y]) => key(x, y));
-    const seen = new Set<number>();
-    for (const b of broken) {
-      for (const start of near(b)) {
-        if (seen.has(start) || !this.wireMask.has(start) || !sim.wire[start]) continue;
-        // the intact stretch on this side of the break
-        const group = [start];
-        seen.add(start);
-        for (let i = 0; i < group.length; i++)
-          for (const n of near(group[i] as number))
-            if (!seen.has(n) && this.wireMask.has(n) && sim.wire[n]) {
-              seen.add(n);
-              group.push(n);
-            }
-        if (group.some((k) => strength(k) > 0) || !group.some((k) => this.everLive.has(k))) continue;
-        for (const k of group) wires.add(k);
-        wires.add(b);
+  /** The parts on a cut-off stretch of wire (they glow red with it). */
+  private cutParts(sim: SimState | null): Set<number> {
+    if (!sim) this.cut.clear();
+    if (!sim || !this.cut.size) return NONE;
+    return new Set(sim.parts.filter((p) => SIDES.some(([dx, dy]) => this.cut.has(key(p.x + dx, p.y + dy)))).map((p) => p.id));
+  }
+
+  /** Wires re-join round the ones that have gone, so none points at a gap (raid only). */
+  private rejoinWires(sim: SimState | null, time: number): void {
+    const c = this.c;
+    if (!c) return;
+    if (!sim) this.snapped.clear();
+    else for (const k of this.wires.keys()) if (!sim.wire[k] && !this.snapped.has(k)) this.snapped.set(k, time);
+    const gone = [...this.snapped].filter(([, t]) => time - t >= SNAP_SECONDS).map(([k]) => k);
+    const sig = gone.length ? gone.join(',') : 'all';
+    if (sig === this.wireJoins) return;
+    this.wireJoins = sig;
+    const out = new Set(gone);
+    const set = new Set([
+      ...c.wires.map((w) => key(w.x, w.y)).filter((k) => !out.has(k)),
+      key(this.day.inlet.x, this.day.inlet.y),
+      ...c.parts.map((p) => key(p.x, p.y)),
+      ...(this.day.fixtures ?? []).map((f) => key(f.x, f.y)),
+    ]);
+    const has = (x: number, y: number) => x >= 0 && y >= 0 && x < GRID && y < GRID && set.has(key(x, y));
+    for (const w of c.wires) {
+      const k = key(w.x, w.y);
+      if (out.has(k)) {
+        this.wireMask.delete(k);
+        continue;
       }
+      const mask = maskOf(w.x, w.y, has);
+      this.wireMask.set(k, mask);
+      const { frame, turns } = wireSprite(mask);
+      this.wires.get(k)?.setFrame(frame).setAngle(turns * 90);
     }
-    if (wires.size)
-      for (const p of sim.parts) if (near(key(p.x, p.y)).some((k) => wires.has(k) && sim.wire[k])) parts.add(p.id);
-    return { wires, parts };
   }
 
   /** Per-frame powered look. Pass the sim during a raid, null in build mode. */
@@ -542,20 +535,27 @@ export class EntityLayer {
       }
       powerT = t;
     }
-    const dead = this.deadCircuit(sim, powerC, powerT);
+    this.rejoinWires(sim, time);
+    const cutParts = this.cutParts(sim);
     const redPulse = 0.5 + 0.5 * Math.sin(time * 5);
     const RED = lerpColour(0xa8322a, 0xff5a4a, redPulse);
     const wireLook = (s: Phaser.GameObjects.Image, k: number) => {
       const strength = Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0);
-      // part of a circuit a snapped wire just cut off: the whole of it glows red
-      if (dead.wires.has(k)) {
-        s.setTint(RED).setAlpha(sim && !sim.wire[k] ? 0.9 : 1);
+      // it snapped: it flashes, white and red, and then it's gone
+      const t0 = this.snapped.get(k);
+      if (t0 !== undefined) {
+        const f = (time - t0) / SNAP_SECONDS;
+        if (f >= 1) s.setVisible(false);
+        else {
+          const on = 0.5 - 0.5 * Math.cos(f * Math.PI * 2 * 5);
+          s.setVisible(true).setTintFill(lerpColour(0xff2b22, 0xfff6d8, on)).setAlpha((0.35 + 0.65 * on) * (f > 0.75 ? (1 - f) / 0.25 : 1));
+        }
         return;
       }
-      // Raid: a wire zombies have walked through is broken (charred, see-through);
-      // a worn one darkens as it goes.
-      if (sim && this.wires.has(k) && !sim.wire[k]) {
-        s.setTint(0x6a5040).setAlpha(0.9);
+      s.setVisible(true);
+      // part of a circuit a snapped wire just cut off: it glows red
+      if (this.cut.has(k)) {
+        s.setTint(RED).setAlpha(1);
         return;
       }
       const worn = sim && this.wires.has(k) ? 1 - (sim.wireHp[k] ?? WIRE_HP) / WIRE_HP : 0;
@@ -644,7 +644,7 @@ export class EntityLayer {
       else s.setTint(powered || sp?.active ? 0xffffff : 0xb8b8b8);
       this.showWear(part.id, s, sp && def?.durability ? (sp.s.wear ?? 0) / def.durability : 0, time);
       // on a cut circuit: red with it
-      if (dead.parts.has(part.id) && !powered) s.setTint(RED);
+      if (cutParts.has(part.id) && !powered) s.setTint(RED);
       // overcharged: a hot gold pulse
       if (sp && (sp.s.over ?? 0) > 0) {
         const k = 0.5 + 0.5 * Math.sin(time * 20);
@@ -696,9 +696,9 @@ export class EntityLayer {
 
   /**
    * Wires zombies have walked over look it: scuffed dirt first, then the cable's
-   * insulation splits (dark cuts with frayed copper strands poking out), and a
-   * broken wire is cut clean through, with a scorch mark and splayed ends. A badly
-   * damaged wire that still carries power spits the odd spark.
+   * insulation splits (dark cuts with frayed copper strands poking out). A badly
+   * damaged wire that still carries power spits the odd spark. A broken one is gone,
+   * but for a scorch mark.
    */
   private drawWireDamage(
     sim: { wire: Uint8Array; wireHp: Int16Array } | null | undefined,
@@ -715,7 +715,8 @@ export class EntityLayer {
     const half = TILE / 2;
     // how worn each wire looks, to a twentieth; sparks still roll every frame
     let sig = '';
-    for (const [k, mask] of this.wireMask) {
+    const all = new Map([...[...this.snapped.keys()].map((k) => [k, 0] as const), ...this.wireMask]);
+    for (const [k, mask] of all) {
       const broken = !sim.wire[k];
       const f = broken ? 1 : 1 - Math.max(0, sim.wireHp[k] ?? WIRE_HP) / WIRE_HP;
       if (f < 0.08) continue;
@@ -744,7 +745,7 @@ export class EntityLayer {
       const v = Math.sin(k * 12.9898 + i * 78.233) * 43758.5453;
       return v - Math.floor(v);
     };
-    for (const [k, mask] of this.wireMask) {
+    for (const [k, mask] of all) {
       const broken = !sim.wire[k];
       const f = broken ? 1 : 1 - Math.max(0, sim.wireHp[k] ?? WIRE_HP) / WIRE_HP;
       if (f < 0.08) continue;
@@ -752,30 +753,30 @@ export class EntityLayer {
       const arms = ARMS.filter(([bit]) => mask & bit);
       if (!arms.length) arms.push([0, 1, 0]);
       // scuffs: muddy footprints across the tile
-      const scuffs = Math.min(5, 1 + Math.floor(f * 6));
+      const scuffs = broken ? 3 : Math.min(5, 1 + Math.floor(f * 6));
       for (let i = 0; i < scuffs; i++) {
         const sx = c.x + (rnd(k, i) - 0.5) * TILE * 0.7;
         const sy = c.y + (rnd(k, i + 9) - 0.5) * TILE * 0.7;
         g.fillStyle(0x3b2a1c, 0.18 + 0.2 * f).fillEllipse(sx, sy, 9 + 5 * rnd(k, i + 3), 5 + 3 * rnd(k, i + 4));
       }
       // cuts along the cable: one at 35% worn, two at 65%
-      const cuts = broken ? 1 : f > 0.65 ? 2 : f > 0.35 ? 1 : 0;
+      const cuts = broken ? 0 : f > 0.65 ? 2 : f > 0.35 ? 1 : 0;
       for (let i = 0; i < cuts; i++) {
         const [, ax, ay] = arms[Math.floor(rnd(k, 20 + i) * arms.length)] as [number, number, number];
-        const along = broken ? 0.18 : 0.22 + 0.5 * rnd(k, 30 + i);
+        const along = 0.22 + 0.5 * rnd(k, 30 + i);
         const px = c.x + ax * half * along;
         const py = c.y + ay * half * along;
         // across the cable
         const nx = -ay;
         const ny = ax;
-        const w = broken ? 9 : 4 + 3 * f;
+        const w = 4 + 3 * f;
         // the split in the insulation
         g.fillStyle(0x16100c, 0.95).fillRect(px - Math.abs(ax) * w / 2 - Math.abs(nx) * 9, py - Math.abs(ay) * w / 2 - Math.abs(ny) * 9, Math.abs(ax) * w + Math.abs(nx) * 18, Math.abs(ay) * w + Math.abs(ny) * 18);
         // frayed copper strands poking out of both lips of the cut
         for (let j = 0; j < 5; j++) {
           const o = (j - 2) * 3;
           const side = j % 2 ? 1 : -1;
-          const len = 4 + 5 * rnd(k, 40 + i * 7 + j) + (broken ? 4 : 0);
+          const len = 4 + 5 * rnd(k, 40 + i * 7 + j);
           const bx0 = px + nx * o + ax * side * (w / 2);
           const by0 = py + ny * o + ay * side * (w / 2);
           const spread = (rnd(k, 50 + j) - 0.5) * 1.4;
@@ -879,13 +880,14 @@ export class EntityLayer {
   }
   private rangeG: Phaser.GameObjects.Graphics | null = null;
   private rangeFx: Phaser.GameObjects.Graphics | null = null;
+  /** The glow under each reaching trap, in its colour. */
+  private readonly reachGlows = new Map<number, Phaser.GameObjects.Image>();
   /** Action parts with enough power this frame (only these show a range circle). */
   private readonly poweredIds = new Set<number>();
 
   /**
-   * Range circles for ranged parts (e.g. the Tesla coil): a white, see-through
-   * disc showing how far it reaches. Only drawn while the part is powered and
-   * working; faint normally, brighter and breathing when selected.
+   * What each reaching trap covers (see reach.ts): drawn while it's powered, or selected.
+   * The selected one stands out and the others fade back.
    */
   private drawRanges(sel: { x: number; y: number } | null, time: number): void {
     this.rangeG ??= this.scene.add.graphics().setDepth(DEPTH.parts - 50);
@@ -894,26 +896,36 @@ export class EntityLayer {
     const fx = this.rangeFx;
     g.clear();
     fx.clear();
-    for (const p of this.allParts) {
-      const range = hasPartDef(p.type) ? partDef(p.type).range : undefined;
-      if (!range || !this.poweredIds.has(p.id)) continue;
+    const list = this.allParts.filter((p) => reaches(p.type));
+    const picked = list.some((p) => sel && sel.x === p.x && sel.y === p.y);
+    for (const [id, glow] of this.reachGlows)
+      if (!list.some((p) => p.id === id)) {
+        glow.destroy();
+        this.reachGlows.delete(id);
+      }
+    list.forEach((p, i) => {
       const selected = !!sel && sel.x === p.x && sel.y === p.y;
+      const powered = this.poweredIds.has(p.id);
+      let glow = this.reachGlows.get(p.id);
+      glow?.setVisible(powered || selected);
+      if (!powered && !selected) return;
       const c = tileToWorld(p.x, p.y);
-      const r = range * TILE;
-      const boost = selected ? 1.6 : 1;
-      // The reach itself: a faint disc and rim, always there.
-      g.fillStyle(0xffffff, 0.04 * boost).fillCircle(c.x, c.y, r);
-      g.lineStyle(selected ? 2.5 : 1.5, 0xffffff, 0.22 * boost).strokeCircle(c.x, c.y, r);
-      // A pulse: a see-through disc that widens from the part out to the rim, then
-      // starts again (each part offset a little so they don't beat in step).
-      const period = 1.7;
-      const k = (((time + p.id * 0.37) % period) + period) % period / period;
-      const e = 1 - (1 - k) ** 3;
-      const fade = k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25;
-      g.fillStyle(0xffffff, 0.09 * fade * boost).fillCircle(c.x, c.y, r * e);
-      g.lineStyle(2, 0xffffff, 0.45 * fade * boost).strokeCircle(c.x, c.y, r * e);
-      if (p.type === 'tesla_coil') this.drawRimArcs(fx, c.x, c.y, r, time, p.id, boost);
-    }
+      const k = selected ? 1.6 : picked ? 0.45 : 1;
+      drawReach(g, { type: p.type, x: c.x, y: c.y, rot: p.rot, colour: reachColour(i), k, time, id: p.id });
+      // the trap itself breathes a soft glow of its colour
+      if (!glow) {
+        glow = this.scene.add.image(c.x, c.y, glowTexture(this.scene));
+        this.reachGlows.set(p.id, glow);
+      }
+      const breath = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 1.3);
+      glow
+        .setPosition(c.x, c.y)
+        .setTint(reachColour(i))
+        .setDepth(DEPTH.parts - 48)
+        .setScale(0.86 + 0.16 * breath)
+        .setAlpha((0.4 + 0.4 * breath) * Math.min(1.2, k));
+      if (p.type === 'tesla_coil' && powered) this.drawRimArcs(fx, c.x, c.y, (partDef(p.type).range ?? 0) * TILE, time, p.id, k);
+    });
   }
 
   /**
@@ -979,6 +991,7 @@ export class EntityLayer {
     for (const g of this.cracks.values()) g.destroy();
     this.wireDmg.destroy();
     this.wireDmgRT.destroy();
+    for (const g of this.reachGlows.values()) g.destroy();
     this.rangeG?.destroy();
     this.rangeFx?.destroy();
     for (const s of this.rocks.values()) s.destroy();
