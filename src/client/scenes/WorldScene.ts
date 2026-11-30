@@ -27,11 +27,14 @@ import { waveDay } from '@shared/build/generate';
 import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
 import { DEPTH, tileUnitToWorld } from '../render/layers';
+import { Quality } from '../core/quality';
+import { NightLight, duskAt } from '../render/nightLight';
 import { AmbientLayer } from '../render/ambient';
 import { addWoodsShade } from '../render/woods';
 import { ZombieLayer } from '../render/zombies';
 import { type BuildTool, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
+import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
 
 /** How long the raid's opening zoom-out takes (ms). */
@@ -61,6 +64,10 @@ export class WorldScene extends Phaser.Scene {
   /** Parts the inlet powered at the last build edit (to spot newly powered ones). */
   private poweredBefore = new Set<number>();
   private ambient!: AmbientLayer;
+  private light!: NightLight;
+  private readonly quality = new Quality();
+  /** The last sim step the raid bar was told about. */
+  private told = -1;
   private hoverG!: Phaser.GameObjects.Graphics;
   private hover: PointerInfo | null = null;
   private tool: BuildTool | null = null;
@@ -80,6 +87,8 @@ export class WorldScene extends Phaser.Scene {
   /** The guide's "only the lawn" dimming of the forest round it. */
   private coachDim: Phaser.GameObjects.Graphics | null = null;
   private nextBeat = 0;
+  /** The night's colour is off for the end card's photo. */
+  private lightOff = false;
   private readonly cleanup: (() => void)[] = [];
 
   constructor() {
@@ -110,6 +119,7 @@ export class WorldScene extends Phaser.Scene {
     this.guides = new GuideLayer(this, day);
     this.surge = new SurgeLayer(this);
     this.ambient = new AmbientLayer(this, place);
+    this.light = new NightLight(this, DEPTH.ui + 5_000);
     this.entities.sync(store.current);
 
     this.camera = new CameraController(this.cameras.main, { w: vp.w, h: vp.h }, vp.dpr);
@@ -160,6 +170,7 @@ export class WorldScene extends Phaser.Scene {
       rotate: () => this.rotate(),
       backToBuild: () => this.backToBuild(),
       restart: (keepKit) => this.restart(keepKit),
+      playNight: (n, next, trial) => this.playNight(n, next, trial),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -203,8 +214,23 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const off of this.cleanup) off();
+      this.cleanup.length = 0;
       this.router.destroy();
       this.debug.destroy();
+      // (the same scene object runs again for another night)
+      this.lightOff = false;
+      this.told = -1;
+      this.raid = null;
+      this.tool = null;
+      this.hover = null;
+      this.resultAt = null;
+      this.victoryShot = null;
+      this.breach = null;
+      this.breachG = null;
+      this.coachDim = null;
+      this.lurkers = [];
+      this.openingTimers = [];
+      this.poweredBefore = new Set();
     });
 
     // Keep the fitted lawn clear of the HUD: re-measure the panels when they change.
@@ -226,6 +252,10 @@ export class WorldScene extends Phaser.Scene {
       session.phase.set('build');
       session.clock.stop();
       this.intro();
+    } else if (session.loads > 0) {
+      // another night, from the picker: no opening again
+      this.intro();
+      session.phase.set('briefing');
     } else {
       // A normal game goes straight into the opening (the post's Play button was the way
       // in), the camera held close on the clearing at dusk.
@@ -338,6 +368,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Briefing -> Build. */
   private startBuild(): void {
+    if (session.phase.value !== 'briefing') return; // (it's moved on meanwhile: another night)
     session.phase.set('build');
     // ease back out to the whole lawn (after a lost night the camera is still on the wreck)
     this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS);
@@ -464,6 +495,22 @@ export class WorldScene extends Phaser.Scene {
       session.clock.start();
     }
     session.phase.set('build');
+  }
+
+  /** Another night: everything here goes, and the world starts again in its place (through the loader). */
+  private playNight(n: number, next: DayConfig, trial: boolean): void {
+    this.endRaidVisuals();
+    session.result.set(null);
+    session.picking.set(false);
+    session.placingHouse.set(false);
+    session.warp.set(false);
+    session.selected.set(null);
+    session.tool.set('select');
+    session.tutorial.set(null);
+    session.coach.set(null);
+    session.phase.set('boot');
+    session.loadNight(n, next, trial);
+    this.scene.start('Boot');
   }
 
   /** Start over: an empty night, back to the briefing. */
@@ -732,6 +779,8 @@ export class WorldScene extends Phaser.Scene {
     const dpr = (this.registry.get('viewport') as ViewportSize).dpr;
 
     this.camera.tick(time);
+    this.quality.frame(this.game.loop.rawDelta);
+    if (!this.lightOff) this.light.update(duskAt(phase, session.mode, session.clock.left.value, session.day.buildSeconds), delta);
     // The round is over: everything behind the result card holds still (no
     // zombies, effects, wind, leaves or animations moving) until you go on.
     if (phase === 'result') {
@@ -756,7 +805,10 @@ export class WorldScene extends Phaser.Scene {
       const rt = Math.round(this.raid.sim.tick - 1 + (this.raid.done ? 1 : this.raid.alpha)) / 10;
       if (rt >= 0 && rt !== session.raidTime.value) session.raidTime.set(rt);
       this.heartbeat(time);
-      if (events.length || this.raid.sim.tick % 5 === 0) this.publishRaid();
+      if (this.raid.sim.tick !== this.told && (events.length || this.raid.sim.tick % 5 === 0)) {
+        this.told = this.raid.sim.tick;
+        this.publishRaid();
+      }
       if (this.raid.done && phase === 'raid') {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
         else {
@@ -1087,7 +1139,11 @@ export class WorldScene extends Phaser.Scene {
     const left = sx(f.x);
     const top = sy(f.y);
     const w = sx(f.x + f.w) - left;
+    // (the photo has its own night over it)
+    this.lightOff = true;
+    this.light.hide();
     this.game.renderer.snapshot((img) => {
+      this.lightOff = false;
       if (!(img instanceof HTMLImageElement)) return;
       const out = document.createElement('canvas');
       out.width = 800;

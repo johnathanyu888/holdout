@@ -1,6 +1,6 @@
 // Texture keys and art scale for the baked assets (see scripts/bake-atlas.ts).
 
-import { FOREST_MAX, FOREST_MIN, MAP_PX } from '@shared/grid';
+import { FOREST_MAX, FOREST_MIN, LAWN_END, LAWN_ORIGIN, MAP_PX } from '@shared/grid';
 
 /** Sprites in the atlases are baked at 2x of their SVG size. */
 export const ART_SCALE = 2;
@@ -100,7 +100,9 @@ export function mapChunks(scene: string, prefix: 'map' | 'canopy' = 'map'): MapC
 }
 
 export function canopyChunks(scene: string): MapChunk[] {
-  return mapChunks(scene, 'canopy');
+  // (the chunks over the middle of the lawn have no trees: nothing to load or draw)
+  const inner = (c: MapChunk) => c.x > LAWN_ORIGIN + 100 && c.y > LAWN_ORIGIN + 100 && c.x + c.width / MAP_SCALE < LAWN_END - 100 && c.y + c.height / MAP_SCALE < LAWN_END - 100;
+  return mapChunks(scene, 'canopy').filter((c) => !inner(c));
 }
 
 /**

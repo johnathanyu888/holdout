@@ -1,6 +1,6 @@
-// "Share my result": the comment's text, made here so the player's preview and what
-// the server posts are the same words. The server makes it again from checked numbers
-// (it never posts text sent by the client).
+// "Share my result": the comment's text. It starts as a line made from the result, and
+// the player can edit it before it's posted (as them). The server tidies their words
+// (cleanShareText), and makes the line itself from checked numbers if there are none.
 
 import { dayForNight } from './demo/days';
 
@@ -67,4 +67,21 @@ export function shareText(s: ShareRequest): string {
       : `Overrun on Night ${s.night} (${name}) after ${s.seconds.toFixed(1)}s: ${s.killed}/${s.spawned} zombies down.`;
   const list = NAMES.filter(([t]) => s.built[t]).map(([t, one, many]) => `${s.built[t]} ${s.built[t] === 1 ? one : many}`);
   return list.length ? `${head}\n\nMy build: ${list.join(', ')}.` : head;
+}
+
+/** The longest comment a player can share. */
+export const SHARE_MAX = 600;
+
+/** The player's own words, tidied: no control characters, no towers of blank lines, not too long. Null if nothing's left. */
+export function cleanShareText(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const text = raw
+    .slice(0, SHARE_MAX * 4)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, SHARE_MAX)
+    .trim();
+  return text || null;
 }

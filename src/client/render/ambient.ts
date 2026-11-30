@@ -14,7 +14,7 @@ import type Phaser from 'phaser';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
 import { DEPTH } from './layers';
 
-const LEAF_KEYS = ['leaf-a', 'leaf-b', 'leaf-c', 'leaf-d'];
+export const LEAF_KEYS = ['leaf-a', 'leaf-b', 'leaf-c', 'leaf-d'];
 /** What's in the air: leaves, snowflakes, or motes that glow and drift up (fireflies, spores). */
 interface Air {
   kind: 'leaf' | 'flake' | 'mote';

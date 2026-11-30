@@ -7,7 +7,7 @@ import { context, createServer, getServerPort, reddit, redis } from '@devvit/web
 import type { OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
 import { nightNumber } from '../shared/demo/days';
-import { cleanShare, shareText } from '../shared/share';
+import { cleanShare, cleanShareText, shareText } from '../shared/share';
 import type { InitResponse, ShareResponse } from '../shared/types/api';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
@@ -28,14 +28,15 @@ api.get('/init', async (c) => {
   return c.json<InitResponse>({ userName, postId: context.postId ?? null });
 });
 
-// Shares a result as a comment on this post, once a night per player. The words are
-// made here from checked numbers, never taken from the client.
+// Shares a result as a comment on this post, once a night per player: the player's own
+// words (they can edit the line the game makes), posted as them.
 api.post('/share', async (c) => {
   const no = (reason: string, status: 400 | 401 | 409 | 500) => c.json<ShareResponse>({ ok: false, reason }, status);
   const { postId, userId } = context;
   if (!postId) return no('There is no post to comment on.', 400);
   if (!userId) return no('Log in to Reddit to share your result.', 401);
-  const req = cleanShare(await c.req.json().catch(() => null));
+  const body: unknown = await c.req.json().catch(() => null);
+  const req = cleanShare(body);
   // (a game opened just before midnight can still share that night)
   if (!req || Math.abs(req.night - nightNumber(Date.now())) > 1) return no("That result can't be shared.", 400);
   const once = `share:${postId}:${req.night}:${userId}`;
@@ -46,7 +47,7 @@ api.post('/share', async (c) => {
     console.error(`Share check failed: ${error}`);
     return no("That didn't post. Try again in a moment.", 500);
   }
-  const text = shareText(req);
+  const text = cleanShareText((body as { text?: unknown }).text) ?? shareText(req);
   try {
     await reddit.submitComment({ id: postId, text, runAs: 'USER' });
     return c.json<ShareResponse>({ ok: true });

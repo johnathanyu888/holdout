@@ -4,8 +4,10 @@
 import { Obs } from './observable';
 
 export class PhaseClock {
-  /** Seconds left, updated by tick(). */
+  /** Whole seconds left (rounded up), updated by tick(): what the page shows, so it redraws once a second, not every frame. */
   readonly left: Obs<number>;
+  /** Seconds left, exactly. */
+  private exact: number;
   private lastNow: number | null = null;
   private running = false;
   /** Held still for a moment (the veteran build being worked out): no time passes. */
@@ -15,7 +17,8 @@ export class PhaseClock {
   };
 
   constructor(seconds: number) {
-    this.left = new Obs(seconds);
+    this.exact = seconds;
+    this.left = new Obs(Math.ceil(seconds));
     document.addEventListener('visibilitychange', this.onVisibility);
   }
 
@@ -35,13 +38,18 @@ export class PhaseClock {
   }
 
   reset(seconds: number): void {
-    this.left.set(seconds);
+    this.put(seconds);
     this.lastNow = null;
   }
 
   /** Spend seconds (repairing a machine, clearing a rock). */
   spend(seconds: number): void {
-    this.left.set(Math.max(0, this.left.value - seconds));
+    this.put(Math.max(0, this.exact - seconds));
+  }
+
+  private put(seconds: number): void {
+    this.exact = seconds;
+    this.left.set(Math.ceil(seconds));
   }
 
   /** Call every frame. Returns true the frame it reaches 0. */
@@ -51,9 +59,9 @@ export class PhaseClock {
       return false;
     }
     if (this.lastNow !== null) {
-      const before = this.left.value;
+      const before = this.exact;
       const next = Math.max(0, before - (now - this.lastNow) / 1000);
-      this.left.set(next);
+      this.put(next);
       if (before > 0 && next === 0) {
         this.running = false;
         this.lastNow = now;

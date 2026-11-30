@@ -286,7 +286,6 @@ export const AROUND: Record<string, Surroundings> = {
     ],
     marks: [
       { x: 118, y: 128, svg: group([0, 0, deck(206, 160, '#8A6A44', '#6A4E30')], [-8, -10, gable(150, 104, MOSS, chimney(44, 24))]), clear: 150, tall: true, rot: -6 },
-      { x: 120, y: 1060, svg: deck(150, 40, '#9A7A50', '#6A4E30'), clear: 60, rot: -14 },
       { x: 84, y: 1190, svg: boat, clear: 60, rot: 70 },
       { x: 1446, y: 190, svg: gator, clear: 60, rot: 82 },
       { x: 1410, y: 700, svg: pool(92, 78, ...MURK) + pads(5), clear: 115 },

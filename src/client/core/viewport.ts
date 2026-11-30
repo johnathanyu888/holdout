@@ -6,6 +6,17 @@ import type Phaser from 'phaser';
 
 export const VIEWPORT_EVENT = 'holdout:viewport';
 export const MAX_DPR = 2;
+/** The sharpest the canvas draws right now (lowered on devices that can't keep up: see core/quality.ts). */
+let dprCap = MAX_DPR;
+let reapply: () => void = () => {};
+
+export function getDprCap(): number {
+  return dprCap;
+}
+export function setDprCap(cap: number): void {
+  dprCap = cap;
+  reapply();
+}
 
 export interface ViewportSize {
   /** CSS pixels. */
@@ -15,7 +26,7 @@ export interface ViewportSize {
 }
 
 export function measure(container: HTMLElement): ViewportSize {
-  const dpr = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
+  const dpr = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
   return {
     w: Math.max(1, Math.round(container.clientWidth)),
     h: Math.max(1, Math.round(container.clientHeight)),
@@ -36,6 +47,7 @@ export function trackViewport(game: Phaser.Game, container: HTMLElement): void {
     game.registry.set('viewport', s);
     game.events.emit(VIEWPORT_EVENT, s);
   };
+  reapply = apply;
   new ResizeObserver(apply).observe(container);
   window.addEventListener('resize', apply);
   window.visualViewport?.addEventListener('resize', apply);

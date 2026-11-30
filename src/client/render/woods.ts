@@ -30,7 +30,7 @@ const SHADES: Record<string, readonly [number, number, number]> = {
   blight: [14, 6, 28],
 };
 
-const KEY = 'woods-shade';
+export const WOODS_KEY = 'woods-shade';
 
 /** Ease-in-out over [a, b], softened toward linear so the middle doesn't drop off steeply. */
 function fade(a: number, b: number, x: number): number {
@@ -41,7 +41,7 @@ function fade(a: number, b: number, x: number): number {
 
 export function addWoodsShade(scene: Phaser.Scene, depth: number, place: string): Phaser.GameObjects.Image {
   const SHADE = SHADES[place] ?? ([8, 19, 15] as const);
-  if (!scene.textures.exists(KEY)) {
+  if (!scene.textures.exists(WOODS_KEY)) {
     const n = Math.ceil((FOREST_MAX - FOREST_MIN) / TEXEL);
     const canvas = document.createElement('canvas');
     canvas.width = n;
@@ -65,7 +65,7 @@ export function addWoodsShade(scene: Phaser.Scene, depth: number, place: string)
         img.data[o + 3] = Math.round(255 * MAX_ALPHA * fade(FADE_START, FADE_END, d));
       }
     ctx.putImageData(img, 0, 0);
-    scene.textures.addCanvas(KEY, canvas);
+    scene.textures.addCanvas(WOODS_KEY, canvas);
   }
-  return scene.add.image(FOREST_MIN, FOREST_MIN, KEY).setOrigin(0, 0).setScale(TEXEL).setDepth(depth);
+  return scene.add.image(FOREST_MIN, FOREST_MIN, WOODS_KEY).setOrigin(0, 0).setScale(TEXEL).setDepth(depth);
 }

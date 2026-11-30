@@ -8,8 +8,8 @@ import type { ApiMode, InitResponse, ShareResponse } from '@shared/types/api';
 export interface ApiClient {
   readonly mode: ApiMode;
   init(): Promise<InitResponse>;
-  /** Posts the player's result as a comment on this post. */
-  share(r: ShareRequest): Promise<ShareResponse>;
+  /** Posts the player's result as a comment on this post, in their own words. */
+  share(r: ShareRequest, text: string): Promise<ShareResponse>;
 }
 
 class RedditApi implements ApiClient {
@@ -19,12 +19,12 @@ class RedditApi implements ApiClient {
     return getJson<InitResponse>('/api/init');
   }
 
-  async share(r: ShareRequest): Promise<ShareResponse> {
+  async share(r: ShareRequest, text: string): Promise<ShareResponse> {
     try {
       const res = await fetch('/api/share', {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify(r),
+        body: JSON.stringify({ ...r, text }),
       });
       return (await res.json()) as ShareResponse;
     } catch {

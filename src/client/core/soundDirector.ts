@@ -23,7 +23,7 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
   for (const e of events) {
     switch (e.type) {
       case 'spawn':
-        if (Math.random() < 0.5) sfx.play('groan', { pitch: 0.85 + Math.random() * 0.3 });
+        if (Math.random() < 0.15) sfx.play('groan', { pitch: 0.85 + Math.random() * 0.3 });
         break;
       case 'hit': {
         const p = sim.parts.find((q) => q.id === e.partId);
@@ -72,7 +72,7 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
   if (sim.zombies.some((z) => (z.ext.hit ?? 0) > 0)) sfx.play('punch', { vol: 0.7, pitch: 0.9 + Math.random() * 0.2 });
   // now and then a zombie groans or growls (more of them, more often)
   const n = sim.zombies.length;
-  if (n && Math.random() < 0.004 * Math.min(6, n))
+  if (n && Math.random() < 0.0009 * Math.min(6, n))
     sfx.play(Math.random() < 0.5 ? 'roar' : 'groan', { pitch: 0.85 + Math.random() * 0.3, vol: 0.8 });
 }
 

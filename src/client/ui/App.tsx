@@ -11,11 +11,13 @@ import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../
 import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps, nextHint } from '@shared/build/connect';
-import { dayForNight, nextNightAt, nightDate } from '@shared/demo/days';
-import { type ShareRequest, shareText } from '@shared/share';
+import { WAVE_MAX, WAVE_MAX_KIND, WEEK, dayForNight, nextNightAt, nightDate, nightWith } from '@shared/demo/days';
+import type { DayConfig } from '@shared/types/day';
+import { SHARE_MAX, type ShareRequest, shareText } from '@shared/share';
 import { generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
 import { sfx } from '../core/audio';
+import { duskAt } from '../render/nightLight';
 import type { DraftOffer, Pick } from '@shared/build/draft';
 import {
   IconErase,
@@ -37,6 +39,7 @@ import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './
 export function App() {
   const phase = useObs(session.phase);
   const placing = useObs(session.placingHouse);
+  const picking = useObs(session.picking);
   if (phase === 'boot') return null;
   return (
     <>
@@ -60,6 +63,7 @@ export function App() {
       {phase === 'raid' && <RaidBar />}
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
+      {picking && <NightPicker />}
       <Toast />
     </>
   );
@@ -176,7 +180,7 @@ function TopBar() {
   return (
     <div class="topbar">
       <div class="chip night">
-        <span class="chip-eyebrow">{session.mode === 'sandbox' ? 'SANDBOX' : `NIGHT ${session.night}`}</span>
+        <span class="chip-eyebrow">{session.mode === 'sandbox' ? 'SANDBOX' : `${session.trial ? 'DEMO ' : ''}NIGHT ${session.night}`}</span>
         <span class="chip-title">{session.day.mutationName}</span>
       </div>
       {clock}
@@ -404,7 +408,7 @@ function Briefing() {
   useEffect(() => {
     if (stage !== 'zombie') return;
     setLeft(BRIEFING_SECONDS);
-    const t = setInterval(() => setLeft((n) => n - 1), 1000);
+    const t = setInterval(() => !session.picking.value && setLeft((n) => n - 1), 1000);
     return () => clearInterval(t);
   }, [stage]);
   // Leaving: the card lifts away and the night fades out, then building starts.
@@ -536,6 +540,7 @@ function Briefing() {
           )}
         </div>
       </div>
+      {!leaving && <NightButton />}
     </div>
   );
 }
@@ -572,7 +577,7 @@ function AbilityDemo(p: { name: string; extra?: boolean; star?: string }) {
       ]
     : [['l', 0, 0]];
   return (
-    <div class={`ability-demo ${swarm ? 'swarm' : 'plain'}`} aria-hidden="true">
+    <div class={`ability-demo ${swarm ? 'swarm' : 'plain'}`} style={{ '--place': `url(${yardOf(session.day.scene)})` } as Record<string, string>} aria-hidden="true">
       <img class="ad-house" src={icon('home')} alt="" />
       {zs.map(([side, off, d], i) =>
         p.extra && side === 'r' ? null : (
@@ -951,10 +956,12 @@ function VeteranButton() {
     // the build clock waits while it's worked out (it isn't the player's time)
     session.clock.hold(true);
     const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
+    const on = session.loads;
     const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true, wired: true });
     const tick = () => {
-      // work in ~40ms slices (one step per timer is slow wherever timers get throttled)
-      const until = performance.now() + 40;
+      if (session.loads !== on) return; // (another night was picked meanwhile)
+      // work in short slices, so the game keeps moving meanwhile (one step per timer is slow wherever timers get throttled)
+      const until = performance.now() + 12;
       let r = it.next();
       while (!r.done && performance.now() < until) r = it.next();
       if (!r.done) return void yieldThen(tick);
@@ -966,7 +973,6 @@ function VeteranButton() {
       session.tool.set('select');
       session.store.commit(r.value.c);
       sfx.play('powerOn');
-      toast('A veteran build: it holds all night. Undo for yours');
     };
     setTimeout(tick, 30);
   };
@@ -978,6 +984,158 @@ function VeteranButton() {
     </button>
   );
 }
+
+/** The demo's way into another night: any of the week's, with any wave. */
+function NightButton(p: { plain?: boolean }) {
+  if (session.mode !== 'demo') return null;
+  return (
+    <button class={`veteran night-btn ${p.plain ? 'plain' : ''}`} onClick={() => session.picking.set(true)}>
+      <span class="vet-star">★</span>
+      <span class="vet-demo">Demo:</span>
+      Try another night
+    </button>
+  );
+}
+
+const PICK_TYPES = ['shambler', 'sprinter', 'screamer', 'mender', 'brute', 'phantom', 'bloater', 'crawler', 'gnawer'];
+const countsOf = (d: DayConfig): Record<string, number> => Object.fromEntries(d.spawns.zombies.map((z) => [z.type, z.count]));
+
+/**
+ * The demo's night picker: which of the seven nights, and how many of which zombies
+ * come. Choosing a night fills in its own wave. Play loads it fresh.
+ */
+function NightPicker() {
+  const ofWeek = (n: number) => ((n - 1) % WEEK.length) + 1;
+  const [n, setN] = useState(ofWeek(session.night));
+  const [counts, setCounts] = useState<Record<string, number>>(countsOf(session.baseDay));
+  const total = Object.values(counts).reduce((a, c) => a + c, 0);
+  const own = countsOf(dayForNight(n));
+  const changed = PICK_TYPES.some((t) => (own[t] ?? 0) !== (counts[t] ?? 0));
+  // the build clock waits while this is open
+  useEffect(() => {
+    session.clock.hold(true);
+    const onKey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') session.picking.set(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      session.clock.hold(false);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+  const choose = (k: number) => {
+    setN(k);
+    setCounts(countsOf(dayForNight(k)));
+  };
+  const add = (t: string, by: number) => {
+    const have = counts[t] ?? 0;
+    const room = Math.min(WAVE_MAX_KIND, have + WAVE_MAX - total);
+    setCounts({ ...counts, [t]: Math.max(0, Math.min(room, have + by)) });
+  };
+  const play = () => {
+    // tonight just as it is: that's the real thing, not a trial
+    if (!changed && n === ofWeek(session.tonight)) return session.actions.playNight(session.tonight, dayForNight(n), false);
+    session.actions.playNight(n, changed ? nightWith(n, counts) : dayForNight(n), true);
+  };
+  return (
+    <div class="modal-wrap night-pick-wrap" onClick={(e) => e.target === e.currentTarget && session.picking.set(false)}>
+      <div class="card night-pick">
+        <div class="np-head">
+          <div>
+            <span class="np-eyebrow">Demo only</span>
+            <h1>Try another night</h1>
+          </div>
+          <button class="np-close" aria-label="Close" onClick={() => session.picking.set(false)}>
+            ×
+          </button>
+        </div>
+        <div class="np-body">
+          <div class="np-nights">
+            {WEEK.map((d, i) => (
+              <button key={d.id} class={`np-night ${n === i + 1 ? 'on' : ''}`} aria-pressed={n === i + 1} onClick={() => choose(i + 1)} style={{ backgroundImage: `url(${yardOf(d.scene)})` }}>
+                <span>
+                  <small>{i + 1 === ofWeek(session.tonight) ? 'Tonight' : `Night ${i + 1}`}</small>
+                  <b>{d.mutationName}</b>
+                </span>
+              </button>
+            ))}
+          </div>
+          <div class="np-sub">
+            <b>Zombies</b>
+            {changed ? (
+              <button class="np-reset" onClick={() => setCounts(own)}>
+                Back to this night's own
+              </button>
+            ) : (
+              <span>{dayForNight(n).mutationName}'s own wave</span>
+            )}
+          </div>
+          <div class="np-types">
+            {PICK_TYPES.map((t) => {
+              const c = counts[t] ?? 0;
+              return (
+                <div class={`np-type ${c ? '' : 'none'}`} key={t}>
+                  <img src={icon(t)} alt="" />
+                  <span class="np-name">
+                    <b>{zombieDef(t).label}</b>
+                    <small>{NP_TEXT[t]}</small>
+                  </span>
+                  <span class="np-step">
+                    <button aria-label={`Fewer ${zombieDef(t).label}s`} disabled={c <= 0} onClick={() => add(t, -1)}>
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={WAVE_MAX_KIND}
+                      value={c}
+                      aria-label={`How many ${zombieDef(t).label}s`}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        add(t, (Math.floor(Number(e.currentTarget.value)) || 0) - c);
+                        e.currentTarget.value = String(counts[t] ?? 0);
+                      }}
+                    />
+                    <button aria-label={`More ${zombieDef(t).label}s`} disabled={c >= WAVE_MAX_KIND || total >= WAVE_MAX} onClick={() => add(t, 1)}>
+                      +
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <button class="big-btn" disabled={total < 1} onClick={play}>
+          {total < 1 ? 'Add some zombies' : `Play ${dayForNight(n).mutationName}`}
+          {total > 0 && (
+            <small>
+              {total} zombie{total === 1 ? '' : 's'}
+              {total >= WAVE_MAX ? ' (the most)' : ''}, starts fresh
+            </small>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What each zombie does, in a few words. */
+const NP_TEXT: Record<string, string> = {
+  shambler: 'Slow and plain',
+  sprinter: 'Fast, frail',
+  screamer: 'Speeds others up',
+  mender: 'Heals others',
+  brute: 'Smashes walls',
+  phantom: 'Fades, untouchable',
+  bloater: 'Bursts into crawlers',
+  crawler: 'Small and quick',
+  gnawer: 'Chews wire',
+};
+
+/** A place's picture: its lawn and what's round it (baked). */
+const yardOf = (scene?: string) => new URL(`assets/${scene ?? 'meadow'}/yard.webp`, document.baseURI).href;
 
 /** The breach replay: cinema bars and a label while it plays. */
 function ReplayBars() {
@@ -1785,23 +1943,10 @@ function NightFx() {
   const beat = useObs(session.beat);
   const phase = useObs(session.phase);
   const left = useObs(session.clock.left);
-  // The sun sets as the Build clock runs down: 0 = afternoon, 1 = night. The raid is night.
-  const total = session.day.buildSeconds;
-  // The opening sits at dusk (golden hour turning blue).
-  const k =
-    phase === 'opening'
-      ? 0.62
-      : phase !== 'build'
-        ? 1
-        : session.mode === 'sandbox'
-          ? 0
-          : Math.min(1, Math.max(0, 1 - left / total));
-  const night = k ** 1.6;
-  const warm = Math.sin(Math.PI * Math.min(1, k * 1.15)) * 0.9; // golden hour in the middle
+  // (the dusk and moonlight colours are drawn in the world: see render/nightLight.ts)
+  const { night } = duskAt(phase, session.mode, left, session.day.buildSeconds);
   return (
     <div class="nightfx" aria-hidden="true">
-      <div class="dusk-warm" style={{ opacity: warm }} />
-      <div class="night-wash" style={{ opacity: night }} />
       <div class="vignette" style={{ opacity: 0.25 + 0.75 * night }} />
       {/* keyed by the beat count so the one-shot thump animation restarts on every heartbeat */}
       <div key={beat} class={`danger ${danger > 0 ? 'on' : ''}`} style={{ '--danger': danger }} />
@@ -1921,12 +2066,19 @@ function Result() {
             <span>combos</span>
           </div>
         </div>
-        {session.mode === 'demo' && <ShareResult />}
+        {session.mode === 'demo' && !session.trial && <ShareResult />}
         <div class="btns one">
           {/* One way on: a fresh night (draft and build) in the demo; the sandbox keeps its build. */}
           {session.mode === 'sandbox' ? (
             <button class="big-btn" onClick={() => session.actions.backToBuild()}>
               Back to building
+            </button>
+          ) : won && session.trial ? (
+            <button class="big-btn" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
+              Back to tonight
+              <small>
+                Night {session.tonight}, {dayForNight(session.tonight).mutationName}
+              </small>
             </button>
           ) : won ? (
             // Held tonight: that's the day done. Everyone gets another map and wave tomorrow.
@@ -1943,6 +2095,7 @@ function Result() {
             </div>
           )}
         </div>
+        <NightButton plain />
       </div>
     </div>
   );
@@ -1968,13 +2121,15 @@ function NextNight() {
 }
 
 /**
- * Share the night as a comment on the post: the button shows exactly what will be
- * posted, and only Post posts it.
+ * Share the night as a comment on the post: the button shows what will be posted, the
+ * player can change the words, and only Post posts it.
  */
 function ShareResult() {
   const r = session.result.value;
   const [step, setStep] = useState<'idle' | 'preview' | 'posting' | 'done'>('idle');
   const [why, setWhy] = useState<string | null>(null);
+  // the player's words (the game's line until they change it)
+  const [edited, setEdited] = useState<string | null>(null);
   // (signed out, or not on Reddit: nobody to post as)
   if (!r || !session.init?.userName) return null;
   const c = session.store.current;
@@ -1983,10 +2138,11 @@ function ShareResult() {
   if (c.wires.length) built.wire = c.wires.length;
   if (c.walls.length) built.wall = c.walls.length;
   const req: ShareRequest = { night: session.night, outcome: r.outcome, killed: r.killed, spawned: r.spawned, seconds: r.seconds, built };
+  const text = edited ?? shareText(req);
   const post = async () => {
     setStep('posting');
     setWhy(null);
-    const res = await session.api.share(req);
+    const res = await session.api.share(req, text);
     if (res.ok) return setStep('done');
     setWhy(res.reason ?? "That didn't post. Try again in a moment.");
     setStep('preview');
@@ -2000,11 +2156,33 @@ function ShareResult() {
     );
   return (
     <div class="share-box">
-      <span class="share-as">This will be posted as a comment by u/{session.init.userName}:</span>
-      <p class="share-text">{shareText(req)}</p>
+      <label class="share-as" for="share-text">
+        This will be posted as a comment by u/{session.init.userName}. Change it however you like:
+      </label>
+      <textarea
+        id="share-text"
+        class="share-text"
+        rows={7}
+        maxLength={SHARE_MAX}
+        value={text}
+        disabled={step === 'posting'}
+        onInput={(e) => setEdited(e.currentTarget.value)}
+      />
+      <div class="share-meta">
+        {edited !== null && edited !== shareText(req) ? (
+          <button class="share-undo" disabled={step === 'posting'} onClick={() => setEdited(null)}>
+            Undo my changes
+          </button>
+        ) : (
+          <span />
+        )}
+        <span>
+          {text.length}/{SHARE_MAX}
+        </span>
+      </div>
       {why && <p class="share-why">{why}</p>}
       <div class="share-btns">
-        <button class="share-post" disabled={step === 'posting'} onClick={post}>
+        <button class="share-post" disabled={step === 'posting' || !text.trim()} onClick={post}>
           {step === 'posting' ? 'Posting...' : 'Post comment'}
         </button>
         <button class="share-cancel" disabled={step === 'posting'} onClick={() => setStep('idle')}>

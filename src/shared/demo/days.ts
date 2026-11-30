@@ -178,3 +178,28 @@ export function nextNightAt(now: number): number {
 export function nightDate(n: number): string {
   return new Date(FIRST_NIGHT + (n - 1) * DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
+
+/** The most zombies of one kind, and in all, a chosen wave can have. */
+export const WAVE_MAX_KIND = 40;
+export const WAVE_MAX = 60;
+
+/** A night with a wave of the player's choosing (the demo's "Try another night"): type to count. */
+export function nightWith(n: number, counts: Record<string, number>): DayConfig {
+  const base = dayForNight(n);
+  let room = WAVE_MAX;
+  const zombies = Object.entries(counts).flatMap(([type, c]) => {
+    const count = Math.max(0, Math.min(WAVE_MAX_KIND, room, Math.floor(c) || 0));
+    room -= count;
+    return count ? [{ type, count }] : [];
+  });
+  const total = WAVE_MAX - room;
+  const usual = base.spawns.zombies.reduce((a, z) => a + z.count, 0);
+  if (!total) return base;
+  return {
+    ...base,
+    id: `${base.id}-own`,
+    spawns: { ...base.spawns, zombies },
+    // a bigger wave takes longer to walk in, so dawn comes later
+    raidMaxSeconds: base.raidMaxSeconds + Math.max(0, total - usual) * 3,
+  };
+}

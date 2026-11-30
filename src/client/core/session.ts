@@ -65,6 +65,8 @@ export interface Actions {
   /** Rotates the part about to be placed, or the selected placed part. */
   rotate(): void;
   backToBuild(): void;
+  /** Goes to another night of the week, with its own wave or a chosen one (the demo's night picker). */
+  playNight(n: number, next: DayConfig, trial: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
   restart(keepKit?: boolean): void;
   zoomBy(f: number): void;
@@ -106,7 +108,7 @@ function createSession() {
   // Tonight, by date (the dev server takes ?night=3 to look at another one).
   const asked = import.meta.env.DEV ? Number(params.get('night')) : 0;
   const night = asked >= 1 ? Math.floor(asked) : nightNumber(Date.now());
-  const baseDay: DayConfig = mode === 'sandbox' ? sandboxDay : dayForNight(night);
+  let baseDay: DayConfig = mode === 'sandbox' ? sandboxDay : dayForNight(night);
   // The player's own copy (repairs and cleared rocks change it).
   const day: DayConfig = structuredClone(baseDay);
   // A reload starts the night completely fresh (no build, repairs or spent
@@ -173,8 +175,35 @@ function createSession() {
     mode,
     /** Tonight's number (1 on the first night). */
     night,
-    baseDay,
+    /** Tonight's real number, whatever night is being tried. */
+    tonight: night,
+    /** A night picked in the demo's "Try another night" (not tonight's own). */
+    trial: false,
+    /** Counts the nights loaded, so work started on one isn't finished on another. */
+    loads: 0,
+    /** The night picker is open. */
+    picking: new Obs(false),
+    get baseDay(): DayConfig {
+      return baseDay;
+    },
     day,
+    /** Swaps in another night (everything holds the same `day` object, so it's refilled in place) with nothing built. */
+    loadNight(n: number, next: DayConfig, trial: boolean): void {
+      this.loads++;
+      this.night = n;
+      this.trial = trial;
+      baseDay = next;
+      for (const k of Object.keys(day)) delete (day as unknown as Record<string, unknown>)[k];
+      Object.assign(day, structuredClone(next));
+      store.load({ house: null, parts: [], wires: [], walls: [], nextId: 1 });
+      repaired.set([]);
+      cleared.set([]);
+      kitBonus.set({});
+      draftPicks.set([]);
+      clock.hold(false);
+      clock.stop();
+      clock.reset(day.buildSeconds);
+    },
     store,
     /** Map machines the player has repaired (indices into day.fixtures). */
     repaired,
@@ -213,6 +242,7 @@ function createSession() {
       startRaid: noop,
       rotate: noop,
       backToBuild: noop,
+      playNight: noop,
       restart: noop,
       zoomBy: noop,
       fit: noop,

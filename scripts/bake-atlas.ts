@@ -36,6 +36,9 @@ interface AtlasSpec {
   drawn?: { name: string; svg: string }[];
 }
 
+/** The yard picture's size, in world px. */
+const YARD_W = 1360;
+const YARD_H = 620;
 const SCENE_NAMES = Object.keys(SCENES);
 /** Each place's own tree and rocks. */
 const obstacles = SCENE_NAMES.flatMap((n) => [
@@ -169,7 +172,8 @@ async function bakeMap(force: boolean, scene: string): Promise<void> {
   const dir = join(OUT, scene);
   mkdirSync(dir, { recursive: true });
   const all = [...near, ...canopy, ...far];
-  const outs = all.map((c) => join(dir, basename(c.file)));
+  const yard = join(dir, 'yard.webp');
+  const outs = [...all.map((c) => join(dir, basename(c.file))), yard];
   const sig = JSON.stringify({
     v: 4,
     near: near.map((c) => [c.left, c.top, c.width, c.height]),
@@ -212,10 +216,19 @@ async function bakeMap(force: boolean, scene: string): Promise<void> {
     }
     return bytes;
   };
-  const nearBytes = await cut(render(cropSvg(art.ground, 0, 0, MAP_PX, MAP_PX), MAP_SCALE), near, 90);
-  const canopyBytes = await cut(render(cropSvg(art.canopy, 0, 0, MAP_PX, MAP_PX), MAP_SCALE), canopy, 90);
+  const groundPng = render(cropSvg(art.ground, 0, 0, MAP_PX, MAP_PX), MAP_SCALE);
+  const canopyPng = render(cropSvg(art.canopy, 0, 0, MAP_PX, MAP_PX), MAP_SCALE);
+  const nearBytes = await cut(groundPng, near, 90);
+  const canopyBytes = await cut(canopyPng, canopy, 90);
   // The ring is mostly in the game's dark distance shade, so lower quality is invisible.
   const farBytes = await cut(render(whole, FAR_SCALE), far, 80);
+  // the middle of the place, wide: the briefing's little scene plays on it
+  const flat = await sharp(groundPng).composite([{ input: canopyPng }]).png({ compressionLevel: 1 }).toBuffer();
+  await sharp(flat)
+    .extract({ left: ((MAP_PX - YARD_W) / 2) * MAP_SCALE, top: ((MAP_PX - YARD_H) / 2) * MAP_SCALE, width: YARD_W * MAP_SCALE, height: YARD_H * MAP_SCALE })
+    .resize({ width: 1020 })
+    .webp({ quality: 82, effort: 6 })
+    .toFile(yard);
   writeFileSync(sigFile, sig);
   const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
   console.log(`  ${scene}: ground ${kb(nearBytes)}, canopy ${kb(canopyBytes)}, ring ${kb(farBytes)}`);

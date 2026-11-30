@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_NIGHT, WEEK, dayForNight, nextNightAt, nightDate, nightNumber } from '@shared/demo/days';
+import { FIRST_NIGHT, WAVE_MAX, WEEK, dayForNight, nightWith, nextNightAt, nightDate, nightNumber } from '@shared/demo/days';
 import { draftedKit, withBattery } from '@shared/build/draft';
 import { generateDefence } from '@shared/build/generate';
 import { nextHint, poweredTraps } from '@shared/build/connect';
@@ -8,7 +8,7 @@ import { GRID } from '@shared/grid';
 import { buildSchedule, createSim, hasPartDef, step } from '@shared/sim';
 import { zombieDef } from '@shared/sim/core/registry';
 import { type Contraption, emptyContraption } from '@shared/types/build';
-import { cleanShare, shareText } from '@shared/share';
+import { SHARE_MAX, cleanShare, cleanShareText, shareText } from '@shared/share';
 
 const DAY = 86_400_000;
 
@@ -105,5 +105,37 @@ describe('sharing a result', () => {
     expect(c.killed).toBe(26);
     expect(c.seconds).toBe(0);
     expect(c.built).toEqual({ mortar: 256 });
+  });
+});
+
+describe("the player's own words", () => {
+  it('keeps what they wrote, tidied', () => {
+    expect(cleanShareText('  Easy night!\r\n\r\n\r\n\r\nGG  ')).toBe('Easy night!\n\nGG');
+    expect(cleanShareText('a\u0000b\u202ec')).toBe('abc');
+    expect(cleanShareText('x'.repeat(5000))).toHaveLength(SHARE_MAX);
+  });
+  it("has nothing for anything that isn't words", () => {
+    for (const bad of [undefined, null, 5, {}, '', ' \n \u200b ']) expect(cleanShareText(bad)).toBeNull();
+  });
+});
+
+describe("the demo's chosen waves", () => {
+  it('keeps the night, changes who comes, and gives a bigger wave longer', () => {
+    const d = nightWith(4, { shambler: 30, brute: 10 });
+    expect(d.scene).toBe('canyon');
+    expect(d.obstacles).toEqual(WEEK[3]!.obstacles);
+    expect(d.spawns.zombies).toEqual([
+      { type: 'shambler', count: 30 },
+      { type: 'brute', count: 10 },
+    ]);
+    expect(d.raidMaxSeconds).toBeGreaterThan(WEEK[3]!.raidMaxSeconds);
+    expect(buildSchedule(d.spawns)).toHaveLength(40);
+    expect(WEEK[3]!.spawns.zombies[0]!.count).not.toBe(30); // the real night is untouched
+  });
+  it('stays in bounds, and an empty wave is the night as it is', () => {
+    const d = nightWith(1, { shambler: 500, gnawer: 500, brute: -3 });
+    expect(d.spawns.zombies.reduce((a, z) => a + z.count, 0)).toBe(WAVE_MAX);
+    expect(d.spawns.zombies.every((z) => z.count > 0)).toBe(true);
+    expect(nightWith(2, {})).toBe(WEEK[1]);
   });
 });

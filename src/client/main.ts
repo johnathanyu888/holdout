@@ -34,6 +34,8 @@ const game = new Phaser.Game({
     // rounded positions - blocky sprites and seams between map chunks.
     pixelArt: false,
     antialias: true,
+    // (multisampling only smooths drawn shapes' edges: on a dense screen it just costs)
+    antialiasGL: vp.dpr < 1.5,
     // Off: rounding each map chunk's position separately opens 1px seams between
     // chunks at fractional zoom, and the art is smooth vector, not pixel art.
     roundPixels: false,
