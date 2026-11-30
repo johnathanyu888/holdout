@@ -91,15 +91,16 @@ export class WorldScene extends Phaser.Scene {
     const { day, store } = session;
 
     // Outer forest ring (half-res) shaded into dark woods, under the sharp 2x map area.
-    for (const c of farChunks())
+    const place = day.scene ?? 'meadow';
+    for (const c of farChunks(place))
       this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / FAR_SCALE).setDepth(DEPTH.ground - 1);
-    for (const c of mapChunks())
+    for (const c of mapChunks(place))
       this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / MAP_SCALE).setDepth(DEPTH.ground);
     // The trees, over everything on the ground (zombies walk out from under them),
     // then the dark-woods shade over the trees.
-    for (const c of canopyChunks())
+    for (const c of canopyChunks(place))
       this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / MAP_SCALE).setDepth(DEPTH.canopy);
-    addWoodsShade(this, DEPTH.canopy + 1);
+    addWoodsShade(this, DEPTH.canopy + 1, place);
     this.hoverG = this.add.graphics().setDepth(DEPTH.ghost - 1);
 
     this.entities = new EntityLayer(this, day);
@@ -108,7 +109,7 @@ export class WorldScene extends Phaser.Scene {
     this.ghost = new GhostLayer(this);
     this.guides = new GuideLayer(this, day);
     this.surge = new SurgeLayer(this);
-    this.ambient = new AmbientLayer(this);
+    this.ambient = new AmbientLayer(this, place);
     this.entities.sync(store.current);
 
     this.camera = new CameraController(this.cameras.main, { w: vp.w, h: vp.h }, vp.dpr);

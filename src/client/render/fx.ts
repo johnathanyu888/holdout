@@ -5,7 +5,7 @@
 
 import Phaser from 'phaser';
 import { SPELLS, type SimEvent } from '@shared/sim';
-import { PART_SCALE, ZOMBIE_SCALE } from '../core/assets';
+import { PART_SCALE } from '../core/assets';
 import type { EntityLayer } from './entities';
 import { DEPTH, tileUnitToWorld } from './layers';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
@@ -346,8 +346,8 @@ export class FxLayer {
             v.root.setData('flash', false);
             this.scene.tweens.add({
               targets: v.root,
-              scaleX: ZOMBIE_SCALE * 1.35,
-              scaleY: ZOMBIE_SCALE * 0.15,
+              scaleX: v.size * 1.35,
+              scaleY: v.size * 0.15,
               alpha: 0,
               duration: 380,
               ease: 'Quad.easeIn',
@@ -369,6 +369,12 @@ export class FxLayer {
           break;
         case 'scream':
           this.scream(e.x, e.y, e.r);
+          break;
+        case 'heal':
+          this.heal(e.x, e.y, e.r, e.to);
+          break;
+        case 'split':
+          this.burst(e.x, e.y);
           break;
         case 'spell':
           this.spell(e.kind, e.x, e.y, e.r);
@@ -876,6 +882,38 @@ export class FxLayer {
         ease: 'Sine.easeIn',
         onComplete: () => piece.destroy(),
       });
+    }
+  }
+
+  /** A mender heals: a green ring swells out, and a little cross floats up off everyone it reached. */
+  private heal(x: number, y: number, r: number, to: { x: number; y: number }[]): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y);
+    const ring = this.scene.add.circle(wx, wy, r * 64, 0x7fe6a0, 0.16).setStrokeStyle(4, 0x7fe6a0, 0.9).setDepth(DEPTH.zombies - 1).setScale(0.15);
+    this.scene.tweens.add({ targets: ring, scale: 1, duration: 420, ease: 'Cubic.easeOut' });
+    this.scene.tweens.add({ targets: ring, alpha: 0, delay: 240, duration: 380, onComplete: () => ring.destroy() });
+    for (const t of to) {
+      const px = tileUnitToWorld(t.x);
+      const py = tileUnitToWorld(t.y) - 22;
+      const g = this.scene.add.graphics().setPosition(px, py).setDepth(DEPTH.fx + 40);
+      g.fillStyle(0x1e2328, 1).fillRoundedRect(-11, -5, 22, 10, 3).fillRoundedRect(-5, -11, 10, 22, 3);
+      g.fillStyle(0x7fe6a0, 1).fillRoundedRect(-8.5, -2.5, 17, 5, 1.5).fillRoundedRect(-2.5, -8.5, 5, 17, 1.5);
+      this.scene.tweens.add({ targets: g, y: py - 30, alpha: { from: 1, to: 0 }, duration: 800, ease: 'Cubic.easeOut', onComplete: () => g.destroy() });
+    }
+  }
+
+  /** A bloater bursts: green muck in every direction and a splat that soaks in. */
+  private burst(x: number, y: number): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y);
+    const splat = this.scene.add.ellipse(wx, wy, 70, 56, 0x8fa33c, 0.75).setDepth(DEPTH.wires + 4_400).setScale(0.3);
+    this.scene.tweens.add({ targets: splat, scale: 1, duration: 160, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: splat, alpha: 0, delay: 3000, duration: 2500, onComplete: () => splat.destroy() });
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 24 + Math.random() * 44;
+      const bit = this.scene.add.circle(wx, wy, 3 + Math.random() * 5, i % 3 ? 0xb9c95f : 0xd8c85a).setDepth(DEPTH.fx + 30);
+      this.scene.tweens.add({ targets: bit, x: wx + Math.cos(a) * d, y: wy + Math.sin(a) * d, scale: 0.4, alpha: { from: 1, to: 0 }, duration: 380 + Math.random() * 220, ease: 'Quad.easeOut', onComplete: () => bit.destroy() });
     }
   }
 

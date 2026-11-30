@@ -397,10 +397,16 @@ export class EntityLayer {
       const v = (o.x * 7 + o.y * 13) % 5;
       const seed = o.x * 7 + o.y * 13 + w * 5;
       const tree = o.type === 'tree';
-      const s = this.scene.add
-        .image((a.x + b.x) / 2, (a.y + b.y) / 2 + 2, tree ? treeTexture(this.scene, w, h, seed) : rockTexture(this.scene, w, h, seed))
-        .setScale(w === 1 && h === 1 ? 0.92 + v * 0.03 : 1)
-        .setDepth(DEPTH.parts + b.y);
+      const place = this.day.scene ?? 'meadow';
+      const at = [(a.x + b.x) / 2, (a.y + b.y) / 2 + 2] as const;
+      const s =
+        place === 'meadow'
+          ? this.scene.add
+              .image(...at, tree ? treeTexture(this.scene, w, h, seed) : rockTexture(this.scene, w, h, seed))
+              .setScale(w === 1 && h === 1 ? 0.92 + v * 0.03 : 1)
+          : // elsewhere: the place's own tree and rocks (baked at 2x on 96 units a tile)
+            this.scene.add.image(...at, TEX.structures, tree ? `obs_${place}_tree` : `obs_${place}_rock_${w}x${h}`).setScale((tree ? Math.min(w, h) : 1) / 3);
+      s.setDepth(DEPTH.parts + b.y);
       this.rocks.set(k, s);
     }
     for (const [k, s] of this.rocks)

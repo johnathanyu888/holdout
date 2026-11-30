@@ -3,7 +3,7 @@
 //   npm run bake -- --force
 //
 // Outputs to src/client/public/assets/:
-//   map_<x>_<y>.webp         the 2048 map area at 2x, in overlapping chunks (layout: client/core/assets.ts)
+//   <scene>/map_<x>_<y>.webp  (one folder per place: scripts/scenes.ts) the map area at 2x, in overlapping chunks (layout: client/core/assets.ts)
 //   far_<x>_<y>.webp         the generated forest ring at 1x (scripts/forest.ts)
 //   parts.png / parts.json   parts, wire pieces, walls, materials at 2x (Phaser JSON-hash atlas)
 //   structures.png / .json   home, power inlet, entry edge at 2x
@@ -19,6 +19,8 @@ import sharp from 'sharp';
 import { FAR_SCALE, MAP_SCALE, type MapChunk, canopyChunks, farChunks, mapChunks } from '../src/client/core/assets';
 import { FOREST_MAX, FOREST_MIN, MAP_PX } from '../src/shared/grid';
 import { buildWideMap, cropSvg, splitCanopy } from './forest';
+import { glade, taken, withSurroundings } from './landmarks';
+import { SCENES, buildScene, joinScene, obstacleRockSvg, obstacleSvg } from './scenes';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ART = join(ROOT, 'art');
@@ -30,7 +32,16 @@ const MAX_W = 2048;
 interface AtlasSpec {
   name: string;
   files: string[];
+  /** Frames drawn in code (scene obstacles): name and SVG. */
+  drawn?: { name: string; svg: string }[];
 }
+
+const SCENE_NAMES = Object.keys(SCENES);
+/** Each place's own tree and rocks. */
+const obstacles = SCENE_NAMES.flatMap((n) => [
+  { name: `obs_${n}_tree`, svg: obstacleSvg(n) },
+  ...([[1, 1], [2, 1], [1, 2]] as const).map(([w, h]) => ({ name: `obs_${n}_rock_${w}x${h}`, svg: obstacleRockSvg(n, w, h) })),
+]);
 
 function svgsIn(dir: string): string[] {
   return readdirSync(dir)
@@ -52,7 +63,7 @@ const atlases: AtlasSpec[] = [
       ...svgsIn(join(ART, 'zombies')),
     ],
   },
-  { name: 'structures', files: STRUCTURES.map((n) => join(ART, 'structures', `${n}.svg`)) },
+  { name: 'structures', files: STRUCTURES.map((n) => join(ART, 'structures', `${n}.svg`)), drawn: obstacles },
 ];
 const MAP_SVG = join(ART, 'maps/wilderness_map.svg');
 
@@ -68,8 +79,7 @@ function outMtime(file: string): number {
   }
 }
 
-function rasterize(file: string, scale: number): { png: Buffer; w: number; h: number } {
-  const svg = readFileSync(file, 'utf8');
+function rasterize(svg: string, scale: number): { png: Buffer; w: number; h: number } {
   const r = new Resvg(svg, { fitTo: { mode: 'zoom', value: scale }, font: { loadSystemFonts: false } });
   const img = r.render();
   return { png: Buffer.from(img.asPng()), w: img.width, h: img.height };
@@ -112,11 +122,15 @@ function pack(items: Omit<Placed, 'x' | 'y'>[]): { placed: Placed[]; w: number; 
 async function bakeAtlas(spec: AtlasSpec, force: boolean): Promise<void> {
   const pngOut = join(OUT, `${spec.name}.png`);
   const jsonOut = join(OUT, `${spec.name}.json`);
-  if (!force && Math.min(outMtime(pngOut), outMtime(jsonOut)) > newestMtime(spec.files)) {
+  const sources = spec.drawn ? [...spec.files, join(ROOT, 'scripts/scenes.ts')] : spec.files;
+  if (!force && Math.min(outMtime(pngOut), outMtime(jsonOut)) > newestMtime(sources)) {
     console.log(`  ${spec.name}: up to date`);
     return;
   }
-  const items = spec.files.map((f) => ({ name: basename(f, '.svg'), ...rasterize(f, ART_SCALE) }));
+  const items = [
+    ...spec.files.map((f) => ({ name: basename(f, '.svg'), ...rasterize(readFileSync(f, 'utf8'), ART_SCALE) })),
+    ...(spec.drawn ?? []).map((d) => ({ name: d.name, ...rasterize(d.svg, ART_SCALE) })),
+  ];
   const names = new Set<string>();
   for (const it of items) {
     if (names.has(it.name)) throw new Error(`duplicate frame name: ${it.name}`);
@@ -148,35 +162,40 @@ async function bakeAtlas(spec: AtlasSpec, force: boolean): Promise<void> {
 //    and the game shades it into dark woods
 // Both come from the same wide SVG, so trees crossing the old canvas edge match.
 // Chunk layouts live in the client's assets.ts so the game and this script agree.
-async function bakeMap(force: boolean): Promise<void> {
-  const near = mapChunks();
-  const canopy = canopyChunks();
-  const far = farChunks();
+async function bakeMap(force: boolean, scene: string): Promise<void> {
+  const near = mapChunks(scene);
+  const canopy = canopyChunks(scene);
+  const far = farChunks(scene);
+  const dir = join(OUT, scene);
+  mkdirSync(dir, { recursive: true });
   const all = [...near, ...canopy, ...far];
-  const outs = all.map((c) => join(OUT, basename(c.file)));
+  const outs = all.map((c) => join(dir, basename(c.file)));
   const sig = JSON.stringify({
-    v: 3,
+    v: 4,
     near: near.map((c) => [c.left, c.top, c.width, c.height]),
     far: far.map((c) => [c.left, c.top, c.width, c.height]),
     ring: [FOREST_MIN, FOREST_MAX],
   });
-  const sigFile = join(OUT, 'map.layout.json');
+  const sigFile = join(dir, 'map.layout.json');
   let same = false;
   try {
     same = readFileSync(sigFile, 'utf8') === sig;
   } catch {
     // no previous bake
   }
-  const inputs = [MAP_SVG, join(ROOT, 'scripts/forest.ts')];
+  const inputs = [MAP_SVG, join(ROOT, 'scripts/forest.ts'), join(ROOT, 'scripts/landmarks.ts'), ...(scene === 'meadow' ? [] : [join(ROOT, 'scripts/scenes.ts')])];
   if (!force && same && Math.min(...outs.map(outMtime)) > newestMtime(inputs)) {
-    console.log('  map: up to date');
+    console.log(`  ${scene}: up to date`);
     return;
   }
   // Remove chunks from an older layout.
-  for (const f of readdirSync(OUT))
-    if (/^(map|far|canopy)(_\d+_\d+)?\.webp$/.test(f) && !outs.includes(join(OUT, f))) rmSync(join(OUT, f));
+  for (const f of readdirSync(dir)) if (/^(map|far|canopy)(_\d+_\d+)?\.webp$/.test(f) && !outs.includes(join(dir, f))) rmSync(join(dir, f));
 
-  const wide = buildWideMap(readFileSync(MAP_SVG, 'utf8'));
+  // (the meadow's trees keep off its landmarks and thin out in glades; the others' do that themselves)
+  const wide = buildWideMap(readFileSync(MAP_SVG, 'utf8'), scene === 'meadow' ? (x, y) => taken('meadow', x, y, 44) || glade(x, y) : undefined);
+  // Ground and tall things as separate layers (zombies walk between them).
+  const art = scene === 'meadow' ? withSurroundings('meadow', splitCanopy(wide)) : buildScene(scene, wide);
+  const whole = joinScene(art);
   const render = (svg: string, scale: number) => {
     const img = new Resvg(svg, { fitTo: { mode: 'zoom', value: scale }, font: { loadSystemFonts: false } }).render();
     return Buffer.from(img.asPng());
@@ -184,7 +203,7 @@ async function bakeMap(force: boolean): Promise<void> {
   const cut = async (png: Buffer, chunks: MapChunk[], quality: number) => {
     let bytes = 0;
     for (const c of chunks) {
-      const out = join(OUT, basename(c.file));
+      const out = join(dir, basename(c.file));
       await sharp(png)
         .extract({ left: c.left, top: c.top, width: c.width, height: c.height })
         .webp({ quality, effort: 6 })
@@ -193,18 +212,13 @@ async function bakeMap(force: boolean): Promise<void> {
     }
     return bytes;
   };
-  // Near map: the ground and the tree canopy as separate layers (zombies walk between them).
-  const { ground, canopy: trees } = splitCanopy(wide);
-  const nearBytes = await cut(render(cropSvg(ground, 0, 0, MAP_PX, MAP_PX), MAP_SCALE), near, 90);
-  const canopyBytes = await cut(render(cropSvg(trees, 0, 0, MAP_PX, MAP_PX), MAP_SCALE), canopy, 90);
-  // The ring is mostly in the game's dark-woods shade, so lower quality is invisible.
-  const farBytes = await cut(render(wide, FAR_SCALE), far, 80);
+  const nearBytes = await cut(render(cropSvg(art.ground, 0, 0, MAP_PX, MAP_PX), MAP_SCALE), near, 90);
+  const canopyBytes = await cut(render(cropSvg(art.canopy, 0, 0, MAP_PX, MAP_PX), MAP_SCALE), canopy, 90);
+  // The ring is mostly in the game's dark distance shade, so lower quality is invisible.
+  const farBytes = await cut(render(whole, FAR_SCALE), far, 80);
   writeFileSync(sigFile, sig);
   const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`;
-  console.log(
-    `  map: ${near.length} chunks @${MAP_SCALE}x (${kb(nearBytes)}), ` +
-      `canopy: ${canopy.length} chunks (${kb(canopyBytes)}), forest ring: ${far.length} chunks @${FAR_SCALE}x (${kb(farBytes)})`,
-  );
+  console.log(`  ${scene}: ground ${kb(nearBytes)}, canopy ${kb(canopyBytes)}, ring ${kb(farBytes)}`);
 }
 
 /** UI icons: the SVGs themselves, served as-is for crisp DOM images at any size. */
@@ -221,6 +235,11 @@ function copyIcons(): void {
     join(ART, 'parts/walls/wall_stone_ew_a.svg'),
   ];
   for (const f of files) copyFileSync(f, join(dir, basename(f)));
+  // each place's tree and rock, for their cards
+  for (const n of SCENE_NAMES) {
+    writeFileSync(join(dir, `obs_${n}_tree.svg`), obstacleSvg(n));
+    writeFileSync(join(dir, `obs_${n}_rock.svg`), obstacleRockSvg(n, 1, 1));
+  }
   console.log(`  icons: ${files.length} svgs`);
 }
 
@@ -228,7 +247,9 @@ async function main(): Promise<void> {
   const force = process.argv.includes('--force');
   mkdirSync(OUT, { recursive: true });
   console.log('Baking art...');
-  await bakeMap(force);
+  // (the old layout kept the meadow's chunks at the top)
+  for (const f of readdirSync(OUT)) if (/^(map|far|canopy)_\d+_\d+\.webp$|^map\.layout\.json$/.test(f)) rmSync(join(OUT, f));
+  for (const scene of ['meadow', ...SCENE_NAMES]) await bakeMap(force, scene);
   for (const a of atlases) await bakeAtlas(a, force);
   copyIcons();
 }

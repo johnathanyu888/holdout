@@ -22,7 +22,9 @@ export class BootScene extends Phaser.Scene {
       fill.clear().fillStyle(0xf2b544, 1).fillRoundedRect(x, y, Math.max(barH, barW * v), barH, barH / 2);
     });
 
-    for (const c of [...farChunks(), ...mapChunks(), ...canopyChunks()]) this.load.image(c.key, c.file);
+    // (only tonight's place)
+    const place = session.day.scene ?? 'meadow';
+    for (const c of [...farChunks(place), ...mapChunks(place), ...canopyChunks(place)]) this.load.image(c.key, c.file);
     this.load.atlas(TEX.parts, ASSET_FILES.parts.image, ASSET_FILES.parts.json);
     this.load.atlas(TEX.structures, ASSET_FILES.structures.image, ASSET_FILES.structures.json);
   }

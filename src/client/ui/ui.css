@@ -4205,7 +4205,7 @@ body {
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.06), transparent 60%),
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 28px),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 28px),
-    #4f7a3a;
+    var(--yard, #4f7a3a);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3), inset 0 0 24px rgba(0, 0, 0, 0.35);
 }
 .ad-house {
@@ -5177,7 +5177,7 @@ body {
   background:
     linear-gradient(rgba(0, 0, 0, 0.09) 1px, transparent 1px),
     linear-gradient(90deg, rgba(0, 0, 0, 0.09) 1px, transparent 1px),
-    #3f6a33;
+    var(--bag, #3f6a33);
   background-size: 22px 22px;
   box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25), inset 0 0 22px rgba(0, 0, 0, 0.3);
 }
@@ -6593,3 +6593,19 @@ body {
     transform: translate(-50%, -8px);
   }
 }
+
+/* ---- briefing: each zombie's health and pace beside its name ----------------------------- */
+.yard-type b small {
+  margin-left: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* ---- the briefing's little lawns are tonight's ground ------------------------------------- */
+.place-orchard { --yard: #a07c36; --bag: #6e5222; }
+.place-graveyard { --yard: #55645a; --bag: #3b4740; }
+.place-canyon { --yard: #b9934f; --bag: #7d5c2c; }
+.place-snow { --yard: #8fb0c6; --bag: #4a6d85; }
+.place-swamp { --yard: #566839; --bag: #3d4c28; }
+.place-blight { --yard: #4b3b70; --bag: #372b54; }

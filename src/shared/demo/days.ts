@@ -1,5 +1,6 @@
 // The nights: a week of hand-made days that come round by date (UTC, so everyone
-// everywhere has the same one). Each is only data (where the inlet, rocks, trees and
+// everywhere has the same one). Each has its own place (scripts/scenes.ts), its own kind
+// of zombie and its own map. It's only data (the place, where the inlet, rocks, trees and
 // the broken coil sit, who comes and from where, and the draft), and tests/days.test.ts
 // checks with the generator that every night can be held from its drafts.
 
@@ -45,24 +46,22 @@ const swarm = (text: string, rank: 'common' | 'uncommon' | 'rare' = 'common'): D
   rank,
   ability: { name: 'Swarm', text },
 });
-const wave = (seed: string, shamblers: number, screamers: number, over: Partial<DayConfig['spawns']> = {}): DayConfig['spawns'] => ({
+const wave = (seed: string, zombies: Record<string, number>, over: Partial<DayConfig['spawns']> = {}): DayConfig['spawns'] => ({
   ...demoDay.spawns,
   seed: `holdout:${seed}`,
-  zombies: [
-    { type: 'shambler', count: shamblers },
-    { type: 'screamer', count: screamers },
-  ],
+  zombies: Object.entries(zombies).map(([type, count]) => ({ type, count })),
   ...over,
 });
 
 export const WEEK: DayConfig[] = [
-  night('night-first', 'First Dusk', {}),
+  night('night-first', 'First Dusk', { scene: 'meadow' }),
 
-  // two fronts: nearly all of them come from the east and the west
+  // an autumn orchard, two fronts (east and west), and sprinters among them
   night('night-crossfire', 'Crossfire', {
+    scene: 'orchard',
     inlet: { x: 5, y: 9 },
     mutation: swarm('Groups of 2 or 3, mostly from the east and the west.'),
-    spawns: wave('crossfire', 25, 4, { sideWeights: [1, 5, 1, 5] }),
+    spawns: wave('crossfire', { shambler: 18, sprinter: 10 }, { sideWeights: [1, 5, 1, 5] }),
     draft: spikeDraft,
     fixtures: coil(9, 6),
     obstacles: [
@@ -74,11 +73,12 @@ export const WEEK: DayConfig[] = [
     ],
   }),
 
-  // the screaming night: fewer shamblers, twice the screamers
+  // a graveyard: screamers to hurry them on and menders to patch them up
   night('night-choir', 'The Choir', {
+    scene: 'graveyard',
     inlet: { x: 8, y: 11 },
-    mutation: swarm('Groups of 2 or 3, from every side. Listen for the screams.', 'uncommon'),
-    spawns: wave('choir', 18, 8, { groupGap: 20 }),
+    mutation: swarm('Groups of 2 or 3, from every side.', 'uncommon'),
+    spawns: wave('choir', { shambler: 16, screamer: 5, mender: 4 }, { groupGap: 20 }),
     draft: mortarDraft,
     fixtures: coil(10, 8),
     obstacles: [
@@ -90,11 +90,12 @@ export const WEEK: DayConfig[] = [
     ],
   }),
 
-  // big packs with a long breath between them
+  // a red canyon: big packs with a long breath between them, and brutes in the packs
   night('night-stampede', 'Stampede', {
+    scene: 'canyon',
     inlet: { x: 10, y: 10 },
     mutation: swarm('Packs of 4 or 5, with a pause between them.', 'uncommon'),
-    spawns: wave('stampede', 26, 3, { groupMin: 4, groupMax: 5, groupGap: 38 }),
+    spawns: wave('stampede', { shambler: 19, brute: 4 }, { groupMin: 4, groupMax: 5, groupGap: 42 }),
     draft: baseDraft,
     fixtures: coil(6, 7),
     obstacles: [
@@ -106,11 +107,12 @@ export const WEEK: DayConfig[] = [
     ],
   }),
 
-  // one front: the north
+  // deep snow, one front (the north), and phantoms that fade
   night('night-north', 'North Wind', {
+    scene: 'snow',
     inlet: { x: 6, y: 5 },
     mutation: swarm('Groups of 2 or 3, most of them out of the north.'),
-    spawns: wave('north', 27, 3, { sideWeights: [6, 1, 1, 1] }),
+    spawns: wave('north', { shambler: 18, phantom: 9 }, { sideWeights: [6, 1, 1, 1] }),
     draft: mortarDraft,
     fixtures: coil(9, 9),
     obstacles: [
@@ -122,11 +124,12 @@ export const WEEK: DayConfig[] = [
     ],
   }),
 
-  // a long trickle: more of them, in ones and twos
+  // a swamp: a long trickle of ones and twos, and bloaters that burst into crawlers
   night('night-trickle', 'Slow Drip', {
+    scene: 'swamp',
     inlet: { x: 5, y: 6 },
     mutation: swarm('In ones and twos, from every side, and they keep on coming.'),
-    spawns: wave('trickle', 30, 3, { groupMin: 1, groupMax: 2, groupGap: 13 }),
+    spawns: wave('trickle', { shambler: 20, bloater: 6 }, { groupMin: 1, groupMax: 2, groupGap: 13 }),
     draft: spikeDraft,
     fixtures: coil(10, 6),
     obstacles: [
@@ -138,11 +141,12 @@ export const WEEK: DayConfig[] = [
     ],
   }),
 
-  // the week's hardest
+  // the blight, the week's hardest: gnawers that eat the wire, sprinters and screamers
   night('night-fullmoon', 'Full Moon', {
+    scene: 'blight',
     inlet: { x: 9, y: 4 },
     mutation: swarm('Groups of 3 or 4, from every side. The worst night of the week.', 'rare'),
-    spawns: wave('fullmoon', 26, 4, { groupMin: 3, groupMax: 4, groupGap: 32 }),
+    spawns: wave('fullmoon', { shambler: 16, gnawer: 6, sprinter: 3, screamer: 2 }, { groupMin: 3, groupMax: 4, groupGap: 32 }),
     draft: baseDraft,
     fixtures: coil(6, 9),
     obstacles: [

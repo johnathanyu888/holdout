@@ -4,9 +4,8 @@ import { Wizard } from './Wizard';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { configurePart } from '@shared/build/rules';
-import { INLET_MAX_LOAD, INLET_STRENGTH, allZombieDefs, hasPartDef, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
+import { INLET_MAX_LOAD, INLET_STRENGTH, hasPartDef, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
 
-const hasZombieDef = (t: string) => allZombieDefs().some((z) => z.type === t);
 import { useObs } from '../core/observable';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
 import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
@@ -384,7 +383,7 @@ const RANK_NAME: Record<string, string> = {
 
 /** Walking speed in words (tiles per second). */
 function speedWord(v: number): string {
-  return v < 1 ? 'Slow' : v < 1.5 ? 'Steady' : 'Fast';
+  return v < 0.75 ? 'Very slow' : v < 1 ? 'Slow' : v < 1.5 ? 'Steady' : 'Fast';
 }
 
 /**
@@ -421,7 +420,7 @@ function Briefing() {
   const { day } = session;
   const z = day.spawns.zombies.reduce((n, g) => n + g.count, 0);
   const mut = day.mutation;
-  const zdef = hasZombieDef(mut?.zombie ?? 'shambler') ? zombieDef(mut?.zombie ?? 'shambler') : null;
+
   const kit: { key: string; icon: string; label: string; n: string }[] = [
     ...Object.entries(day.kit).map(([type, n]) => ({ key: type, icon: type, label: SHORT[type] ?? partLabel(type), n: `×${n}` })),
     { key: 'wire', icon: 'wire', label: 'Wire', n: `${day.materials.wire}` },
@@ -445,7 +444,7 @@ function Briefing() {
   }
   return (
     <div class={`modal-wrap ${leaving ? 'leaving' : ''}`}>
-      <div class={`card briefing stage-${stage} ${leaving ? 'leaving' : ''}`}>
+      <div class={`card briefing place-${day.scene ?? 'meadow'} stage-${stage} ${leaving ? 'leaving' : ''}`}>
         <div class="brief-stage" key={stage}>
           {stage === 'picks' && draft && (
             <>
@@ -490,7 +489,11 @@ function Briefing() {
           {stage === 'zombie' && (
             <>
               <div class="yard-hero">
-                <AbilityDemo name={mut?.ability.name ?? ''} extra={day.spawns.zombies.some((g) => g.type === 'screamer')} />
+                <AbilityDemo
+                  name={mut?.ability.name ?? ''}
+                  extra={day.spawns.zombies.some((g) => g.type === 'screamer')}
+                  star={day.spawns.zombies.map((g) => g.type).find((t) => t !== 'shambler' && t !== 'screamer')}
+                />
                 {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
                 <div class="yard-title">
                   <span>
@@ -501,8 +504,6 @@ function Briefing() {
               </div>
               <div class="yard-chips">
                 <span>{z} zombies</span>
-                <span>{zdef?.hp ?? '?'} health</span>
-                <span>{zdef ? speedWord(zdef.speed) : '?'}</span>
                 <span>{fmtClock(day.buildSeconds)} to build</span>
               </div>
               <div class="yard-types">
@@ -511,9 +512,13 @@ function Briefing() {
                     <img src={icon(g.type)} alt="" />
                     <div>
                       <b>
-                        {g.count} {g.type === 'screamer' ? 'Screamers' : 'Shamblers'}
+                        {g.count} {zombieDef(g.type).label}
+                        {g.count === 1 ? '' : 's'}
+                        <small>
+                          {zombieDef(g.type).hp} health, {speedWord(zombieDef(g.type).speed).toLowerCase()}
+                        </small>
                       </b>
-                      <span>{g.type === 'screamer' ? SCREAMER_TEXT : (mut ? `${mut.ability.name}: ${mut.ability.text}` : '')}</span>
+                      <span>{g.type === 'shambler' ? (mut?.ability.text ?? '') : ZOMBIE_TEXT[g.type]}</span>
                     </div>
                   </div>
                 ))}
@@ -540,9 +545,17 @@ function Briefing() {
  * three zombies closing on the house from every side at once. Anything else: a
  * zombie walking up to the house.
  */
-const SCREAMER_TEXT = 'Tougher. Every few seconds it stops and screams, and zombies nearby charge 60% faster for 3s. Take it out first.';
+const ZOMBIE_TEXT: Record<string, string> = {
+  screamer: 'Stops and screams: zombies nearby charge 60% faster for 3s.',
+  sprinter: 'Frail, but off your trap before it has done much. Slow it down.',
+  mender: 'Heals the hurt zombies around it every 2s. Take it out first.',
+  brute: 'Punches through walls four times as hard. Pistons can\'t move it.',
+  phantom: 'Fades every 4s: for a moment nothing can touch it.',
+  bloater: 'Bursts when it dies, and two quick crawlers come out.',
+  gnawer: 'Chews through any wire it walks on. Keep it off your circuit.',
+};
 
-function AbilityDemo(p: { name: string; extra?: boolean }) {
+function AbilityDemo(p: { name: string; extra?: boolean; star?: string }) {
   const swarm = p.name === 'Swarm';
   // [from side, offset along that side, delay] for each zombie
   const zs: [string, number, number][] = swarm
@@ -566,7 +579,7 @@ function AbilityDemo(p: { name: string; extra?: boolean }) {
           <img
             key={i}
             class={`ad-z from-${side}`}
-            src={icon('shambler')}
+            src={icon(p.star && (side === 'r' || side === 't') ? p.star : 'shambler')}
             alt=""
             style={{ '--o': `${off}px`, animationDelay: `${d}s` } as Record<string, string>}
           />
@@ -1359,7 +1372,10 @@ function CoachFinger() {
 /** What to call a rock or tree by its size. */
 function rockName(type: 'rock' | 'tree', w: number, h: number): string {
   const n = w * h;
-  if (type === 'tree') return n >= 4 ? 'Big oak' : 'Tree';
+  if (type === 'tree') {
+    const names: Record<string, [string, string]> = { orchard: ['Old apple tree', 'Apple tree'], graveyard: ['Old dead tree', 'Dead tree'], canyon: ['Giant saguaro', 'Saguaro'], snow: ['Great pine', 'Pine'], swamp: ['Old willow', 'Willow'], blight: ['Giant mushroom', 'Mushroom'] };
+    return (names[session.day.scene ?? ''] ?? ['Big oak', 'Tree'])[n >= 4 ? 0 : 1] as string;
+  }
   return n >= 4 ? 'Boulder' : n >= 2 ? 'Rock' : 'Stone';
 }
 
@@ -1375,7 +1391,11 @@ function RockCard() {
   const can = session.mode !== 'demo' || left - rock.clearSeconds >= 5;
   return (
     <div class={`inspector floating ${below ? 'below' : 'above'}`} ref={ref} style={style}>
-      <div class={rock.type === 'tree' ? 'insp-tree' : 'insp-rock'} aria-hidden="true" />
+      {(session.day.scene ?? 'meadow') === 'meadow' ? (
+        <div class={rock.type === 'tree' ? 'insp-tree' : 'insp-rock'} aria-hidden="true" />
+      ) : (
+        <img src={icon(`obs_${session.day.scene}_${rock.type}`)} alt="" />
+      )}
       <div class="insp-body">
         <div class="insp-title">
           {rockName(rock.type, rock.w ?? 1, rock.h ?? 1)}

@@ -78,7 +78,7 @@ function grid(texels: number, n: number): { left: number; width: number }[] {
  * ground (lawn, verge, bushes, rocks: no trees); "canopy" chunks are the trees
  * alone on transparency, drawn above the zombies so they come out from under them.
  */
-export function mapChunks(prefix: 'map' | 'canopy' = 'map'): MapChunk[] {
+export function mapChunks(scene: string, prefix: 'map' | 'canopy' = 'map'): MapChunk[] {
   const g = grid(MAP_TEXELS, MAP_CHUNKS);
   const out: MapChunk[] = [];
   for (let cy = 0; cy < MAP_CHUNKS; cy++)
@@ -87,7 +87,7 @@ export function mapChunks(prefix: 'map' | 'canopy' = 'map'): MapChunk[] {
       const { left: top, width: height } = g[cy] as { left: number; width: number };
       out.push({
         key: `${prefix}_${cx}_${cy}`,
-        file: `assets/${prefix}_${cx}_${cy}.webp`,
+        file: `assets/${scene}/${prefix}_${cx}_${cy}.webp`,
         left,
         top,
         width,
@@ -99,8 +99,8 @@ export function mapChunks(prefix: 'map' | 'canopy' = 'map'): MapChunk[] {
   return out;
 }
 
-export function canopyChunks(): MapChunk[] {
-  return mapChunks('canopy');
+export function canopyChunks(scene: string): MapChunk[] {
+  return mapChunks(scene, 'canopy');
 }
 
 /**
@@ -112,7 +112,7 @@ export function canopyChunks(): MapChunk[] {
 export const FAR_SCALE = 0.5;
 export const FAR_CHUNKS = 3;
 
-export function farChunks(): MapChunk[] {
+export function farChunks(scene: string): MapChunk[] {
   const texels = (FOREST_MAX - FOREST_MIN) * FAR_SCALE;
   const g = grid(texels, FAR_CHUNKS);
   const out: MapChunk[] = [];
@@ -124,7 +124,7 @@ export function farChunks(): MapChunk[] {
       const y = FOREST_MIN + top / FAR_SCALE;
       const inside = x >= 0 && y >= 0 && x + width / FAR_SCALE <= MAP_PX && y + height / FAR_SCALE <= MAP_PX;
       if (inside) continue;
-      out.push({ key: `far_${cx}_${cy}`, file: `assets/far_${cx}_${cy}.webp`, left, top, width, height, x, y });
+      out.push({ key: `far_${cx}_${cy}`, file: `assets/${scene}/far_${cx}_${cy}.webp`, left, top, width, height, x, y });
     }
   return out;
 }

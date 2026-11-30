@@ -61,13 +61,22 @@ function findTiers(lines: string[]): Tier[] {
 }
 
 /** Returns the wide map SVG (viewBox FOREST_MIN..FOREST_MAX, same world coords as the original). */
-export function buildWideMap(svg: string): string {
+export function buildWideMap(svg: string, skip: (x: number, y: number) => boolean = () => false): string {
   const lines = svg.split(/\r?\n/);
   const tiers = findTiers(lines);
   const rng = seedRng('holdout:forest-ring');
+  const drop = new Set<number>(); // lines of trees to leave out (something else stands there)
   const extra = new Map<number, string[]>(); // line index of a layer's </g> -> lines to insert before it
 
   tiers.forEach((tier, t) => {
+    tier.open.forEach((open, layer) => {
+      let k = 0;
+      for (let i = open + 1; i < (tier.close[layer] as number); i++) {
+        if (!(lines[i] as string).trim()) continue;
+        const at = tier.anchors[k++] as { x: number; y: number };
+        if (skip(at.x, at.y)) drop.add(i);
+      }
+    });
     const step = SPACING[Math.min(t, SPACING.length - 1)] as number;
     const added: string[][] = [[], [], [], []];
     for (let gy = FOREST_MIN - step / 2; gy < FOREST_MAX + step / 2; gy += step)
@@ -77,6 +86,7 @@ export function buildWideMap(svg: string): string {
         const pick = nextInt(rng, 0, tier.anchors.length - 1);
         // Only the ring: the original canvas keeps its own hand-placed trees.
         if (x > 0 && x < MAP_PX && y > 0 && y < MAP_PX) continue;
+        if (skip(x, y)) continue;
         const a = tier.anchors[pick] as { x: number; y: number };
         const dx = (x - a.x).toFixed(1);
         const dy = (y - a.y).toFixed(1);
@@ -90,7 +100,7 @@ export function buildWideMap(svg: string): string {
   lines.forEach((line, i) => {
     const add = extra.get(i);
     if (add) out.push(...add);
-    out.push(line);
+    if (!drop.has(i)) out.push(line);
   });
   const span = FOREST_MAX - FOREST_MIN;
   let wide = out.join('\n');

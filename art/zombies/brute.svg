@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Brute: a slab of a zombie, grey-green, riveted iron plates over both shoulders and a chain across the back, a small sunk head. Whole, for menus and the briefing. -->
+  <ellipse cx="46" cy="53" rx="32" ry="34" fill="#000" opacity=".22"/>
+  <g transform="translate(40 12)">
+    <rect x="1.5" y="3" width="17" height="18" rx="5" fill="#8E98A2" stroke="#1E2328" stroke-width="2.5"/>
+    <rect x="11" y="5" width="25" height="14" rx="7" fill="#7F9B6A" stroke="#1E2328" stroke-width="2.5"/>
+    <rect x="23" y="4.4" width="7" height="15.2" rx="2" fill="#6B7580" stroke="#1E2328" stroke-width="2.2"/>
+    <circle cx="36" cy="12" r="9" fill="#93B07C" stroke="#1E2328" stroke-width="2.5"/>
+    <path d="M41 6.5 V17.5" stroke="#1E2328" stroke-width="2"/>
+  </g>
+  <g transform="translate(40 60)">
+    <rect x="1.5" y="3" width="17" height="18" rx="5" fill="#8E98A2" stroke="#1E2328" stroke-width="2.5"/>
+    <rect x="11" y="5" width="25" height="14" rx="7" fill="#7F9B6A" stroke="#1E2328" stroke-width="2.5"/>
+    <rect x="23" y="4.4" width="7" height="15.2" rx="2" fill="#6B7580" stroke="#1E2328" stroke-width="2.2"/>
+    <circle cx="36" cy="12" r="9" fill="#93B07C" stroke="#1E2328" stroke-width="2.5"/>
+    <path d="M41 6.5 V17.5" stroke="#1E2328" stroke-width="2"/>
+  </g>
+  <path d="M28 16 C42 9 56 12 63 22 C69 36 69 60 63 74 C56 84 42 87 28 80 C18 73 13 62 13 48 C13 34 18 23 28 16 Z" fill="#7F9B6A" stroke="#1E2328" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M26 24 C19 31 17 39 17 48 C17 57 19 65 26 72 C31 64 33 56 33 48 C33 40 31 32 26 24 Z" fill="#64804F"/>
+  <path d="M31 14 C44 9 56 12 61 22 C62 28 58 33 50 34 C40 35 32 31 29 25 C27 20 28 16 31 14 Z" fill="#8E98A2" stroke="#1E2328" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M31 82 C44 87 56 84 61 74 C62 68 58 63 50 62 C40 61 32 65 29 71 C27 76 28 80 31 82 Z" fill="#8E98A2" stroke="#1E2328" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M35 17 C43 14 50 15 55 19" fill="none" stroke="#C9D0D8" stroke-width="3" stroke-linecap="round"/><path d="M35 67 C42 65 49 65 54 67" fill="none" stroke="#C9D0D8" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#4A5260"><circle cx="36" cy="26" r="2.2"/><circle cx="52" cy="27" r="2.2"/><circle cx="36" cy="77" r="2.2"/><circle cx="52" cy="77" r="2.2"/></g>
+  <path d="M24 38 L46 60 M24 58 L46 36" stroke="#1E2328" stroke-width="6" stroke-linecap="round"/><path d="M24 38 L46 60 M24 58 L46 36" stroke="#9AA3AD" stroke-width="2.6" stroke-dasharray="4 4" stroke-linecap="round"/>
+  <circle cx="63" cy="48" r="13" fill="#93B07C" stroke="#1E2328" stroke-width="3.5"/>
+  <path d="M52 43 A12 12 0 0 1 61 37.5" fill="none" stroke="#B5CF9E" stroke-width="3" stroke-linecap="round"/>
+  <path d="M64 40 L72 43 M64 56 L72 53" stroke="#1E2328" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="69" cy="45" r="2.2" fill="#FF6A55"/><circle cx="69" cy="51" r="2.2" fill="#FF6A55"/>
+</svg>

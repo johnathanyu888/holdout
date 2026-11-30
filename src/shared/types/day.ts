@@ -38,6 +38,8 @@ export interface DayConfig {
   mutationBlurb: string;
   /** Tonight's zombie for the briefing: its rank (common to legendary) and its one ability. */
   mutation?: { zombie: string; rank: Rank; ability: { name: string; text: string } };
+  /** Where the night is set (scripts/scenes.ts); the meadow if it says nothing. Looks only. */
+  scene?: SceneName;
   /** The map's one power inlet (always on, strength 6, powers at most 3 action parts). */
   inlet: Tile;
   /** The house can't go within this many tiles of the lawn edge. */
@@ -59,6 +61,9 @@ export interface DayConfig {
   /** The briefing draft. With one, the kit is the draft's base plus the picks (kit/materials above are ignored). */
   draft?: Draft;
 }
+
+/** The places a night can be set. */
+export type SceneName = 'meadow' | 'orchard' | 'graveyard' | 'canyon' | 'snow' | 'swamp' | 'blight';
 
 /** How dangerous a night's zombie is, low to high. */
 export type Rank = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';

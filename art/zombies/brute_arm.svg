@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="48" height="24">
+  <!-- Brute arm, reaching east (+x); the shoulder is the left-middle point (0, 12). -->
+  <rect x="1.5" y="3" width="17" height="18" rx="5" fill="#8E98A2" stroke="#1E2328" stroke-width="2.5"/>
+  <rect x="11" y="5" width="25" height="14" rx="7" fill="#7F9B6A" stroke="#1E2328" stroke-width="2.5"/>
+  <rect x="23" y="4.4" width="7" height="15.2" rx="2" fill="#6B7580" stroke="#1E2328" stroke-width="2.2"/>
+  <circle cx="36" cy="12" r="9" fill="#93B07C" stroke="#1E2328" stroke-width="2.5"/>
+  <path d="M41 6.5 V17.5" stroke="#1E2328" stroke-width="2"/>
+</svg>

@@ -10,6 +10,8 @@
 // The point: shove zombies into spikes, saws or a Tesla coil's reach.
 // It's solid: zombies walk round it, never over it.
 
+import { zombieDef } from '../core/registry';
+import { phased } from '../core/sim';
 import { GRID, key } from '../../grid';
 import { registerPart } from '../core/registry';
 import { powerMul } from '../core/types';
@@ -64,6 +66,10 @@ registerPart({
       while (reach < PISTON_REACH && !blockedAt(reach + 1)) reach++;
       const slam = reach < PISTON_REACH;
       for (const z of inFront) {
+        if (zombieDef(z.type).heavy || phased(z)) {
+          ctx.damage(z, PISTON_SHOVE, p.id); // too heavy to shove, or not quite there
+          continue;
+        }
         z.ext.stun = PISTON_STUN;
         if (reach === 0) {
           ctx.damage(z, PISTON_SLAM, p.id);

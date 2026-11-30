@@ -234,4 +234,16 @@ export interface ZombieDef {
    * Only when some are close enough to hear it; at most once every `every` steps.
    */
   scream?: { every: number; range: number; boost: number; dur: number; pause: number };
+  /** Heals: every `every` steps, the other hurt zombies within `range` tiles get `amount` hp back. */
+  heal?: { every: number; range: number; amount: number };
+  /** Fades: every `every` steps it's untouchable for `dur` steps (nothing damages it). */
+  phase?: { every: number; dur: number };
+  /** Bursts when it dies, into `count` of another type. */
+  split?: { type: string; count: number };
+  /** How much harder it hits walls (punches and scrapes). */
+  wallMul?: number;
+  /** How many times faster it wears the wires it walks on. */
+  wireMul?: number;
+  /** Too heavy for pistons to shove. */
+  heavy?: boolean;
 }

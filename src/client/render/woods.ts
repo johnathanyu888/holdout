@@ -19,8 +19,16 @@ const TEXEL = 16; // world px per texel
 const FADE_START = -190;
 const FADE_END = 740; // almost the whole ring (768): a long, gradual fade
 const MAX_ALPHA = 0.97;
-/** Night-forest colour: very dark green with a hint of blue. */
-const SHADE = [8, 19, 15] as const;
+/** The distance's colour: a very dark version of the place (the meadow's is dark green with a hint of blue). */
+const SHADES: Record<string, readonly [number, number, number]> = {
+  meadow: [8, 19, 15],
+  orchard: [34, 16, 10],
+  graveyard: [12, 14, 20],
+  canyon: [42, 18, 10],
+  snow: [18, 34, 48],
+  swamp: [10, 18, 10],
+  blight: [14, 6, 28],
+};
 
 const KEY = 'woods-shade';
 
@@ -31,7 +39,8 @@ function fade(a: number, b: number, x: number): number {
   return 0.5 * smooth + 0.5 * t;
 }
 
-export function addWoodsShade(scene: Phaser.Scene, depth: number): Phaser.GameObjects.Image {
+export function addWoodsShade(scene: Phaser.Scene, depth: number, place: string): Phaser.GameObjects.Image {
+  const SHADE = SHADES[place] ?? ([8, 19, 15] as const);
   if (!scene.textures.exists(KEY)) {
     const n = Math.ceil((FOREST_MAX - FOREST_MIN) / TEXEL);
     const canvas = document.createElement('canvas');

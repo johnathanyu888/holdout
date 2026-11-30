@@ -18,6 +18,8 @@ const SHOULDER_X = -18;
 const SHOULDER_Y = 38;
 /** Radians of walk cycle per world px walked. */
 const STRIDE = 0.11;
+/** How big each kind draws (a shambler is 1). */
+const SIZE: Record<string, number> = { sprinter: 0.95, brute: 1.28, bloater: 1.18, crawler: 0.68 };
 const SHADOW_KEY = 'zombie-shadow';
 const HP_TRACK_KEY = 'zombie-hp-track';
 const HP_FILL_KEY = 'zombie-hp-fill';
@@ -36,6 +38,10 @@ export interface ZombieView {
   hpFill: Phaser.GameObjects.Image;
   hpLost: Phaser.GameObjects.Image;
   shown: number;
+  /** Its own draw scale (kind and all). */
+  size: number;
+  /** How solid it looks (a phantom fades out and back). */
+  solid: number;
   phase: number;
   lastX: number;
   lastY: number;
@@ -79,14 +85,15 @@ export class ZombieLayer {
     const armL = s.add.image(SHOULDER_X, -SHOULDER_Y, TEX.parts, `${z.type}_arm`).setOrigin(0.04, 0.5);
     const armR = s.add.image(SHOULDER_X, SHOULDER_Y, TEX.parts, `${z.type}_arm`).setOrigin(0.04, 0.5);
     const body = s.add.image(0, 0, TEX.parts, `${z.type}_body`);
-    const root = s.add.container(0, 0, [armL, armR, body]).setScale(ZOMBIE_SCALE);
-    const shadow = s.add.image(0, 0, SHADOW_KEY).setAlpha(0.22).setScale(0.62);
+    const k = SIZE[z.type] ?? 1;
+    const root = s.add.container(0, 0, [armL, armR, body]).setScale(ZOMBIE_SCALE * k);
+    const shadow = s.add.image(0, 0, SHADOW_KEY).setAlpha(0.22).setScale(0.62 * k);
     const facing = Math.atan2(GRID / 2 - z.y, GRID / 2 - z.x); // start facing the lawn's centre
     const track = s.add.image(-HP_W / 2 - 1.5, -40 - 1.5, HP_TRACK_KEY).setOrigin(0, 0);
     const hpFill = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0);
     const hpLost = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0).setAlpha(0.55).setVisible(false);
     const hp = s.add.container(0, 0, [track, hpFill, hpLost]);
-    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing };
+    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, size: ZOMBIE_SCALE * k, solid: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing };
   }
 
   /** alpha = fraction of the way from the previous sim step to the current one. */
@@ -156,8 +163,12 @@ export class ZombieLayer {
         ? Phaser.Display.Color.GetColor(Math.round(c * 0.7), Math.round(c * 0.92), c)
         : Phaser.Display.Color.GetColor(c, Math.round(c * (1 - 0.45 * rage)), Math.round(c * (1 - 0.55 * rage)));
       if (!v.root.getData('flash')) for (const p of [v.body, v.armL, v.armR]) p.setTint(tint);
-      v.shadow.setAlpha(0.22 * (1 - shade));
-      this.drawHp(v, x, y, z.hp / z.maxHp, 1 - shade);
+      // a phantom fades to a ghost of itself, shimmering, and comes back
+      const faded = (z.ext.phased ?? 0) > 0;
+      v.solid += ((faded ? 0.3 + 0.08 * Math.sin(time * 14 + z.id) : 1) - v.solid) * 0.2;
+      v.root.setAlpha(v.solid);
+      v.shadow.setAlpha(0.22 * (1 - shade) * v.solid);
+      this.drawHp(v, x, y, z.hp / z.maxHp, (1 - shade) * (faded ? 0.4 : 1));
     }
     for (const [id, v] of this.views)
       if (!live.has(id)) {
@@ -170,7 +181,7 @@ export class ZombieLayer {
   private drawHp(v: ZombieView, x: number, y: number, frac: number, alpha: number): void {
     const f = Math.max(0, Math.min(1, frac));
     v.shown += (f - v.shown) * 0.25;
-    v.hp.setPosition(x, y).setDepth(DEPTH.zombies + y + 1).setAlpha(alpha);
+    v.hp.setPosition(x, y - 40 * (v.size / ZOMBIE_SCALE - 1)).setDepth(DEPTH.zombies + y + 1).setAlpha(alpha);
     const col = v.shown > 0.6 ? 0x7fd66b : v.shown > 0.3 ? 0xffc46b : 0xff5a4f;
     v.hpFill.setTint(col).setCrop(0, 0, Math.max(0.01, HP_W * v.shown), HP_H);
     // the bit just lost: white, from the real health up to the eased one

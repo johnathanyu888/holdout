@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Phantom: a ragged pale-violet shroud trailing in tatters, a hollow hood with two cold cyan eyes. Whole, for menus and the briefing. -->
+  <ellipse cx="46" cy="53" rx="26" ry="28" fill="#000" opacity=".22"/>
+  <g transform="translate(40 20)">
+    <rect x="1.5" y="5" width="14" height="14" rx="5" fill="#B3ACE4" stroke="#1E2328" stroke-width="2.5"/>
+    <rect x="11" y="8.4" width="26" height="7.2" rx="3.6" fill="#B3ACE4" stroke="#1E2328" stroke-width="2.5"/>
+    <path d="M14 18 L18 22 L21 17 L25 21 L28 16" fill="#8E86C8" stroke="#1E2328" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="37" cy="12" r="5" fill="#CFCAF2" stroke="#1E2328" stroke-width="2.5"/>
+    <path d="M42 7.5 L46 6 M43.5 12 L47 12 M42 16.5 L46 18" stroke="#1E2328" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(40 52)">
+    <rect x="1.5" y="5" width="14" height="14" rx="5" fill="#B3ACE4" stroke="#1E2328" stroke-width="2.5"/>
+    <rect x="11" y="8.4" width="26" height="7.2" rx="3.6" fill="#B3ACE4" stroke="#1E2328" stroke-width="2.5"/>
+    <path d="M14 18 L18 22 L21 17 L25 21 L28 16" fill="#8E86C8" stroke="#1E2328" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="37" cy="12" r="5" fill="#CFCAF2" stroke="#1E2328" stroke-width="2.5"/>
+    <path d="M42 7.5 L46 6 M43.5 12 L47 12 M42 16.5 L46 18" stroke="#1E2328" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <path d="M34 28 C22 24 16 32 4 26 C10 36 14 38 8 46 C14 48 12 54 5 60 C16 62 18 68 12 76 C24 74 28 74 36 70 Z" fill="#8E86C8" stroke="#1E2328" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M32 26 C42 22 53 24 58 32 C61 40 61 56 58 64 C53 72 42 74 32 70 C26 64 24 57 24 48 C24 39 26 32 32 26 Z" fill="#B3ACE4" stroke="#1E2328" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M32 32 C29 37 28 42 28 48 C28 54 29 59 32 64 C35 58 36 53 36 48 C36 43 35 38 32 32 Z" fill="#9189CC"/>
+  <path d="M40 28 C44 36 40 42 44 48 C40 54 44 60 40 68" fill="none" stroke="#9189CC" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="58" cy="48" r="15.5" fill="#CFCAF2" stroke="#1E2328" stroke-width="3.5"/>
+  <path d="M47 40 A13 13 0 0 1 57 35" fill="none" stroke="#F1EFFF" stroke-width="3" stroke-linecap="round"/>
+  <path d="M60 37 C70 38 73 43 73 48 C73 53 70 58 60 59 C64 52 64 44 60 37 Z" fill="#2B2650" stroke="#1E2328" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="67" cy="44" r="4.6" fill="#7FE6F0" opacity=".35"/><circle cx="67" cy="52" r="4.6" fill="#7FE6F0" opacity=".35"/>
+  <circle cx="67" cy="44" r="2.4" fill="#BDF6FF"/><circle cx="67" cy="52" r="2.4" fill="#BDF6FF"/>
+</svg>

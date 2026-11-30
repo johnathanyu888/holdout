@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Gnawer: a rust-orange work suit, a steel trap of a jaw on the front of the head with chewed copper wire hanging out. Top-down, faces east (+x); the game adds the arms and animates the walk. -->
+  <path d="M30 26 C40 21 52 22 57 30 C61 38 61 58 57 66 C52 74 40 75 30 70 C24 66 22 58 22 48 C22 38 24 30 30 26 Z" fill="#C9763A" stroke="#1E2328" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M30 30 C26 34 25 41 25 48 C25 55 26 62 30 66 C33 60 34 54 34 48 C34 42 33 36 30 30 Z" fill="#A45C2B"/>
+  <path d="M28 34 L56 34 M28 62 L56 62" stroke="#FFD34D" stroke-width="4"/><path d="M42 25 V71" stroke="#A45C2B" stroke-width="2.6"/>
+  <rect x="33" y="43" width="12" height="10" rx="2" fill="#8E5A2E" stroke="#1E2328" stroke-width="2"/>
+  <path d="M64 40 C76 34 84 38 90 33 M65 56 C76 62 82 58 91 64" fill="none" stroke="#1E2328" stroke-width="5.4" stroke-linecap="round"/><path d="M64 40 C76 34 84 38 90 33 M65 56 C76 62 82 58 91 64" fill="none" stroke="#E08A3A" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="56" cy="48" r="15" fill="#B7A07E" stroke="#1E2328" stroke-width="3.5"/>
+  <path d="M45 40 A13 13 0 0 1 55 35" fill="none" stroke="#D9C7A6" stroke-width="3" stroke-linecap="round"/>
+  <path d="M60 33 C72 35 78 41 78 48 C78 55 72 61 60 63 L63 56 L67 58 L67 52 L71 52 L71 44 L67 44 L67 38 L63 40 Z" fill="#9AA3AD" stroke="#1E2328" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M66 37.5 C71 39.5 74 43 74.6 46" fill="none" stroke="#EEF2F5" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="57" cy="41" r="3" fill="#FFD34D" stroke="#1E2328" stroke-width="1.8"/><circle cx="57" cy="55" r="3" fill="#FFD34D" stroke="#1E2328" stroke-width="1.8"/>
+</svg>

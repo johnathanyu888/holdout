@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="48" height="24">
+  <!-- Mender arm, reaching east (+x); the shoulder is the left-middle point (0, 12). -->
+  <rect x="1.5" y="5" width="14" height="14" rx="5" fill="#D9DDD2" stroke="#1E2328" stroke-width="2.5"/>
+  <rect x="11" y="7.5" width="25" height="9" rx="4.5" fill="#D9DDD2" stroke="#1E2328" stroke-width="2.5"/>
+  <path d="M27 7.6 V16.4" stroke="#47B46B" stroke-width="3"/>
+  <circle cx="37" cy="12" r="6" fill="#8FB7A0" stroke="#1E2328" stroke-width="2.5"/>
+  <path d="M42 12 L46.5 12" stroke="#1E2328" stroke-width="2.6" stroke-linecap="round"/><circle cx="37" cy="12" r="2" fill="#7FE6A0"/>
+</svg>
