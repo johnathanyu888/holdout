@@ -2,11 +2,14 @@
 // answers locally (in memory + localStorage) so the game runs in a plain browser
 // tab with `npm run dev`, with no Reddit needed.
 
-import type { ApiMode, InitResponse } from '@shared/types/api';
+import type { ShareRequest } from '@shared/share';
+import type { ApiMode, InitResponse, ShareResponse } from '@shared/types/api';
 
 export interface ApiClient {
   readonly mode: ApiMode;
   init(): Promise<InitResponse>;
+  /** Posts the player's result as a comment on this post. */
+  share(r: ShareRequest): Promise<ShareResponse>;
 }
 
 class RedditApi implements ApiClient {
@@ -15,6 +18,19 @@ class RedditApi implements ApiClient {
   async init(): Promise<InitResponse> {
     return getJson<InitResponse>('/api/init');
   }
+
+  async share(r: ShareRequest): Promise<ShareResponse> {
+    try {
+      const res = await fetch('/api/share', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(r),
+      });
+      return (await res.json()) as ShareResponse;
+    } catch {
+      return { ok: false, reason: "Couldn't reach Reddit. Try again in a moment." };
+    }
+  }
 }
 
 class MockApi implements ApiClient {
@@ -22,6 +38,10 @@ class MockApi implements ApiClient {
 
   async init(): Promise<InitResponse> {
     return { userName: 'mock-user', postId: null };
+  }
+
+  async share(): Promise<ShareResponse> {
+    return { ok: true };
   }
 }
 

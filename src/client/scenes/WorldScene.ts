@@ -22,7 +22,7 @@ import { FxLayer } from '../render/fx';
 import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
 import { SurgeLayer } from '../render/surge';
-import { inletInUse } from '@shared/build/connect';
+import { inletInUse, poweredTraps } from '@shared/build/connect';
 import { waveDay } from '@shared/build/generate';
 import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
@@ -65,6 +65,8 @@ export class WorldScene extends Phaser.Scene {
   private hover: PointerInfo | null = null;
   private tool: BuildTool | null = null;
   private raid: RaidRunner | null = null;
+  /** Until when (ms) Fight goes ahead with no powered trap (it warned once). */
+  private unpoweredOk = 0;
   private resultAt: number | null = null;
   /** A won night's end-card photo, taken the moment it's won (before the victory pull-back). */
   private victoryShot: string | null = null;
@@ -386,6 +388,14 @@ export class WorldScene extends Phaser.Scene {
    */
   private startRaid(): void {
     if (session.phase.value !== 'build') return;
+    // Nothing on the lawn would do anything: say so once, and let a second press through.
+    const now = performance.now();
+    if (session.mode === 'demo' && now > this.unpoweredOk && poweredTraps(session.day, session.store.current).size === 0) {
+      this.unpoweredOk = now + 10_000;
+      toast('None of your traps have power yet. Press Fight again to go anyway');
+      sfx.play('error');
+      return;
+    }
     if (session.store.current.house) return this.beginRaid();
     session.placingHouse.set(true);
     session.selected.set(null);

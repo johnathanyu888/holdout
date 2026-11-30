@@ -3,6 +3,10 @@
 // load once someone chooses to play.
 
 import { context, requestExpandedMode } from '@devvit/web/client';
+import { dayForNight, nightNumber } from '@shared/demo/days';
+
+const night = nightNumber(Date.now());
+(document.getElementById('tonight') as HTMLParagraphElement).textContent = `Night ${night}: ${dayForNight(night).mutationName}`;
 
 const play = document.getElementById('play') as HTMLButtonElement;
 play.addEventListener('click', (e) => requestExpandedMode(e, 'game'));

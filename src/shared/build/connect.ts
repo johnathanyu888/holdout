@@ -93,3 +93,35 @@ export function buildSteps(day: DayConfig, c: Contraption): { house: boolean; tr
   const trap = c.parts.some((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action');
   return { house: !!c.house, trap, wired: trap && (inletInUse(day, c) || wiredTraps(day, c).size > 0) };
 }
+
+/**
+ * Attack parts that will really get power: in one of the inlet's slots, fed by a
+ * lever that's on, or beside / wired to a plate or battery. A lever that's off counts
+ * for nothing.
+ */
+export function poweredTraps(day: DayConfig, c: Contraption): Set<number> {
+  const on = { ...c, parts: c.parts.filter((p) => p.type !== 'latch' || (p.config?.on ?? 0) > 0) };
+  const pv = powerPreview(day, on);
+  const all = new Map([...c.parts, ...workingFixtures(day)].map((p) => [p.id, p]));
+  const attack = (id: number) => {
+    const p = all.get(id);
+    return !!p && p.type !== 'piston';
+  };
+  return new Set([...pv.loaded, ...pv.leverPowered, ...pv.otherFed].filter(attack));
+}
+
+/**
+ * What to do next, for someone building without the guide: one line at a time, worked
+ * out from the build as it is. Null once any attack part will get power.
+ */
+export function nextHint(day: DayConfig, c: Contraption): string | null {
+  if (poweredTraps(day, c).size > 0) return null;
+  const isTrap = (p: { type: string }) => p.type !== 'piston' && hasPartDef(p.type) && partDef(p.type).kind === 'action';
+  if (!c.parts.some(isTrap)) return 'Place a trap where zombies will walk. Traps do nothing without power';
+  const wired = wiredTraps(day, c);
+  if (c.parts.some((p) => isTrap(p) && wired.has(p.id))) {
+    if (c.parts.some((p) => p.type === 'latch' && !(p.config?.on ?? 0))) return 'Wired up! Now tap your lever and switch it On';
+    return 'The power fades along the wire: use less wire, or start nearer';
+  }
+  return 'Your trap has no power: run wire to it from the pulsing power inlet, or from a lever';
+}

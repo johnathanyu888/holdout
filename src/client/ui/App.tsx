@@ -8,10 +8,12 @@ import { INLET_MAX_LOAD, INLET_STRENGTH, allZombieDefs, hasPartDef, partDef, pow
 
 const hasZombieDef = (t: string) => allZombieDefs().some((z) => z.type === t);
 import { useObs } from '../core/observable';
-import { clearRock, repairFixture, session, setFlag, toast } from '../core/session';
+import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
 import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
-import { buildSteps } from '@shared/build/connect';
+import { buildSteps, nextHint } from '@shared/build/connect';
+import { dayForNight, nextNightAt, nightDate } from '@shared/demo/days';
+import { type ShareRequest, shareText } from '@shared/share';
 import { generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
 import { sfx } from '../core/audio';
@@ -54,6 +56,7 @@ export function App() {
       {phase === 'build' && <CardHint />}
       {phase === 'build' && <CoachFinger />}
       {phase === 'build' && <CoachSkip />}
+      {phase === 'build' && session.mode === 'demo' && <NextHint />}
       {phase === 'build' && session.mode === 'demo' && <TimeWarning />}
       {phase === 'raid' && <RaidBar />}
       {phase === 'result' && <Result />}
@@ -174,7 +177,7 @@ function TopBar() {
   return (
     <div class="topbar">
       <div class="chip night">
-        <span class="chip-eyebrow">{session.mode === 'sandbox' ? 'SANDBOX' : 'NIGHT 1'}</span>
+        <span class="chip-eyebrow">{session.mode === 'sandbox' ? 'SANDBOX' : `NIGHT ${session.night}`}</span>
         <span class="chip-title">{session.day.mutationName}</span>
       </div>
       {clock}
@@ -490,7 +493,9 @@ function Briefing() {
                 <AbilityDemo name={mut?.ability.name ?? ''} extra={day.spawns.zombies.some((g) => g.type === 'screamer')} />
                 {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
                 <div class="yard-title">
-                  <span>Tonight</span>
+                  <span>
+                    Night {session.night}, {nightDate(session.night)}
+                  </span>
                   <h1>{day.mutationName}</h1>
                 </div>
               </div>
@@ -1212,6 +1217,27 @@ function CoachSpotlight() {
   );
 }
 
+/**
+ * For anyone building without the guide: one line saying what's missing (a trap, its
+ * power, the lever switched on), until something on the lawn works. Then never again.
+ */
+function NextHint() {
+  const coach = useObs(session.coach);
+  const placing = useObs(session.placingHouse);
+  const selected = useObs(session.selected);
+  const c = useObs(session.store.contraption);
+  useObs(session.repaired);
+  const text = readFlag('hint-done') ? null : nextHint(session.day, c);
+  // something works now: that's the idea understood
+  if (text === null) setFlag('hint-done');
+  if (!text || !readFlag('coach-done') || coach || placing || selected) return null;
+  return (
+    <div class="coach-banner next-hint" key={text} role="status">
+      {text}
+    </div>
+  );
+}
+
 /** Skip the first-night guide: it's gone for good (this visit), and nothing is held to a square any more. */
 function CoachSkip() {
   const coach = useObs(session.coach);
@@ -1846,7 +1872,9 @@ function Result() {
   return (
     <div class="modal-wrap">
       <div class={`card result ${won ? 'won' : 'lost'}`}>
-        <div class="eyebrow">NIGHT 1 {won ? 'SURVIVED' : 'OVERRUN'}</div>
+        <div class="eyebrow">
+          NIGHT {session.night} {won ? 'SURVIVED' : 'OVERRUN'}
+        </div>
         <h1>{won ? 'You held out.' : 'They got in.'}</h1>
         <figure class="snapshot">
           <div class="snap-photo">
@@ -1855,7 +1883,7 @@ function Result() {
             <i class="snap-night" />
             <i class="snap-vignette" />
           </div>
-          <figcaption>{won ? `Night 1: the house held, ${r.seconds.toFixed(1)}s` : `Night 1: ${why.toLowerCase()} at ${r.seconds.toFixed(1)}s`}</figcaption>
+          <figcaption>{won ? `Night ${session.night}: the house held, ${r.seconds.toFixed(1)}s` : `Night ${session.night}: ${why.toLowerCase()} at ${r.seconds.toFixed(1)}s`}</figcaption>
         </figure>
         <div class="stats">
           <div>
@@ -1873,6 +1901,7 @@ function Result() {
             <span>combos</span>
           </div>
         </div>
+        {session.mode === 'demo' && <ShareResult />}
         <div class="btns one">
           {/* One way on: a fresh night (draft and build) in the demo; the sandbox keeps its build. */}
           {session.mode === 'sandbox' ? (
@@ -1880,11 +1909,8 @@ function Result() {
               Back to building
             </button>
           ) : won ? (
-            // Held tonight: that's the day done. Everyone gets a new wave and map tomorrow.
-            <div class="come-back">
-              <b>Come back tomorrow</b>
-              <span>for a new wave and a new map</span>
-            </div>
+            // Held tonight: that's the day done. Everyone gets another map and wave tomorrow.
+            <NextNight />
           ) : (
             <div class="retry">
               <button class="big-btn" onClick={() => session.actions.restart(true)}>
@@ -1897,6 +1923,73 @@ function Result() {
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The next night: its name, and how long until it falls (midnight UTC). */
+function NextNight() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const mins = Math.max(0, Math.ceil((nextNightAt(now) - now) / 60_000));
+  const wait = mins <= 0 ? 'It is dark already' : `in ${mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}${mins % 60}m`;
+  return (
+    <div class="come-back">
+      <b>Come back tomorrow</b>
+      <span>
+        Night {session.night + 1}, {dayForNight(session.night + 1).mutationName}: another map and wave {wait}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Share the night as a comment on the post: the button shows exactly what will be
+ * posted, and only Post posts it.
+ */
+function ShareResult() {
+  const r = session.result.value;
+  const [step, setStep] = useState<'idle' | 'preview' | 'posting' | 'done'>('idle');
+  const [why, setWhy] = useState<string | null>(null);
+  // (signed out, or not on Reddit: nobody to post as)
+  if (!r || !session.init?.userName) return null;
+  const c = session.store.current;
+  const built: Record<string, number> = {};
+  for (const p of c.parts) built[p.type] = (built[p.type] ?? 0) + 1;
+  if (c.wires.length) built.wire = c.wires.length;
+  if (c.walls.length) built.wall = c.walls.length;
+  const req: ShareRequest = { night: session.night, outcome: r.outcome, killed: r.killed, spawned: r.spawned, seconds: r.seconds, built };
+  const post = async () => {
+    setStep('posting');
+    setWhy(null);
+    const res = await session.api.share(req);
+    if (res.ok) return setStep('done');
+    setWhy(res.reason ?? "That didn't post. Try again in a moment.");
+    setStep('preview');
+  };
+  if (step === 'done') return <p class="share-done">Posted in the comments. See how everyone else built theirs!</p>;
+  if (step === 'idle')
+    return (
+      <button class="share-btn" onClick={() => setStep('preview')}>
+        Share my result
+      </button>
+    );
+  return (
+    <div class="share-box">
+      <span class="share-as">This will be posted as a comment by u/{session.init.userName}:</span>
+      <p class="share-text">{shareText(req)}</p>
+      {why && <p class="share-why">{why}</p>}
+      <div class="share-btns">
+        <button class="share-post" disabled={step === 'posting'} onClick={post}>
+          {step === 'posting' ? 'Posting...' : 'Post comment'}
+        </button>
+        <button class="share-cancel" disabled={step === 'posting'} onClick={() => setStep('idle')}>
+          Cancel
+        </button>
       </div>
     </div>
   );

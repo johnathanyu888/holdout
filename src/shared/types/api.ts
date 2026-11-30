@@ -8,3 +8,9 @@ export interface InitResponse {
   /** Post id the game is running in (null in mock mode). */
   postId: string | null;
 }
+
+/** POST /api/share: posted, or why not (a line for the player). */
+export interface ShareResponse {
+  ok: boolean;
+  reason?: string;
+}

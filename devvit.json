@@ -19,8 +19,10 @@
   },
   "permissions": {
     "reddit": {
-      "enable": true
-    }
+      "enable": true,
+      "asUser": ["SUBMIT_COMMENT"]
+    },
+    "redis": true
   },
   "menu": {
     "items": [

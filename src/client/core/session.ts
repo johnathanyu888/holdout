@@ -8,7 +8,8 @@ import type { SimState } from '@shared/sim';
 import { sfx } from './audio';
 import type { CoachStep } from './coach';
 import { type Pick, draftedKit, withBattery } from '@shared/build/draft';
-import { demoDay, sandboxDay } from '@shared/demo/demoDay';
+import { dayForNight, nightNumber } from '@shared/demo/days';
+import { sandboxDay } from '@shared/demo/demoDay';
 import type { InitResponse } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
@@ -102,7 +103,10 @@ export function setFlag(k: string): void {
 function createSession() {
   const params = new URLSearchParams(location.search);
   const mode: Mode = params.has('sandbox') ? 'sandbox' : 'demo';
-  const baseDay: DayConfig = mode === 'sandbox' ? sandboxDay : demoDay;
+  // Tonight, by date (the dev server takes ?night=3 to look at another one).
+  const asked = import.meta.env.DEV ? Number(params.get('night')) : 0;
+  const night = asked >= 1 ? Math.floor(asked) : nightNumber(Date.now());
+  const baseDay: DayConfig = mode === 'sandbox' ? sandboxDay : dayForNight(night);
   // The player's own copy (repairs and cleared rocks change it).
   const day: DayConfig = structuredClone(baseDay);
   // A reload starts the night completely fresh (no build, repairs or spent
@@ -167,6 +171,8 @@ function createSession() {
     api: createApi() as ApiClient,
     init: null as InitResponse | null,
     mode,
+    /** Tonight's number (1 on the first night). */
+    night,
     baseDay,
     day,
     store,
