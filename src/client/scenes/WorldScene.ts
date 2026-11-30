@@ -172,7 +172,6 @@ export class WorldScene extends Phaser.Scene {
         session.placingHouse.set(false);
         session.tool.set('select');
       },
-      beginOpening: () => this.beginOpening(),
       skipOpening: () => this.endOpening(),
       activate: (id) => {
         if (this.raid && !this.raid.done) this.raid.sim.activate.push(id);
@@ -225,11 +224,12 @@ export class WorldScene extends Phaser.Scene {
       session.clock.stop();
       this.intro();
     } else {
-      // A normal game opens on the title, the camera held close on the clearing at dusk.
+      // A normal game goes straight into the opening (the post's Play button was the way
+      // in), the camera held close on the clearing at dusk.
       const fit = this.camera.current;
       this.camera.set({ cx: fit.cx, cy: fit.cy - 40, zoom: fit.zoom * 2.2 });
       this.cameras.main.fadeIn(1200, 6, 10, 14);
-      session.phase.set('title');
+      this.beginOpening();
     }
   }
 
@@ -249,13 +249,12 @@ export class WorldScene extends Phaser.Scene {
   private openingTimers: Phaser.Time.TimerEvent[] = [];
 
   /**
-   * The opening, after the title is tapped (about 4 seconds, skippable): close on
+   * The opening, as soon as the game loads (about 4 seconds, skippable): close on
    * the clearing at dusk, a heartbeat, dark shapes moving in the woods all round,
    * two lines of text, and the camera pulling back to show the whole map. Then
    * the briefing.
    */
   private beginOpening(): void {
-    if (session.phase.value !== 'title') return;
     session.phase.set('opening');
     sfx.play('title');
     this.openingTimers.push(this.time.delayedCall(900, () => this.camera.fitSmooth(this.time.now, 3200)));
@@ -301,7 +300,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Ends (or skips) the opening: lurkers fade, captions go, the briefing comes up. */
   private endOpening(): void {
-    if (session.phase.value !== 'opening' && session.phase.value !== 'title') return;
+    if (session.phase.value !== 'opening') return;
     for (const t of this.openingTimers) t.remove();
     this.openingTimers = [];
     for (const l of this.lurkers) this.tweens.add({ targets: l, alpha: 0, duration: 500, onComplete: () => l.destroy() });

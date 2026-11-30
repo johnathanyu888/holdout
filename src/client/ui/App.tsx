@@ -39,9 +39,8 @@ export function App() {
   if (phase === 'boot') return null;
   return (
     <>
-      {(phase === 'title' || phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
-      {phase !== 'title' && phase !== 'opening' && <TopBar />}
-      {phase === 'title' && <TitleScreen />}
+      {(phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
+      {phase !== 'opening' && <TopBar />}
       {phase === 'opening' && <OpeningCaption />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && <Tray />}
@@ -303,49 +302,6 @@ function ComingWhisper() {
 // ---- briefing -------------------------------------------------------------------
 
 const BRIEFING_SECONDS = 30;
-
-/** The saw blade alone (no mounting bar), for the spinning O's in the title. */
-function TitleSaw() {
-  return (
-    <svg class="t-saw" viewBox="0 0 96 96" aria-hidden="true">
-      <path
-        d="M84 48 L74.4 57.2 L80.4 63.6 L67.8 67.8 L70.4 76.1 L57.2 74.4 L56 83.1 L44.9 75.8 L40 83.1 L33.1 71.7 L25.6 76.1 L24.3 62.9 L15.6 63.6 L20.2 51.1 L12 48 L21.6 38.8 L15.6 32.4 L28.2 28.2 L25.6 19.9 L38.8 21.6 L40 12.9 L51.1 20.2 L56 12.9 L62.9 24.3 L70.4 19.9 L71.7 33.1 L80.4 32.4 L75.8 44.9 Z"
-        fill="#C9D0D8"
-        stroke="#25282C"
-        stroke-width="3"
-        stroke-linejoin="round"
-      />
-      <circle cx="48" cy="48" r="22" fill="#AEB6BF" />
-      <path d="M30 40 A20 20 0 0 1 42 28" fill="none" stroke="#EEF2F5" stroke-width="3.5" stroke-linecap="round" />
-      <circle cx="48" cy="48" r="10" fill="#5E6670" stroke="#25282C" stroke-width="3" />
-      <circle cx="48" cy="48" r="3.5" fill="#C9D0D8" />
-    </svg>
-  );
-}
-
-/** The first thing anyone sees: the name, one line, and tap to start (which also turns the sound on). */
-function TitleScreen() {
-  // H, saw, L, D, saw, U, T: each letter drops in on its own beat, then sways
-  const letters = ['H', 'o', 'L', 'D', 'o', 'U', 'T'];
-  return (
-    <div class="title-screen" role="button" tabIndex={0} aria-label="Tap anywhere to start" onClick={() => session.actions.beginOpening()}>
-      <div class="title-name" aria-label="Holdout">
-        {letters.map((l, i) =>
-          l === 'o' ? (
-            <span key={i} class="t-saw-wrap" style={{ '--i': i }}>
-              <TitleSaw />
-            </span>
-          ) : (
-            <span key={i} class="t-letter" style={{ '--i': i }}>
-              {l}
-            </span>
-          ),
-        )}
-      </div>
-      <span class="title-tap">Tap anywhere to start</span>
-    </div>
-  );
-}
 
 /** The opening's lines, over the dusk; a tap anywhere skips ahead. */
 function OpeningCaption() {
@@ -1785,9 +1741,9 @@ function NightFx() {
   const left = useObs(session.clock.left);
   // The sun sets as the Build clock runs down: 0 = afternoon, 1 = night. The raid is night.
   const total = session.day.buildSeconds;
-  // The title and opening sit at dusk (golden hour turning blue).
+  // The opening sits at dusk (golden hour turning blue).
   const k =
-    phase === 'title' || phase === 'opening'
+    phase === 'opening'
       ? 0.62
       : phase !== 'build'
         ? 1

@@ -39,5 +39,8 @@
   "scripts": {
     "build": "npm run build:reddit",
     "dev": "npm run bake && vite build -c vite.devvit.config.ts --watch"
+  },
+  "dev": {
+    "subreddit": "holdout_game_dev"
   }
 }

@@ -27,7 +27,7 @@ export interface FirstCircuit {
   saw: { x: number; y: number };
 }
 
-export type Phase = 'boot' | 'title' | 'opening' | 'briefing' | 'build' | 'raid' | 'result';
+export type Phase = 'boot' | 'opening' | 'briefing' | 'build' | 'raid' | 'result';
 
 /** Build tool ids: 'select', 'house', 'wire', 'erase', 'wall:wood', 'wall:stone', 'part:<type>'. */
 export type ToolId = string;
@@ -75,8 +75,6 @@ export interface Actions {
   cancelHouse(): void;
   /** Raid: switch a part on (a battery). */
   activate(partId: number): void;
-  /** Title screen tapped: play the opening, then the briefing. */
-  beginOpening(): void;
   /** Skip the rest of the opening. */
   skipOpening(): void;
   /** Hotbar drag and drop: the pointer (page coords) is over this point; show the tool's preview there. */
@@ -217,7 +215,6 @@ function createSession() {
       sandboxSpawn: noop,
       cancelHouse: noop,
       activate: noop,
-      beginOpening: noop,
       skipOpening: noop,
       hoverAt: noop,
       dropAt: noop,
