@@ -1,13 +1,13 @@
-// Mender: every 2s it heals the hurt zombies within 2.2 tiles of it. It can't heal
-// itself, so it's the one to kill first.
+// Mender: every 1.8s everyone hurt within 2.6 tiles of it gets 24 health back. It
+// can't heal itself: kill it first.
 
 import { registerZombie } from '../core/registry';
 
 registerZombie({
   type: 'mender',
   label: 'Mender',
-  hp: 90,
+  hp: 95,
   speed: 0.85,
   radius: 0.3,
-  heal: { every: 20, range: 2.2, amount: 14 },
+  heal: { every: 18, range: 2.6, amount: 24 },
 });

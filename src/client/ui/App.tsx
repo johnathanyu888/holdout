@@ -13,6 +13,7 @@ import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps, nextHint } from '@shared/build/connect';
 import { WAVE_MAX, WAVE_MAX_KIND, WEEK, dayForNight, nextNightAt, nightDate, nightWith } from '@shared/demo/days';
 import type { DayConfig } from '@shared/types/day';
+import type { Contraption } from '@shared/types/build';
 import { SHARE_MAX, type ShareRequest, shareText } from '@shared/share';
 import { generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
@@ -51,6 +52,7 @@ export function App() {
       {phase === 'build' && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
       {phase === 'raid' && <RaidActions />}
+      {phase === 'raid' && <Sighting />}
       <ReplayBars />
       {(phase === 'build' || phase === 'raid') && <Inspector />}
       {phase === 'build' && <InletCard />}
@@ -102,6 +104,9 @@ const WIRING: Record<string, Step[]> = {
   spike_floor: [SENSOR('pressure_plate'), WIRE, THIS('spike_floor')],
   tesla_coil: [SENSOR(), WIRE, THIS('tesla_coil')],
   mortar: [{ icon: 'latch', role: 'Power' }, WIRE, THIS('mortar')],
+  flame_vent: [SENSOR(), WIRE, THIS('flame_vent')],
+  crusher: [SENSOR(), WIRE, THIS('crusher')],
+  wrecking_ball: [SENSOR(), WIRE, THIS('wrecking_ball')],
   piston: [{ icon: 'power_inlet', role: 'Power' }, WIRE, THIS('piston')],
 };
 
@@ -115,6 +120,9 @@ const STATS: Record<string, [string, string][]> = {
   spike_floor: [['Punch', '35 every second'], ['Slows', 'by half']],
   tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
   mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power'], ['Shells', '1 stone each']],
+  flame_vent: [['Fire', '30 a second'], ['Reach', '3 tiles ahead'], ['Burns on', '10 a second, 2s']],
+  crusher: [['Slam', '120'], ['Stuns', '0.5s'], ['Rises', '2.2s']],
+  wrecking_ball: [['Hit', '50, all round'], ['Reach', '2.2 tiles'], ['Knocks', '1 tile out'], ['Winds up', '3s']],
   piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
 };
 
@@ -125,11 +133,12 @@ const SHORT: Record<string, string> = {
   spike_floor: 'Spikes',
   delay: 'Repeater',
   motion_sensor: 'Motion',
-  flame_vent: 'Flame',
+  flame_vent: 'Flamethrower',
+  crusher: 'Crusher',
   tesla_coil: 'Tesla',
   mortar: 'Mortar',
   trapdoor_pit: 'Pit',
-  wrecking_ball: 'Ball',
+  wrecking_ball: 'Wrecking Ball',
   piston: 'Piston',
   latch: 'Lever',
   battery: 'Battery',
@@ -522,7 +531,7 @@ function Briefing() {
                           {zombieDef(g.type).hp} health, {speedWord(zombieDef(g.type).speed).toLowerCase()}
                         </small>
                       </b>
-                      <span>{g.type === 'shambler' ? (mut?.ability.text ?? '') : ZOMBIE_TEXT[g.type]}</span>
+                      <span>{g.type === 'shambler' && !session.trial ? (mut?.ability.text ?? ZOMBIE_TEXT.shambler) : ZOMBIE_TEXT[g.type]}</span>
                     </div>
                   </div>
                 ))}
@@ -551,13 +560,15 @@ function Briefing() {
  * zombie walking up to the house.
  */
 const ZOMBIE_TEXT: Record<string, string> = {
-  screamer: 'Stops and screams: zombies nearby charge 60% faster for 3s.',
-  sprinter: 'Frail, but off your trap before it has done much. Slow it down.',
-  mender: 'Heals the hurt zombies around it every 2s. Take it out first.',
-  brute: 'Punches through walls four times as hard. Pistons can\'t move it.',
-  phantom: 'Fades every 4s: for a moment nothing can touch it.',
-  bloater: 'Bursts when it dies, and two quick crawlers come out.',
-  gnawer: 'Chews through any wire it walks on. Keep it off your circuit.',
+  shambler: 'Slow and plain, but there are a lot of them.',
+  screamer: 'Screams: zombies near it charge for 3s.',
+  sprinter: 'Digs in, then bolts. Nothing slows it while it runs.',
+  mender: 'Heals every hurt zombie in its green circle.',
+  brute: 'Smashes the ground: traps nearby stop, walls crack.',
+  phantom: 'Blinks 2 tiles ahead, right past your traps.',
+  bloater: 'Bursts into acid that eats traps, and 2 crawlers.',
+  crawler: 'Small and very quick. One good hit finishes it.',
+  gnawer: 'Stops to bite through wire. Live wire shocks it.',
 };
 
 function AbilityDemo(p: { name: string; extra?: boolean; star?: string }) {
@@ -944,12 +955,17 @@ function yieldThen(fn: () => void): void {
   yieldPort.port2.postMessage(0);
 }
 
+/** How long the veteran looks for a build that holds before settling for its best (ms). */
+const VETERAN_MS = 14_000;
+
 function VeteranButton() {
   const [busy, setBusy] = useState(false);
   // on a phone the guide's bubble, or the name of the item in hand, sits where this button is
   const coach = useObs(session.coach);
   const tool = useObs(session.tool);
-  const coached = !!coach?.step.slot || tool !== 'select';
+  // (and an open card reaches down over it)
+  const selected = useObs(session.selected);
+  const coached = !!coach?.step.slot || tool !== 'select' || !!selected;
   const go = () => {
     if (busy) return;
     setBusy(true);
@@ -957,22 +973,36 @@ function VeteranButton() {
     session.clock.hold(true);
     const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
     const on = session.loads;
+    const began = performance.now();
+    // the best so far, for a night no build can hold
+    let best: { killed: number; c: Contraption } | null = null;
+    const note = (v: { report: { killed: number }; c: Contraption }) => {
+      if (!best || v.report.killed > best.killed) best = { killed: v.report.killed, c: v.c };
+    };
+    const take = (c: Contraption) => {
+      setFlag('coach-done');
+      session.selected.set(null);
+      session.tool.set('select');
+      session.store.commit(c);
+      sfx.play('powerOn');
+    };
     const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true, wired: true });
     const tick = () => {
       if (session.loads !== on) return; // (another night was picked meanwhile)
       // work in short slices, so the game keeps moving meanwhile (one step per timer is slow wherever timers get throttled)
       const until = performance.now() + 12;
       let r = it.next();
-      while (!r.done && performance.now() < until) r = it.next();
-      if (!r.done) return void yieldThen(tick);
+      note(r.value);
+      while (!r.done && performance.now() < until) {
+        r = it.next();
+        note(r.value);
+      }
+      // (a hopeless wave would be searched for a long time: settle for the best after a while)
+      if (!r.done && performance.now() - began < VETERAN_MS) return void yieldThen(tick);
       setBusy(false);
       session.clock.hold(false);
-      if (!r.value.done) return toast('No build clears tonight with this kit: it is on you');
-      setFlag('coach-done');
-      session.selected.set(null);
-      session.tool.set('select');
-      session.store.commit(r.value.c);
-      sfx.play('powerOn');
+      const found = r.done && r.value.done ? r.value.c : (best as { c: Contraption } | null)?.c;
+      if (found) take(found);
     };
     setTimeout(tick, 30);
   };
@@ -1121,17 +1151,38 @@ function NightPicker() {
   );
 }
 
+/** The first of a kind tonight: its face, its name and what it does, under the top bar for a few seconds. */
+function Sighting() {
+  const s = useObs(session.sighting);
+  const [gone, setGone] = useState(0);
+  useEffect(() => {
+    if (!s) return;
+    const h = setTimeout(() => setGone(s.id), 3600);
+    return () => clearTimeout(h);
+  }, [s]);
+  if (!s || gone === s.id) return null;
+  return (
+    <div class="sighting" key={s.id} role="status">
+      <img src={icon(s.type)} alt="" />
+      <span>
+        <b>{zombieDef(s.type).label}</b>
+        <small>{ZOMBIE_TEXT[s.type]}</small>
+      </span>
+    </div>
+  );
+}
+
 /** What each zombie does, in a few words. */
 const NP_TEXT: Record<string, string> = {
   shambler: 'Slow and plain',
-  sprinter: 'Fast, frail',
-  screamer: 'Speeds others up',
+  sprinter: 'Digs in, then bolts',
+  screamer: 'Makes others charge',
   mender: 'Heals others',
-  brute: 'Smashes walls',
-  phantom: 'Fades, untouchable',
-  bloater: 'Bursts into crawlers',
-  crawler: 'Small and quick',
-  gnawer: 'Chews wire',
+  brute: 'Smashes traps and walls',
+  phantom: 'Blinks past traps',
+  bloater: 'Bursts into acid',
+  crawler: 'Small, very quick',
+  gnawer: 'Bites through wire',
 };
 
 /** A place's picture: its lawn and what's round it (baked). */
@@ -1810,6 +1861,9 @@ const ZDEMO: Record<string, { hits: string[] }> = {
   spike_floor: { hits: ['-35'] },
   tesla_coil: { hits: ['-70', '-70'] },
   piston: { hits: ['-10'] },
+  flame_vent: { hits: ['-30', '-20'] },
+  crusher: { hits: ['-120'] },
+  wrecking_ball: { hits: ['-50'] },
 };
 
 /**
@@ -1925,6 +1979,9 @@ const PART_INFO: Record<string, string> = {
   delay: 'Passes power on after a wait.',
   tesla_coil: 'Zaps the nearest zombie in reach.',
   mortar: 'Load it with stone, then it charges for 4s of power and lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
+  flame_vent: 'Throws fire 3 tiles ahead, over walls, and sets what it touches alight. Point it down the path.',
+  crusher: 'Slams down on a zombie under it: one huge hit. Best on the tough ones.',
+  wrecking_ball: 'Swings right round when one comes near: hits everyone in reach and knocks them back.',
   saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
   spike_floor: 'Punches every second and slows zombies on its tile.',
   piston: 'Shoves zombies 2 tiles and stuns them: push them onto a saw.',
@@ -2092,6 +2149,11 @@ function Result() {
               <button class="retry-link" onClick={() => session.actions.restart(false)}>
                 or draft a new kit
               </button>
+              {session.trial && (
+                <button class="retry-link" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
+                  or go back to tonight
+                </button>
+              )}
             </div>
           )}
         </div>

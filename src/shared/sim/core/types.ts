@@ -236,14 +236,20 @@ export interface ZombieDef {
   scream?: { every: number; range: number; boost: number; dur: number; pause: number };
   /** Heals: every `every` steps, the other hurt zombies within `range` tiles get `amount` hp back. */
   heal?: { every: number; range: number; amount: number };
-  /** Fades: every `every` steps it's untouchable for `dur` steps (nothing damages it). */
-  phase?: { every: number; dur: number };
+  /** Bolts: every `every` steps it digs in for `wind` steps, then runs at `mul` times its speed for `dur` (nothing slows it). */
+  bolt?: { every: number; wind: number; dur: number; mul: number };
+  /** Blinks: every `every` steps it jumps `tiles` ahead along its path (over whatever is there), and nothing touches it for `ghost` steps. */
+  blink?: { every: number; tiles: number; ghost: number };
+  /** Smashes: every `every` steps, if a trap or wall is within `range` tiles, it slams the ground: those traps stop for `jam` steps and the walls lose `wall`. */
+  smash?: { every: number; range: number; jam: number; wall: number };
+  /** Chews: beside a wire it stops for `steps` and bites `bite` out of it, at most `max` times. A live wire shocks it for `shock`. */
+  chew?: { steps: number; bite: number; max: number; shock: number; rest: number };
   /** Bursts when it dies, into `count` of another type. */
   split?: { type: string; count: number };
+  /** Bursts acid when it dies: parts within `range` tiles lose `wear` (0 to 1) of their durability, and wires `wire` hp. */
+  acid?: { range: number; wear: number; wire: number };
   /** How much harder it hits walls (punches and scrapes). */
   wallMul?: number;
-  /** How many times faster it wears the wires it walks on. */
-  wireMul?: number;
-  /** Too heavy for pistons to shove. */
+  /** Too heavy for pistons and wrecking balls to shove. */
   heavy?: boolean;
 }

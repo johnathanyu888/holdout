@@ -15,7 +15,13 @@ export type SimEvent =
   | { type: 'breach'; id: number }
   | { type: 'blast'; partId: number; x: number; y: number; r: number }
   | { type: 'scream'; id: number; x: number; y: number; r: number }
-  | { type: 'heal'; id: number; x: number; y: number; r: number; to: { x: number; y: number }[] }
+  | { type: 'heal'; id: number; x: number; y: number; r: number; amount: number; to: { x: number; y: number }[] }
+  /** A zombie's ability going off: at (x, y), toward (tx, ty) if it has somewhere to. */
+  | { type: 'ability'; name: 'bolt' | 'blink' | 'smash' | 'chew' | 'bite' | 'acid'; id: number; x: number; y: number; tx?: number; ty?: number; r?: number; live?: boolean }
+  /** Set alight by a flamethrower. */
+  | { type: 'ignite'; id: number; x: number; y: number }
+  /** A wrecking ball's hit, at a zombie. */
+  | { type: 'knock'; id: number; partId: number; x: number; y: number }
   | { type: 'split'; x: number; y: number; ids: number[] }
   | { type: 'spell'; kind: 'lightning' | 'freeze' | 'overcharge'; x: number; y: number; r: number; partId?: number }
   | { type: 'combo'; id: number; name: string; x: number; y: number }

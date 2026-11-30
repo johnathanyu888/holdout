@@ -55,7 +55,16 @@ export type SoundId =
   | 'freeze'
   | 'combo'
   | 'firework'
-  | 'circuitBreak';
+  | 'circuitBreak'
+  | 'flame'
+  | 'ignite'
+  | 'crush'
+  | 'swing'
+  | 'bolt'
+  | 'blink'
+  | 'smash'
+  | 'chew'
+  | 'acid';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -68,6 +77,13 @@ const THROTTLE: Partial<Record<SoundId, number>> = {
   hit: 70,
   punch: 140,
   groan: 4500,
+  flame: 500,
+  ignite: 200,
+  bolt: 200,
+  blink: 150,
+  smash: 250,
+  chew: 400,
+  acid: 200,
   zap: 60,
   spike: 50,
   plate: 60,
@@ -466,6 +482,43 @@ class Sound {
         this.tone(58, 0.9, { wave: 'sine', vol: 0.75 * v, to: 26, attack: 0.004 });
         this.noise(1.1, { vol: 0.55 * v, type: 'lowpass', freq: 1400, to: 90, attack: 0.004 });
         for (let i = 0; i < 5; i++) this.noise(0.05, { vol: (0.16 - i * 0.025) * v, type: 'bandpass', freq: 1500 + Math.random() * 1500, q: 3, delay: 0.25 + i * 0.09 });
+        break;
+      case 'flame':
+        // a gas burner catching and roaring
+        this.noise(0.9, { vol: 0.34 * v, type: 'lowpass', freq: 900, to: 320, attack: 0.05 });
+        this.noise(0.5, { vol: 0.14 * v, type: 'bandpass', freq: 1700, to: 800, q: 0.7, attack: 0.03 });
+        break;
+      case 'ignite':
+        this.noise(0.22, { vol: 0.14 * v, type: 'bandpass', freq: 1300 * p, to: 500, q: 0.8, attack: 0.01 });
+        break;
+      case 'crush':
+        // a great weight landing
+        this.tone(62 * p, 0.4, { wave: 'sine', vol: 0.6 * v, to: 30, attack: 0.002 });
+        this.noise(0.12, { vol: 0.35 * v, type: 'lowpass', freq: 1400, to: 200, attack: 0.001 });
+        this.tone(310 * p, 0.16, { wave: 'square', vol: 0.04 * v, to: 180, lp: 1500 });
+        break;
+      case 'swing':
+        // chain rattling out, then the whoosh
+        for (let i = 0; i < 4; i++) this.noise(0.03, { vol: 0.12 * v, type: 'highpass', freq: 3200, delay: i * 0.05 });
+        this.noise(0.6, { vol: 0.24 * v, type: 'bandpass', freq: 300, to: 900, q: 1.2, attack: 0.2, delay: 0.1 });
+        break;
+      case 'bolt':
+        this.noise(0.4, { vol: 0.2 * v, type: 'bandpass', freq: 700, to: 2200, q: 1, attack: 0.02 });
+        break;
+      case 'blink':
+        this.tone(420 * p, 0.28, { wave: 'sine', vol: 0.16 * v, to: 1500 });
+        this.noise(0.25, { vol: 0.1 * v, type: 'highpass', freq: 2600, attack: 0.01 });
+        break;
+      case 'smash':
+        this.tone(48, 0.6, { wave: 'sine', vol: 0.7 * v, to: 24, attack: 0.003 });
+        this.noise(0.5, { vol: 0.35 * v, type: 'lowpass', freq: 800, to: 90, attack: 0.003 });
+        break;
+      case 'chew':
+        for (let i = 0; i < 5; i++) this.noise(0.05, { vol: 0.16 * v, type: 'bandpass', freq: 1100 + Math.random() * 700, q: 2, delay: i * 0.13 });
+        break;
+      case 'acid':
+        this.noise(0.12, { vol: 0.4 * v, type: 'lowpass', freq: 700, to: 200, attack: 0.002 });
+        this.noise(0.9, { vol: 0.16 * v, type: 'highpass', freq: 3000, to: 1800, attack: 0.05 });
         break;
       case 'zap':
         // a high-voltage arc: the snap of the strike, then a harsh crackling buzz

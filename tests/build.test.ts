@@ -150,14 +150,14 @@ describe('draft', () => {
     const d = demoDay.draft!;
     expect(draftedKit(d, [])).toEqual({ kit: { latch: 1, pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } });
     const k = draftedKit(d, [0, 1, 0, 1, 0, 1, 0]);
-    expect(Object.keys(k.kit)).toEqual(['latch', 'pressure_plate', 'battery', 'saw_blade', 'spike_floor', 'delay']);
-    expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, delay: 3, latch: 2, pressure_plate: 7, battery: 1 });
+    expect(Object.keys(k.kit)).toEqual(['latch', 'pressure_plate', 'battery', 'saw_blade', 'spike_floor', 'flame_vent', 'delay']);
+    expect(k.kit).toMatchObject({ saw_blade: 4, spike_floor: 4, flame_vent: 1, delay: 1, latch: 2, pressure_plate: 7, battery: 1 });
     expect(k.materials).toEqual({ wire: 44, wood: 21, stone: 11 });
   });
   it('every way through the draft ends with 2 or 3 attack picks', async () => {
     const { draftedKit } = await import('@shared/build/draft');
     const d = demoDay.draft!;
-    const attack = (o: { parts?: Record<string, number> }) => Object.keys(o.parts ?? {}).some((t) => t === 'saw_blade' || t === 'spike_floor');
+    const attack = (o: { parts?: Record<string, number> }) => Object.keys(o.parts ?? {}).some((t) => t === 'saw_blade' || t === 'spike_floor' || t === 'crusher');
     for (let mask = 0; mask < 1 << d.rounds.length; mask++) {
       const picks = d.rounds.map((_, i) => ((mask >> i) & 1) as 0 | 1);
       const n = picks.filter((p, i) => attack(d.rounds[i]![p])).length;

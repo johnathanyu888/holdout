@@ -17,24 +17,35 @@ const baseDraft = demoDay.draft as Draft;
 /** The same base kit with other cards. */
 const draftOf = (...rounds: [DraftOffer, DraftOffer][]): Draft => ({ base: baseDraft.base, rounds });
 
-/** Spikes come early, stone is a choice. */
+/** Spikes come early; a wrecking ball or fire, and crushers against more saws. */
 const spikeDraft = draftOf(
   [{ parts: { spike_floor: 5 } }, { parts: { saw_blade: 4 } }],
   [{ materials: { wire: 14 } }, { materials: { wood: 9 } }],
-  [{ parts: { mortar: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }],
-  [{ parts: { saw_blade: 3 } }, { parts: { spike_floor: 4 } }],
+  [{ parts: { wrecking_ball: 1 } }, { parts: { flame_vent: 1 } }],
+  [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2 } }],
   [{ parts: { pressure_plate: 3 } }, { parts: { latch: 1, delay: 1 } }],
   [{ parts: { saw_blade: 3 } }, { parts: { spike_floor: 3, pressure_plate: 1 } }],
   [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12 }, parts: { pressure_plate: 1 } }],
 );
 
-/** Mortars on offer twice: big hits, but every shell is a stone. */
+/** Crushers on offer twice: one huge hit at a time, for the tough ones. */
+const crushDraft = draftOf(
+  [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
+  [{ parts: { mortar: 1 } }, { parts: { flame_vent: 1 } }],
+  [{ parts: { pressure_plate: 3 } }, { parts: { battery: 1, pressure_plate: 1 } }],
+  [{ parts: { crusher: 2, pressure_plate: 1 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
+  [{ parts: { latch: 1, delay: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }],
+  [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2 } }],
+  [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12, wood: 4 }, parts: { pressure_plate: 1 } }],
+);
+
+/** A mortar (every shell is a stone), then crushers and a wrecking ball: big hits. */
 const mortarDraft = draftOf(
   [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
   [{ parts: { mortar: 1 }, materials: { stone: 4 } }, { parts: { saw_blade: 3 } }],
   [{ parts: { latch: 1 } }, { parts: { pressure_plate: 3 } }],
-  [{ parts: { spike_floor: 4, pressure_plate: 1 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
-  [{ parts: { mortar: 1 } }, { parts: { piston: 1, delay: 1 } }],
+  [{ parts: { crusher: 2, pressure_plate: 1 } }, { parts: { saw_blade: 3, pressure_plate: 1 } }],
+  [{ parts: { wrecking_ball: 1 } }, { parts: { piston: 1, delay: 1 } }],
   [{ parts: { saw_blade: 3 } }, { materials: { wire: 20 } }],
   [{ materials: { wood: 6, stone: 8 } }, { materials: { wire: 12, wood: 4 } }],
 );
@@ -95,8 +106,8 @@ export const WEEK: DayConfig[] = [
     scene: 'canyon',
     inlet: { x: 10, y: 10 },
     mutation: swarm('Packs of 4 or 5, with a pause between them.', 'uncommon'),
-    spawns: wave('stampede', { shambler: 19, brute: 4 }, { groupMin: 4, groupMax: 5, groupGap: 42 }),
-    draft: baseDraft,
+    spawns: wave('stampede', { shambler: 17, brute: 3 }, { groupMin: 4, groupMax: 5, groupGap: 44 }),
+    draft: crushDraft,
     fixtures: coil(6, 7),
     obstacles: [
       { type: 'rock', x: 3, y: 12, w: 2, h: 1, clearSeconds: 35 },
@@ -129,7 +140,7 @@ export const WEEK: DayConfig[] = [
     scene: 'swamp',
     inlet: { x: 5, y: 6 },
     mutation: swarm('In ones and twos, from every side, and they keep on coming.'),
-    spawns: wave('trickle', { shambler: 20, bloater: 6 }, { groupMin: 1, groupMax: 2, groupGap: 13 }),
+    spawns: wave('trickle', { shambler: 18, bloater: 5 }, { groupMin: 1, groupMax: 2, groupGap: 13 }),
     draft: spikeDraft,
     fixtures: coil(10, 6),
     obstacles: [
@@ -146,7 +157,7 @@ export const WEEK: DayConfig[] = [
     scene: 'blight',
     inlet: { x: 9, y: 4 },
     mutation: swarm('Groups of 3 or 4, from every side. The worst night of the week.', 'rare'),
-    spawns: wave('fullmoon', { shambler: 16, gnawer: 6, sprinter: 3, screamer: 2 }, { groupMin: 3, groupMax: 4, groupGap: 32 }),
+    spawns: wave('fullmoon', { shambler: 16, gnawer: 5, sprinter: 3, screamer: 2 }, { groupMin: 3, groupMax: 4, groupGap: 32 }),
     draft: baseDraft,
     fixtures: coil(6, 9),
     obstacles: [

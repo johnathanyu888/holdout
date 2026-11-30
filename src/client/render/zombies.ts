@@ -10,6 +10,7 @@
 import Phaser from 'phaser';
 import { GRID } from '@shared/grid';
 import type { SimState, Zombie } from '@shared/sim';
+import { zombieDef } from '@shared/sim/core/registry';
 import { TEX, ZOMBIE_SCALE } from '../core/assets';
 import { DEPTH, tileUnitToWorld } from './layers';
 
@@ -51,7 +52,13 @@ export interface ZombieView {
 export class ZombieLayer {
   private readonly views = new Map<number, ZombieView>();
 
+  /** Drawn fresh every frame: ability dials, auras, speed lines, flames. */
+  private readonly under: Phaser.GameObjects.Graphics;
+  private readonly over: Phaser.GameObjects.Graphics;
+
   constructor(private readonly scene: Phaser.Scene) {
+    this.under = scene.add.graphics().setDepth(DEPTH.zombies - 5);
+    this.over = scene.add.graphics().setDepth(DEPTH.fx + 20);
     if (!scene.textures.exists(SHADOW_KEY)) {
       const g = scene.add.graphics();
       g.fillStyle(0x000000, 1).fillEllipse(32, 24, 60, 44);
@@ -99,6 +106,8 @@ export class ZombieLayer {
   /** alpha = fraction of the way from the previous sim step to the current one. */
   update(st: SimState, alpha: number, time: number): void {
     const live = new Set<number>();
+    this.under.clear();
+    this.over.clear();
     for (const z of st.zombies) {
       if (z.dead) continue;
       live.add(z.id);
@@ -165,7 +174,9 @@ export class ZombieLayer {
       if (!v.root.getData('flash')) for (const p of [v.body, v.armL, v.armR]) p.setTint(tint);
       // a phantom fades to a ghost of itself, shimmering, and comes back
       const faded = (z.ext.phased ?? 0) > 0;
-      v.solid += ((faded ? 0.3 + 0.08 * Math.sin(time * 14 + z.id) : 1) - v.solid) * 0.2;
+      const ghost = z.type === 'phantom' ? 0.82 : 1;
+      v.solid += ((faded ? 0.25 + 0.08 * Math.sin(time * 14 + z.id) : ghost) - v.solid) * 0.25;
+      this.showAbility(z, v, x, y, time, 1 - shade);
       v.root.setAlpha(v.solid);
       v.shadow.setAlpha(0.22 * (1 - shade) * v.solid);
       this.drawHp(v, x, y, z.hp / z.maxHp, (1 - shade) * (faded ? 0.4 : 1));
@@ -175,6 +186,112 @@ export class ZombieLayer {
         destroyView(v);
         this.views.delete(id);
       }
+  }
+
+  /**
+   * Each kind's ability, shown on it: a dial beside its health bar that fills until it
+   * goes off, and what its body does (digging in, running, rearing up, swelling, chewing).
+   */
+  private showAbility(z: Zombie, v: ZombieView, x: number, y: number, time: number, seen: number): void {
+    const def = zombieDef(z.type);
+    const e = z.ext;
+    let sx = 1;
+    let sy = 1;
+    let dial: [number, number] | null = null; // [how full, colour]
+    let shake = 0;
+    const cd = e.cd ?? 0;
+    if (def.bolt) {
+      const wind = (e.wind ?? 0) > 0;
+      const run = (e.run ?? 0) > 0;
+      dial = [run ? 1 : wind ? 1 : cd / def.bolt.every, wind || run ? 0xff5a4f : 0xffc46b];
+      if (wind) {
+        // crouched, trembling
+        sx = 0.82;
+        sy = 1.14;
+        shake = 2.2;
+      } else if (run) {
+        sx = 1.22;
+        sy = 0.86;
+        // speed lines behind it
+        const bx = -Math.cos(v.facing);
+        const by = -Math.sin(v.facing);
+        for (let i = -1; i <= 1; i++) {
+          const ox = -by * i * 11;
+          const oy = bx * i * 11;
+          const from = 20 + 4 * Math.sin(time * 40 + i);
+          this.over.lineStyle(3.4, i ? 0xffe0b0 : 0xffffff, 0.75).lineBetween(x + ox + bx * from, y + oy + by * from, x + ox + bx * (from + 34), y + oy + by * (from + 34));
+        }
+        for (let i = 0; i < 3; i++) this.under.fillStyle(0xcdbb9a, 0.28 - i * 0.07).fillCircle(x + bx * (16 + i * 18), y + by * (16 + i * 18) + 6, 10 + i * 3);
+      }
+    }
+    if (def.heal) {
+      dial = [cd / def.heal.every, 0x7fe6a0];
+      // the ground it heals, always showing
+      const r = def.heal.range * 64;
+      this.under.fillStyle(0x7fe6a0, (0.07 + 0.03 * Math.sin(time * 4)) * seen).fillCircle(x, y, r);
+      this.under.lineStyle(2.5, 0x7fe6a0, 0.35 * seen).strokeCircle(x, y, r);
+    }
+    if (def.smash) {
+      const k = cd / def.smash.every;
+      dial = [k, k > 0.85 ? 0xff5a4f : 0xffa04f];
+      // rearing up for it
+      if (k > 0.82) {
+        const up = Math.min(1, (k - 0.82) / 0.18);
+        sx = sy = 1 + 0.16 * up;
+        shake = 1.6 * up;
+      }
+    }
+    if (def.blink) {
+      const k = cd / def.blink.every;
+      dial = [k, 0xb79bff];
+      this.under.fillStyle(0x8e6be0, (0.16 + 0.1 * k) * seen).fillEllipse(x, y + 4, 46 + 14 * k, 36 + 10 * k);
+      if (k > 0.85) shake = 1.5;
+    }
+    if (def.scream) dial = [(e.scream ?? 0) / def.scream.every, 0xff7ab0];
+    if (def.acid) {
+      // it swells as it's hurt
+      const hurt = 1 - z.hp / z.maxHp;
+      const puff = 1 + 0.42 * hurt + 0.04 * hurt * Math.sin(time * 16);
+      sx = sy = puff;
+      dial = [hurt, 0xc4d84a];
+      if (hurt > 0.5) this.under.fillStyle(0xb9c95f, 0.18 * hurt * seen).fillCircle(x, y, 30 * puff);
+    }
+    if (def.chew) {
+      const chewing = (e.chewing ?? 0) > 0;
+      dial = chewing ? [1 - (e.chewing ?? 0) / def.chew.steps, 0xffd34d] : (e.bites ?? 0) < def.chew.max ? [Math.min(1, cd / def.chew.rest), 0x8a7a4a] : null;
+      if (chewing) {
+        shake = 2.4;
+        sx = 1 + 0.08 * Math.sin(time * 34);
+        const k = e.chewAt ?? 0;
+        const wx = tileUnitToWorld((k % GRID) + 0.5);
+        const wy = tileUnitToWorld(Math.floor(k / GRID) + 0.5);
+        for (let i = 0; i < 4; i++) {
+          const a = time * 9 + i * 1.6;
+          this.over.fillStyle(i % 2 ? 0xffd34d : 0xffffff, 0.9).fillCircle(wx + Math.cos(a) * (6 + 7 * ((time * 5 + i * 0.3) % 1)), wy + Math.sin(a) * (6 + 7 * ((time * 5 + i * 0.3) % 1)), 2.4);
+        }
+      }
+    }
+    v.root.setScale(v.size * sx, v.size * sy);
+    if (shake) v.root.setPosition(x + Math.sin(time * 61 + z.id) * shake, y + Math.cos(time * 53 + z.id) * shake);
+    // on fire
+    if ((e.burn ?? 0) > 0)
+      for (let i = 0; i < 5; i++) {
+        const k = (time * 2.2 + i * 0.2 + z.id * 0.13) % 1;
+        const ox = Math.sin(i * 4.1 + z.id) * 13;
+        this.over.fillStyle(k < 0.4 ? 0xffe07a : k < 0.75 ? 0xff9a36 : 0xe0482a, 0.85 * (1 - k)).fillCircle(x + ox, y + 8 - 30 * k, 7 * (1 - k * 0.6));
+      }
+    if (dial && seen > 0.4 && dial[0] > 0.02) {
+      const f = Math.max(0, Math.min(1, dial[0]));
+      // (never too small to read, however far out the camera is)
+      const dpr = (this.scene.registry.get('viewport') as { dpr?: number } | undefined)?.dpr ?? 1;
+      const r = Math.min(17, Math.max(8.5, (6.5 * dpr) / this.scene.cameras.main.zoom));
+      const cx = x + HP_W / 2 + 3 + r;
+      const cy = y - 37 - 40 * (v.size / ZOMBIE_SCALE - 1);
+      this.over.fillStyle(0x0d1116, 0.92).fillCircle(cx, cy, r);
+      this.over.fillStyle(dial[1], 1);
+      if (f >= 1) this.over.fillCircle(cx, cy, r * (0.74 + 0.1 * Math.sin(time * 18)));
+      else if (f > 0.02) this.over.slice(cx, cy, r * 0.74, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false).fillPath();
+    }
   }
 
   /** Health bar over a zombie: dark track, coloured fill (green, then amber, then red), eased. */
@@ -191,6 +308,8 @@ export class ZombieLayer {
   }
 
   clear(): void {
+    this.under.clear();
+    this.over.clear();
     for (const v of this.views.values()) destroyView(v);
     this.views.clear();
   }

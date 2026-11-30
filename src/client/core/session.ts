@@ -229,6 +229,8 @@ function createSession() {
     /** Screen position of the selected tile's top centre (CSS px) and its size, for the floating part card. */
     selAnchor: new Obs<{ x: number; y: number; size: number } | null>(null),
     toast: new Obs<{ text: string; id: number } | null>(null),
+    /** A kind of zombie seen for the first time tonight. */
+    sighting: new Obs<{ type: string; id: number } | null>(null),
     raid: new Obs<RaidStatus | null>(null),
     /** Raid clock in seconds, updated every frame (tenths), for a smoothly running timer. */
     raidTime: new Obs(0),

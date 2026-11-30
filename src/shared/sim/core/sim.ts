@@ -168,12 +168,20 @@ function hitWall(st: SimState, k: number, amount: number, events: SimEvent[]): v
 
 /** A zombie that burst this step: what comes out of it, where (added once the traps have acted). */
 interface Birth {
-  type: string;
-  count: number;
+  split?: { type: string; count: number };
+  acid?: { range: number; wear: number; wire: number };
   x: number;
   y: number;
   wary: number;
 }
+/** Where what bursts out lands, round where it died. */
+const SPILL: [number, number][] = [
+  [0.2, 0.1],
+  [-0.2, 0.1],
+  [0, -0.22],
+  [0.22, -0.12],
+  [-0.22, -0.12],
+];
 
 function makeCtx(st: SimState, events: SimEvent[], births: Birth[]): SimCtx {
   const wear = (p: SimPart, amount: number) => {
@@ -230,8 +238,8 @@ function makeCtx(st: SimState, events: SimEvent[], births: Birth[]): SimCtx {
         st.stats.killed++;
         events.push({ type: 'death', id: z.id, partId, x: z.x, y: z.y });
         learnFromDeath(st, z);
-        const split = zombieDef(z.type).split;
-        if (split && !z.ext.enter) births.push({ ...split, x: z.x, y: z.y, wary: z.ext.wary ?? 0 });
+        const { split, acid } = zombieDef(z.type);
+        if ((split || acid) && !z.ext.enter) births.push({ split, acid, x: z.x, y: z.y, wary: z.ext.wary ?? 0 });
       }
     },
   };
@@ -394,6 +402,12 @@ export function step(st: SimState): SimEvent[] {
       p.active = false;
       continue;
     }
+    // Jammed by a brute's smash: it does nothing till it comes round.
+    if ((p.s.jam ?? 0) > 0) {
+      p.s.jam = (p.s.jam ?? 0) - 1;
+      p.active = false;
+      continue;
+    }
     // The strength it runs at (kept through a tick's short window after the power is gone).
     const pw = Math.max(p.input.c, p.input.t);
     if (pw > 0) p.s.pw = pw;
@@ -402,28 +416,30 @@ export function step(st: SimState): SimEvent[] {
 
   // 4b. what burst out of the dead joins in (in a small ring, so they don't stack)
   for (const b of births) {
+    if (b.acid) burstAcid(st, ctx, b.x, b.y, b.acid, events);
+    if (!b.split) continue;
     const ids: number[] = [];
-    for (let i = 0; i < b.count; i++) {
-      const a = (i / b.count) * Math.PI * 2 + 0.7;
-      const z = spawnZombie(st, b.type, 0, 0, events);
+    for (let i = 0; i < b.split.count; i++) {
+      const [ax, ay] = SPILL[i % SPILL.length] as [number, number];
+      const z = spawnZombie(st, b.split.type, 0, 0, events);
       const open = (x: number, y: number) => {
         const tx = Math.floor(x);
         const ty = Math.floor(y);
         return tx >= 0 && ty >= 0 && tx < GRID && ty < GRID && !((st.wallHp[key(tx, ty)] ?? 0) > 0);
       };
-      const ox = b.x + Math.cos(a) * 0.22;
-      const oy = b.y + Math.sin(a) * 0.22;
-      z.x = z.px = open(ox, oy) ? ox : b.x;
-      z.y = z.py = open(ox, oy) ? oy : b.y;
+      const ok = open(b.x + ax, b.y + ay);
+      z.x = z.px = ok ? b.x + ax : b.x;
+      z.y = z.py = ok ? b.y + ay : b.y;
       if (b.wary) z.ext.wary = 1;
       ids.push(z.id);
     }
     events.push({ type: 'split', x: b.x, y: b.y, ids });
   }
 
-  // 5. move (screamers scream, menders heal and phantoms fade first)
+  // 5. move (screams, burning and the other abilities first)
   screams(st, events);
-  abilities(st, events);
+  burning(st, ctx);
+  abilities(st, ctx, events);
   moveZombies(st, events);
 
   // 6. cleanup
@@ -525,6 +541,9 @@ export function partInput(p: { x: number; y: number; rot: number; type: string }
 function pace(z: Zombie): number {
   const rage = (z.ext.rage ?? 0) > 0 ? (z.ext.rageBoost ?? 1) : 1;
   const frozen = (z.ext.freeze ?? 0) > 0 ? SPELLS.freeze.slow : (z.ext.chill ?? 0) > 0 ? SPELLS.freeze.chill : 1;
+  // bolting: digging in, then off (spikes don't slow it)
+  if ((z.ext.wind ?? 0) > 0) return 0;
+  if ((z.ext.run ?? 0) > 0) return z.speed * STEP_SECONDS * (z.ext.runMul ?? 1) * frozen;
   return z.speed * STEP_SECONDS * z.slowMul * rage * frozen;
 }
 
@@ -559,34 +578,160 @@ export function phased(z: Zombie): boolean {
   return (z.ext.phased ?? 0) > 0;
 }
 
-/** Menders heal the hurt around them; phantoms fade in and out. */
-function abilities(st: SimState, events: SimEvent[]): void {
+/** Burning zombies take this every BURN_EVERY steps. */
+export const BURN_DAMAGE = 5;
+const BURN_EVERY = 5;
+
+function burning(st: SimState, ctx: SimCtx): void {
+  for (const z of st.zombies) {
+    if (z.dead || !(z.ext.burn ?? 0)) continue;
+    if ((z.ext.freeze ?? 0) > 0) z.ext.burn = 0; // frozen: out
+    else {
+      z.ext.burn = (z.ext.burn ?? 0) - 1;
+      if ((z.ext.burn ?? 0) % BURN_EVERY === 0) ctx.damage(z, BURN_DAMAGE, 0);
+    }
+  }
+}
+
+/** Counts up to the next time an ability is due (zombies start at different points, so a pack doesn't go off as one). */
+function due(z: Zombie, every: number): boolean {
+  z.ext.cd = (z.ext.cd ?? Math.floor(((z.id * 7) % 10) * 0.05 * every)) + 1;
+  return (z.ext.cd ?? 0) >= every;
+}
+
+/** What each kind does besides walk: heal, bolt, blink, smash, chew. */
+function abilities(st: SimState, ctx: SimCtx, events: SimEvent[]): void {
   for (const z of st.zombies) {
     if (z.dead || z.ext.enter) continue;
     const def = zombieDef(z.type);
-    // (frozen solid: no abilities)
-    const held = (z.ext.freeze ?? 0) > 0;
-    if (def.phase) {
-      if ((z.ext.phased ?? 0) > 0) z.ext.phased = (z.ext.phased ?? 0) - 1;
-      else if (!held) {
-        z.ext.fade = (z.ext.fade ?? z.id % 10) + 1;
-        if ((z.ext.fade ?? 0) >= def.phase.every) {
-          z.ext.fade = 0;
-          z.ext.phased = def.phase.dur;
-        }
+    if ((z.ext.phased ?? 0) > 0) z.ext.phased = (z.ext.phased ?? 0) - 1;
+    // frozen solid: no abilities
+    if ((z.ext.freeze ?? 0) > 0) continue;
+
+    if (def.heal) {
+      const h = def.heal;
+      const hurt = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && o.hp < o.maxHp && Math.hypot(o.x - z.x, o.y - z.y) <= h.range);
+      if (due(z, h.every) && hurt.length) {
+        z.ext.cd = 0;
+        for (const o of hurt) o.hp = Math.min(o.maxHp, o.hp + h.amount);
+        events.push({ type: 'heal', id: z.id, x: z.x, y: z.y, r: h.range, amount: h.amount, to: hurt.map((o) => ({ x: o.x, y: o.y })) });
       }
     }
-    if (def.heal && !held) {
-      const h = def.heal;
-      z.ext.mend = (z.ext.mend ?? 0) + 1;
-      if ((z.ext.mend ?? 0) < h.every) continue;
-      const hurt = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && o.hp < o.maxHp && Math.hypot(o.x - z.x, o.y - z.y) <= h.range);
-      if (!hurt.length) continue;
-      z.ext.mend = 0;
-      for (const o of hurt) o.hp = Math.min(o.maxHp, o.hp + h.amount);
-      events.push({ type: 'heal', id: z.id, x: z.x, y: z.y, r: h.range, to: hurt.map((o) => ({ x: o.x, y: o.y })) });
+
+    if (def.bolt) {
+      if ((z.ext.wind ?? 0) > 0) {
+        z.ext.wind = (z.ext.wind ?? 0) - 1;
+        if (!z.ext.wind) {
+          z.ext.run = def.bolt.dur;
+          z.ext.runMul = def.bolt.mul;
+          events.push({ type: 'ability', name: 'bolt', id: z.id, x: z.x, y: z.y });
+        }
+      } else if ((z.ext.run ?? 0) > 0) z.ext.run = (z.ext.run ?? 0) - 1;
+      else if (due(z, def.bolt.every) && !(z.ext.stun ?? 0) && !z.ext.bash) {
+        z.ext.cd = 0;
+        z.ext.wind = def.bolt.wind;
+      }
     }
+
+    if (def.blink && due(z, def.blink.every) && !(z.ext.stun ?? 0)) {
+      const to = blinkTo(st, z, def.blink.tiles);
+      if (to) {
+        z.ext.cd = 0;
+        z.ext.phased = def.blink.ghost;
+        events.push({ type: 'ability', name: 'blink', id: z.id, x: z.x, y: z.y, tx: to[0], ty: to[1] });
+        z.x = to[0];
+        z.y = to[1];
+        z.ext.pushed = 0;
+        z.ext.hx = 0;
+        z.ext.hy = 0;
+      }
+    }
+
+    if (def.smash && due(z, def.smash.every) && !(z.ext.stun ?? 0)) {
+      const sm = def.smash;
+      const near = (x: number, y: number) => Math.hypot(x + 0.5 - z.x, y + 0.5 - z.y) <= sm.range;
+      const traps = st.parts.filter((p) => near(p.x, p.y) && !p.s.worn && hasPartDef(p.type) && partDef(p.type).kind === 'action');
+      const walls: number[] = [];
+      for (let k = 0; k < TILE_COUNT; k++) if (st.wallMat[k] && (st.wallHp[k] ?? 0) > 0 && near(k % GRID, Math.floor(k / GRID))) walls.push(k);
+      if (traps.length || walls.length) {
+        z.ext.cd = 0;
+        z.ext.stun = Math.max(z.ext.stun ?? 0, 5);
+        for (const p of traps) p.s.jam = sm.jam;
+        for (const k of walls) hitWall(st, k, sm.wall, events);
+        events.push({ type: 'ability', name: 'smash', id: z.id, x: z.x, y: z.y, r: sm.range });
+      }
+    }
+
+    if (def.chew) chew(st, ctx, z, def.chew, events);
   }
+}
+
+/** Where a blink lands: `tiles` ahead along its path, never within 3 tiles of the house (null: nowhere to go). */
+function blinkTo(st: SimState, z: Zombie, tiles: number): [number, number] | null {
+  let x = Math.floor(z.x);
+  let y = Math.floor(z.y);
+  let moved = 0;
+  for (; moved < tiles; moved++) {
+    const n = nextTile(st.field, st.wallHp, x, y);
+    if (!n || Math.max(Math.abs(n[0] - st.house.x), Math.abs(n[1] - st.house.y)) < 3) break;
+    [x, y] = n;
+  }
+  return moved === tiles ? [x + 0.5, y + 0.5] : null;
+}
+
+function chew(st: SimState, ctx: SimCtx, z: Zombie, c: NonNullable<ReturnType<typeof zombieDef>['chew']>, events: SimEvent[]): void {
+  if ((z.ext.chewing ?? 0) > 0) {
+    z.ext.chewing = (z.ext.chewing ?? 0) - 1;
+    z.ext.stun = Math.max(z.ext.stun ?? 0, 1); // stays put
+    if (z.ext.chewing) return;
+    const k = z.ext.chewAt ?? 0;
+    const x = k % GRID;
+    const y = Math.floor(k / GRID);
+    z.ext.bites = (z.ext.bites ?? 0) + 1;
+    z.ext.cd = 0;
+    if (!st.wire[k]) return;
+    const live = (st.powerC[k] ?? 0) > 0 || (st.powerT[k] ?? 0) > 0;
+    st.wireHp[k] = (st.wireHp[k] ?? 0) - c.bite;
+    if ((st.wireHp[k] as number) <= 0) {
+      st.wire[k] = 0;
+      events.push({ type: 'wireBroken', x, y, live });
+    }
+    events.push({ type: 'ability', name: 'bite', id: z.id, x: z.x, y: z.y, tx: x + 0.5, ty: y + 0.5, live });
+    if (live) {
+      z.ext.stun = Math.max(z.ext.stun ?? 0, 8);
+      ctx.damage(z, c.shock, 0);
+    }
+    return;
+  }
+  if ((z.ext.bites ?? 0) >= c.max || (z.ext.stun ?? 0) > 0 || !due(z, c.rest)) return;
+  const cx = Math.floor(z.x);
+  const cy = Math.floor(z.y);
+  for (const [dx, dy] of [[0, 0], ...DIRS.slice(0, 4)] as [number, number][]) {
+    const x = cx + dx;
+    const y = cy + dy;
+    if (x < 0 || y < 0 || x >= GRID || y >= GRID || !st.wire[key(x, y)]) continue;
+    z.ext.chewing = c.steps;
+    z.ext.chewAt = key(x, y);
+    events.push({ type: 'ability', name: 'chew', id: z.id, x: z.x, y: z.y, tx: x + 0.5, ty: y + 0.5 });
+    return;
+  }
+}
+
+/** A bloater's insides: traps near it corrode, and wires. */
+function burstAcid(st: SimState, ctx: SimCtx, x: number, y: number, a: { range: number; wear: number; wire: number }, events: SimEvent[]): void {
+  const near = (tx: number, ty: number) => Math.hypot(tx + 0.5 - x, ty + 0.5 - y) <= a.range;
+  for (const p of st.parts) {
+    const dur = hasPartDef(p.type) ? partDef(p.type).durability : undefined;
+    if (dur && near(p.x, p.y)) ctx.wear(p, dur * a.wear);
+  }
+  for (let k = 0; k < TILE_COUNT; k++) {
+    if (!st.wire[k] || !near(k % GRID, Math.floor(k / GRID))) continue;
+    st.wireHp[k] = (st.wireHp[k] ?? 0) - a.wire;
+    if ((st.wireHp[k] as number) > 0) continue;
+    st.wire[k] = 0;
+    events.push({ type: 'wireBroken', x: k % GRID, y: Math.floor(k / GRID), live: (st.powerC[k] ?? 0) > 0 || (st.powerT[k] ?? 0) > 0 });
+  }
+  events.push({ type: 'ability', name: 'acid', id: 0, x, y, r: a.range });
 }
 
 function steer(z: Zombie, tx: number, ty: number, stepLen: number, turn: number): void {
@@ -779,7 +924,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
     // Walking on a wire wears it; a broken wire carries no power.
     const wk = key(tx0, ty0);
     if (st.wire[wk]) {
-      st.wireHp[wk] = (st.wireHp[wk] ?? 0) - (zombieDef(z.type).wireMul ?? 1);
+      st.wireHp[wk] = (st.wireHp[wk] ?? 0) - 1;
       if ((st.wireHp[wk] as number) <= 0) {
         st.wire[wk] = 0;
         events.push({ type: 'wireBroken', x: tx0, y: ty0, live: (st.powerC[wk] ?? 0) > 0 || (st.powerT[wk] ?? 0) > 0 });

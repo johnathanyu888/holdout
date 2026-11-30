@@ -168,6 +168,16 @@ interface Stub {
   from: number;
 }
 
+/** A five-pointed star. */
+function fillStar(g: Phaser.GameObjects.Graphics, x: number, y: number, inner: number, outer: number): void {
+  const pts = Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? inner : outer;
+    return new Phaser.Geom.Point(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  });
+  g.fillPoints(pts, true);
+}
+
 export class EntityLayer {
   private readonly parts = new Map<number, Phaser.GameObjects.Image>();
   private readonly wires = new Map<number, Phaser.GameObjects.Image>();
@@ -596,6 +606,7 @@ export class EntityLayer {
 
     const simParts = sim ? new Map(sim.parts.map((p) => [p.id, p])) : null;
     this.poweredIds.clear();
+    this.jamG.clear();
     for (const part of this.allParts) {
       const s = this.parts.get(part.id);
       if (!s) continue;
@@ -606,6 +617,19 @@ export class EntityLayer {
           ? partInput(part, powerC, powerT)
           : (this.preview?.inputs.get(part.id) ?? { c: 0, t: 0 });
       const def = hasPartDef(part.type) ? partDef(part.type) : null;
+      // Jammed by a smash: it rattles, grey, with stars round it.
+      const home = s.getData('home') as { x: number; y: number };
+      if (s.x !== home.x) s.x = home.x;
+      if ((sp?.s.jam ?? 0) > 0) {
+        s.setTint(0x8a93a3);
+        s.x = home.x + Math.sin(time * 44 + part.id) * 2;
+        for (let i = 0; i < 3; i++) {
+          const a = time * 5 + (i * Math.PI * 2) / 3;
+          fillStar(this.jamG.fillStyle(0x1e2328, 1), home.x + Math.cos(a) * 22, home.y - 18 + Math.sin(a) * 9, 4, 9.5);
+          fillStar(this.jamG.fillStyle(0xffd34d, 1), home.x + Math.cos(a) * 22, home.y - 18 + Math.sin(a) * 9, 3, 7.5);
+        }
+        continue;
+      }
       // Worn out: dark and still for the rest of the raid.
       if (sp?.s.worn) {
         s.setTint(0x55504c).setScale(PART_SCALE * 0.96);
@@ -848,6 +872,11 @@ export class EntityLayer {
   }
 
   private glow: Phaser.GameObjects.Image | null = null;
+  private jamGraphics: Phaser.GameObjects.Graphics | null = null;
+  /** Stars over jammed traps. */
+  private get jamG(): Phaser.GameObjects.Graphics {
+    return (this.jamGraphics ??= this.scene.add.graphics().setDepth(DEPTH.fx + 15));
+  }
   private rangeG: Phaser.GameObjects.Graphics | null = null;
   private rangeFx: Phaser.GameObjects.Graphics | null = null;
   /** Action parts with enough power this frame (only these show a range circle). */

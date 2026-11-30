@@ -25,6 +25,9 @@ export const demoDay: DayConfig = {
     latch: 1,
     battery: 1,
     mortar: 1,
+    flame_vent: 1,
+    crusher: 1,
+    wrecking_ball: 1,
   },
   materials: { wire: 36, wood: 18, stone: 8 },
   buildSeconds: 240,
@@ -48,7 +51,7 @@ export const demoDay: DayConfig = {
     base: { kit: { latch: 1, pressure_plate: 3, battery: 1 }, materials: { wire: 24, wood: 12, stone: 6 } },
     rounds: [
       [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }],
-      [{ parts: { mortar: 1 } }, { parts: { delay: 2 } }],
+      [{ parts: { mortar: 1 } }, { parts: { flame_vent: 1 } }],
       [{ parts: { pressure_plate: 3 } }, { parts: { battery: 1, pressure_plate: 1 } }],
       [{ parts: { saw_blade: 3, pressure_plate: 1 } }, { parts: { spike_floor: 4, pressure_plate: 1 } }],
       [{ parts: { latch: 1, delay: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }],

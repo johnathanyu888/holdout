@@ -1,3 +1,5 @@
+// Shambler: the standard zombie. Slow and plain; comes in groups.
+
 import { registerZombie } from '../core/registry';
 
 registerZombie({

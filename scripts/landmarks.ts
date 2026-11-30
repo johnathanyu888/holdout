@@ -1,5 +1,4 @@
-// What stands round each night's lawn besides its trees: buildings, roads, rails, water,
-// wrecks and odds and ends that fit the place. Everything is drawn round (0, 0) in world
+// What stands round each night's lawn besides its trees: buildings, water, wrecks and odds and ends that fit the place. Everything is drawn round (0, 0) in world
 // px (a tile is 64), top-down, light from the top left, in the game's flat style.
 //
 // A landmark's `clear` radius keeps the trees off it. Things with `tall` draw over the
@@ -14,9 +13,9 @@ export interface Landmark {
   rot?: number;
   scale?: number;
 }
-/** A line on the ground: a road, rails, water, a fence or a glowing crack; or a cable overhead. Trees keep off it. */
+/** A line on the ground: water, a fence or a glowing crack; or a cable overhead. Trees keep off it. (No roads, rails or bridges: nothing that reads as a way in.) */
 export interface Track {
-  kind: 'road' | 'rail' | 'river' | 'fence' | 'crack' | 'cable';
+  kind: 'river' | 'fence' | 'crack' | 'cable';
   points: [number, number][];
   width: number;
   /** [edge, fill, detail] */
@@ -139,7 +138,6 @@ const LAB = ['#AEB6BF', '#8E98A2', '#6B7580', '#5E6670'] as const;
 const WATER = ['#8AB05A', '#4FA3C7', '#A8DDF0'] as [string, string, string];
 const MURK = ['#39482A', '#3F6B66', '#7FB0A4'] as [string, string, string];
 const IRON = ['#14181B', '#3A4250', '#5E6670'] as [string, string, string];
-const RAIL = ['#C48F4E', '#6E4826', '#AEB6BF'] as [string, string, string];
 const PLANKS = [O, '#C4945E', '#8A6238'] as [string, string, string];
 const rust = barrel('#A85A34', '#C4743F');
 const pump = (i: number, j: number) =>
@@ -156,8 +154,6 @@ export const AROUND: Record<string, Surroundings> = {
   meadow: {
     tracks: [
       { kind: 'river', points: [[1040, -760], [1000, -300], [1110, -60], [1300, 70], [1560, 40], [2300, -60]], width: 70, colours: WATER },
-      { kind: 'road', points: [[130, 200], [60, 400], [-120, 520], [-760, 560]], width: 60, colours: ['#8F7A45', '#C9AE72', '#B39657'] },
-      { kind: 'road', points: [[1276, 1010], [1430, 1060], [1600, 1010], [2300, 1080]], width: 60, colours: ['#8F7A45', '#C9AE72', '#B39657'] },
     ],
     marks: [
       { x: 118, y: 118, svg: gable(176, 124, RED, chimney(52, -34)), clear: 140, tall: true, rot: -5 },
@@ -176,8 +172,6 @@ export const AROUND: Record<string, Surroundings> = {
   },
   orchard: {
     tracks: [
-      { kind: 'road', points: [[1276, 420], [1420, 380], [1560, 260], [1620, -120], [1700, -760]], width: 62, colours: ['#7F5A2A', '#D0A566', '#B98C4E'] },
-      { kind: 'road', points: [[420, 1276], [400, 1440], [300, 1640], [260, 2300]], width: 62, colours: ['#7F5A2A', '#D0A566', '#B98C4E'] },
       { kind: 'fence', points: [[-30, 320], [204, 320], [214, 700], [-30, 716]], width: 9, colours: PLANKS },
       { kind: 'fence', points: [[690, 1330], [1012, 1330], [1020, 1540]], width: 9, colours: PLANKS },
     ],
@@ -201,8 +195,6 @@ export const AROUND: Record<string, Surroundings> = {
   },
   graveyard: {
     tracks: [
-      { kind: 'road', points: [[770, 260], [760, 120], [700, -60], [720, -760]], width: 64, colours: ['#3C463F', '#7C837E', '#656C68'] },
-      { kind: 'road', points: [[1276, 830], [1430, 850], [1640, 800], [2300, 860]], width: 58, colours: ['#3C463F', '#7C837E', '#656C68'] },
       { kind: 'fence', points: [[-60, 30], [690, 30]], width: 7, colours: IRON },
       { kind: 'fence', points: [[830, 30], [1600, 30]], width: 7, colours: IRON },
       { kind: 'fence', points: [[-60, 1510], [1600, 1510]], width: 7, colours: IRON },
@@ -228,10 +220,6 @@ export const AROUND: Record<string, Surroundings> = {
   },
   canyon: {
     tracks: [
-      { kind: 'rail', points: [[1660, -760], [1500, -300], [1430, 100], [1410, 560], [1430, 1000], [1520, 1500], [1660, 2300]], width: 46, colours: RAIL },
-      { kind: 'rail', points: [[-760, 210], [-300, 200], [-60, 150], [60, 150]], width: 40, colours: RAIL },
-      { kind: 'road', points: [[520, 1276], [500, 1430], [380, 1640], [300, 2300]], width: 68, colours: ['#B58548', '#EBD09A', '#D3AE70'] },
-      { kind: 'crack', points: [[-760, 1260], [-200, 1190], [20, 1240], [110, 1190], [170, 1210]], width: 26, colours: ['#B5743F', '#4E2A16', '#8F4526'] },
     ],
     marks: [
       { x: 130, y: 130, svg: mine, clear: 120, tall: true, rot: 80 },
@@ -254,8 +242,6 @@ export const AROUND: Record<string, Surroundings> = {
   },
   snow: {
     tracks: [
-      { kind: 'road', points: [[260, 560], [120, 600], [-80, 560], [-760, 640]], width: 58, colours: ['#AFC9DA', '#EEF6FA', '#D3E4EE'] },
-      { kind: 'road', points: [[1000, 1276], [1020, 1420], [1180, 1600], [1260, 2300]], width: 58, colours: ['#AFC9DA', '#EEF6FA', '#D3E4EE'] },
       { kind: 'cable', points: [[1300, -760], [1380, -60], [1420, 300], [1440, 900], [1500, 1500], [1560, 2300]], width: 4, colours: ['#24363F', '#24363F', '#24363F'] },
     ],
     marks: [
@@ -306,7 +292,6 @@ export const AROUND: Record<string, Surroundings> = {
       { kind: 'river', points: [[-760, 300], [-240, 380], [50, 340], [130, 620], [50, 900], [-200, 1120], [-760, 1160]], width: 58, colours: ['#241A3A', '#3CCB8E', '#BDFFD8'] },
       { kind: 'crack', points: [[1290, 1120], [1420, 1060], [1480, 920], [1700, 860], [2300, 700]], width: 16, colours: ['#241A3A', '#7FE6F0', '#E4FFFF'] },
       { kind: 'crack', points: [[860, 1290], [900, 1420], [820, 1600], [900, 2300]], width: 16, colours: ['#241A3A', '#E57DB8', '#FFE6F5'] },
-      { kind: 'road', points: [[900, 260], [930, 110], [1120, -100], [1140, -760]], width: 64, colours: ['#241A3A', '#5E6670', '#FFD34D'] },
     ],
     marks: [
       { x: 130, y: 120, svg: dish, clear: 100, tall: true, rot: 10 },
@@ -367,25 +352,6 @@ function track(t: Track): string {
   const R = 'stroke-linecap="round"';
   const w = t.width;
   switch (t.kind) {
-    case 'road':
-      return (
-        line(bent, edge, w + 12, 'opacity=".75"') +
-        line(bent, fill, w) +
-        (detail === '#FFD34D'
-          ? line(bent, detail, 4, 'stroke-dasharray="26 22"')
-          : line(bent, detail, w * 0.15, 'stroke-dasharray="46 30" transform="translate(-9 -9)"') + line(bent, detail, w * 0.15, 'stroke-dasharray="60 26" transform="translate(10 9)"'))
-      );
-    case 'rail':
-      // ties, then the two rails (a wide line with its middle cut back to ties and ground)
-      return (
-        line(bent, O, w + 5, 'stroke-dasharray="14 14"') +
-        line(bent, fill, w, 'stroke-dasharray="10 18" stroke-dashoffset="-2"') +
-        line(bent, O, w * 0.7) +
-        line(bent, detail, w * 0.7 - 4) +
-        line(bent, O, w * 0.7 - 12) +
-        line(bent, edge, w * 0.7 - 16) +
-        line(bent, fill, w * 0.7 - 16, 'stroke-dasharray="10 18" stroke-dashoffset="-2"')
-      );
     case 'river':
       return (
         line(bent, edge, w + 26, `${R} opacity=".85"`) +

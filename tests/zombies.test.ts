@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { demoDay } from '@shared/demo/demoDay';
 import { WEEK } from '@shared/demo/days';
 import { buildSchedule, createSim, hashState, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
-import { phased } from '@shared/sim/core/sim';
 import { key } from '@shared/grid';
 import { emptyContraption, type Contraption } from '@shared/types/build';
 
@@ -13,68 +12,99 @@ const run = (st: SimState, n: number): SimEvent[] => Array.from({ length: n }, (
 const saw = (x: number, y: number) => ({ parts: [{ id: 1, type: 'latch', x: x + 1, y, rot: 0 as const, config: { on: 1 } }, { id: 2, type: 'saw_blade', x, y, rot: 0 as const }], nextId: 3 });
 
 describe('the zombies', () => {
-  it('a sprinter covers far more ground than a shambler', () => {
+  it('a sprinter digs in, then bolts: faster than anything, spikes or not', () => {
     const st = world();
-    const s = at(st, 'sprinter', 1, 2);
-    const w = at(st, 'shambler', 1, 14);
-    const [sx, wx] = [s.x, w.x];
-    run(st, 15);
-    expect(Math.hypot(s.x - sx, s.y - 2)).toBeGreaterThan(0);
-    expect(s.x - sx).toBeGreaterThan((w.x - wx) * 1.2);
+    const z = at(st, 'sprinter', 1, 2);
+    let dug = 0;
+    let bolted = 0;
+    let best = 0;
+    for (let i = 0; i < 60; i++) {
+      const [x, y] = [z.x, z.y];
+      const ev = step(st);
+      if ((z.ext.wind ?? 0) > 0) dug++;
+      if (ev.some((e) => e.type === 'ability' && e.name === 'bolt')) bolted++;
+      best = Math.max(best, Math.hypot(z.x - x, z.y - y));
+    }
+    expect(dug).toBeGreaterThan(2);
+    expect(bolted).toBeGreaterThan(0);
+    expect(best).toBeGreaterThan(0.25); // over 2.5 tiles a second
   });
 
-  it('a mender heals the hurt beside it, never past full, and never itself', () => {
+  it('a mender heals the hurt near it, never past full, and never itself', () => {
     const st = world();
     const m = at(st, 'mender', 2, 2);
     const z = at(st, 'shambler', 2, 3);
     const far = at(st, 'shambler', 13, 13);
-    z.hp = z.maxHp - 20;
+    z.hp = z.maxHp - 30;
     far.hp = far.maxHp - 20;
     m.hp = 40;
-    const ev = run(st, 22).filter((e) => e.type === 'heal');
-    expect(ev.length).toBe(1);
-    expect(z.hp).toBe(z.maxHp - 6);
+    let healed = 0;
+    for (let i = 0; i < 40; i++) healed += step(st).filter((e) => e.type === 'heal').length;
+    expect(healed).toBeGreaterThan(0);
+    expect(z.hp).toBe(z.maxHp);
     expect(far.hp).toBe(far.maxHp - 20);
     expect(m.hp).toBe(40);
-    run(st, 20);
-    expect(z.hp).toBe(z.maxHp);
   });
 
-  it('a bloater bursts into two crawlers where it died, and the night goes on until they are dead too', () => {
+  it('a bloater bursts into two crawlers and acid that eats the traps round it', () => {
     const st = world(saw(5, 5));
     const b = at(st, 'bloater', 5, 5);
     b.hp = 1;
-    const ev = run(st, 3);
-    const split = ev.find((e) => e.type === 'split');
-    expect(split).toBeTruthy();
-    const crawlers = st.zombies.filter((z) => z.type === 'crawler');
-    expect(crawlers.length).toBe(2);
+    const ev = run(st, 4);
+    expect(ev.find((e) => e.type === 'split')).toBeTruthy();
+    expect(ev.find((e) => e.type === 'ability' && e.name === 'acid')).toBeTruthy();
+    expect(st.zombies.filter((z) => z.type === 'crawler').length).toBe(2);
+    expect(st.parts.find((p) => p.type === 'saw_blade')!.s.wear).toBeGreaterThanOrEqual(1200 * 0.2);
     expect(st.stats.spawned).toBe(3);
     expect(st.outcome).toBe('running');
-    for (const c of crawlers) expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeLessThan(1);
   });
 
-  it('a phantom fades every few seconds, and nothing hurts it while it is faded', () => {
-    const st = world(saw(5, 5));
-    const p = at(st, 'phantom', 5, 5);
-    p.ext.phased = 8;
-    const hp = p.hp;
-    for (let i = 0; i < 6; i++) {
-      p.x = 5.5;
-      p.y = 5.5;
-      step(st);
+  it('a phantom blinks two tiles on along its path, but never right up to the house', () => {
+    const st = world();
+    const p = at(st, 'phantom', 1, 8);
+    const blinks: { x: number; y: number; tx?: number; ty?: number }[] = [];
+    for (let i = 0; i < 75 && st.outcome === 'running'; i++) for (const e of step(st)) if (e.type === 'ability' && e.name === 'blink') blinks.push(e);
+    expect(blinks.length).toBeGreaterThan(0);
+    for (const b of blinks) {
+      expect(Math.hypot(b.tx! - b.x, b.ty! - b.y)).toBeGreaterThan(1.2);
+      expect(Math.max(Math.abs(Math.floor(b.tx!) - 8), Math.abs(Math.floor(b.ty!) - 8))).toBeGreaterThanOrEqual(3);
     }
-    expect(p.hp).toBe(hp);
-    const q = at(st, 'phantom', 1, 14);
-    let faded = 0;
-    for (let i = 0; i < 60; i++) {
-      step(st);
-      if (phased(q)) faded++;
-    }
-    expect(faded).toBeGreaterThanOrEqual(10);
-    expect(faded).toBeLessThan(30);
+    expect(p.type).toBe('phantom');
   });
 
+  it('a brute smashes the ground: traps near it stop for a while, and walls crack', () => {
+    const st = world({ ...saw(5, 5), walls: [{ x: 4, y: 4, material: 'stone' }] });
+    const z = at(st, 'brute', 5, 4);
+    z.ext.cd = 49;
+    const wall = st.wallHp[key(4, 4)]!;
+    const ev = run(st, 1);
+    expect(ev.find((e) => e.type === 'ability' && e.name === 'smash')).toBeTruthy();
+    const sawPart = st.parts.find((p) => p.type === 'saw_blade')!;
+    expect(sawPart.s.jam).toBeGreaterThan(10);
+    expect(st.wallHp[key(4, 4)]!).toBeLessThan(wall);
+    run(st, 2);
+    expect(sawPart.active).toBe(false);
+    at(st, 'shambler', 14, 14);
+    z.dead = true;
+    run(st, 30);
+    expect(sawPart.active).toBe(true);
+  });
+
+  it('a gnawer stops and bites the wire beside it, twice at most, and a live wire shocks it', () => {
+    const wires = Array.from({ length: 5 }, (_, i) => ({ x: 4 + i, y: 4 }));
+    const st = world({ parts: [{ id: 1, type: 'latch', x: 3, y: 4, rot: 0, config: { on: 1 } }], wires, nextId: 2, house: { x: 13, y: 13 } });
+    const z = at(st, 'gnawer', 5, 5);
+    const sum = () => wires.reduce((a, w) => a + (st.wireHp[key(w.x, w.y)] ?? 0), 0);
+    const full = sum();
+    let bites = 0;
+    let live = 0;
+    for (let i = 0; i < 80; i++) for (const e of step(st)) if (e.type === 'ability' && e.name === 'bite') (bites++, e.live && live++);
+    expect(bites).toBeGreaterThan(0);
+    expect(bites).toBeLessThanOrEqual(2);
+    expect(live).toBe(bites);
+    expect(full - sum()).toBeGreaterThanOrEqual(20 * bites);
+    expect(z.maxHp - z.hp).toBe(35 * bites);
+  });
   it('a brute is not shoved by a piston, but is hurt by it', () => {
     const shove = (type: string) => {
       const st = world({
@@ -110,19 +140,6 @@ describe('the zombies', () => {
     expect(wallLeft('brute')).toBeGreaterThan(wallLeft('shambler') * 1.5);
   });
 
-  it('a gnawer wears the wire it walks on five times as fast', () => {
-    const worn = (type: string) => {
-      const wires = Array.from({ length: 16 }, (_, x) => ({ x, y: 8 })).filter((w) => w.x !== 8);
-      const st = world({ wires });
-      const full = wires.reduce((a, w) => a + (st.wireHp[key(w.x, w.y)] ?? 0), 0);
-      at(st, type, 1, 8);
-      run(st, 25);
-      return full - wires.reduce((a, w) => a + (st.wireHp[key(w.x, w.y)] ?? 0), 0);
-    };
-    expect(worn('shambler')).toBeGreaterThan(0);
-    expect(worn('gnawer')).toBeGreaterThan(worn('shambler') * 3);
-  });
-
   it('every night still runs the same every time', () => {
     for (const d of WEEK) {
       const go = () => {
@@ -140,5 +157,67 @@ describe('the zombies', () => {
     const stars = kinds.slice(1).map((k) => k.find((t) => kinds.filter((o) => o.includes(t)).length <= 2 && t !== 'shambler' && t !== 'screamer'));
     expect(stars.every(Boolean)).toBe(true);
     expect(new Set(stars).size).toBe(6);
+  });
+});
+
+describe('the new traps', () => {
+  const powered = (type: string, x: number, y: number, rot: 0 | 1 | 2 | 3 = 0) => ({ parts: [{ id: 1, type: 'latch', x: x - 1, y, rot: 0 as const, config: { on: 1 } }, { id: 2, type, x, y, rot }], nextId: 3 });
+  const hold = (st: SimState, z: { x: number; y: number }, x: number, y: number, n: number) => {
+    const ev: SimEvent[] = [];
+    for (let i = 0; i < n; i++) {
+      z.x = x;
+      z.y = y;
+      ev.push(...step(st));
+    }
+    return ev;
+  };
+
+  it('a flamethrower burns what is in front of it (not beside or behind), and it burns on', () => {
+    const st = world(powered('flame_vent', 4, 4));
+    const a = at(st, 'brute', 6, 4);
+    const back = at(st, 'shambler', 2, 2);
+    for (let i = 0; i < 10; i++) {
+      Object.assign(a, { x: 6.5, y: 4.5 });
+      Object.assign(back, { x: 4.5, y: 2.5 });
+      step(st);
+    }
+    expect(a.maxHp - a.hp).toBeGreaterThanOrEqual(25);
+    expect(back.hp).toBe(back.maxHp);
+    const hurt = a.hp;
+    hold(st, a, 12.5, 12.5, 12);
+    expect(hurt - a.hp).toBeGreaterThanOrEqual(5);
+  });
+
+  it('a crusher lands one huge blow on what is under it, then takes a while to rise', () => {
+    const st = world(powered('crusher', 4, 4));
+    const z = at(st, 'brute', 4, 4);
+    hold(st, z, 4.5, 4.5, 20);
+    expect(z.maxHp - z.hp).toBeGreaterThanOrEqual(100);
+    expect(z.maxHp - z.hp).toBeLessThan(150);
+    const st2 = world(powered('crusher', 4, 4));
+    const s = at(st2, 'shambler', 4, 4);
+    hold(st2, s, 4.5, 4.5, 4);
+    expect(s.dead).toBe(true);
+  });
+
+  it('a wrecking ball hits everyone round it and knocks them outward, but not a brute', () => {
+    const st = world(powered('wrecking_ball', 5, 5));
+    const z = at(st, 'screamer', 7, 5);
+    const b = at(st, 'brute', 5, 3);
+    const d0 = Math.hypot(7.5 - 5.5, 0);
+    const ev = hold(st, z, 7.5, 5.5, 4).concat(run(st, 2));
+    expect(ev.filter((e) => e.type === 'knock').length).toBe(2);
+    expect(z.maxHp - z.hp).toBeGreaterThanOrEqual(40);
+    expect(Math.hypot(z.x - 5.5, z.y - 5.5)).toBeGreaterThan(d0 + 0.5);
+    expect(Math.hypot(b.x - 5.5, b.y - 5.5)).toBeLessThan(2.4);
+  });
+
+  it('none of them do anything without power', () => {
+    for (const type of ['flame_vent', 'crusher', 'wrecking_ball']) {
+      const st = world({ parts: [{ id: 2, type, x: 4, y: 4, rot: 0 }], nextId: 3 });
+      const z = at(st, 'shambler', 5, 4);
+      hold(st, z, type === 'crusher' ? 4.5 : 5.8, 4.5, 15);
+      expect(z.hp, type).toBe(z.maxHp);
+    }
   });
 });

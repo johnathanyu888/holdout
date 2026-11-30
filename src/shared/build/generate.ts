@@ -97,6 +97,9 @@ export function buildSize(c: Contraption): number {
   return c.parts.length + c.wires.length + c.walls.length;
 }
 
+/** The floor trap to use next: saws, then crushers, then spikes. */
+const floorTrap = (left: Record<string, number>): string | null => ['saw_blade', 'crusher', 'spike_floor'].find((t) => (left[t] ?? 0) > 0) ?? null;
+
 const N4: [number, number][] = [
   [0, -1],
   [1, 0],
@@ -211,7 +214,7 @@ function killLane(day: DayConfig, c: Contraption, side: number): Contraption | n
     let type: string | null;
     if (k % 2 === 0) type = (left.pressure_plate ?? 0) > 0 ? 'pressure_plate' : null;
     else if (k === 1) type = (left.spike_floor ?? 0) > 0 ? 'spike_floor' : (left.saw_blade ?? 0) > 0 ? 'saw_blade' : null;
-    else type = (left.saw_blade ?? 0) > 0 ? 'saw_blade' : (left.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+    else type = floorTrap(left);
     if (!type) break;
     const p = placePart(day, next, type, x, y);
     if (!p.ok) break;
@@ -260,7 +263,7 @@ function feedingWires(day: DayConfig, c: Contraption): Set<number> {
 function addTrap(day: DayConfig, c: Contraption, x: number, y: number, rep: RunReport, wired = false): Contraption | null {
   if (!isEmpty(day, c, x, y)) return null;
   const left = remaining(day, c).parts;
-  const type = (left.saw_blade ?? 0) > 0 ? 'saw_blade' : (left.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+  const type = floorTrap(left);
   if (!type) return null;
   const placed = placePart(day, c, type, x, y);
   if (!placed.ok) return null;
@@ -406,7 +409,7 @@ function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'l
   const trapAt = (k: number): boolean => {
     const t = at(k, 0);
     const l = remaining(day, next).parts;
-    const type = (l.saw_blade ?? 0) > 0 ? 'saw_blade' : (l.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+    const type = floorTrap(l);
     if (!type || !isEmpty(day, next, t.x, t.y)) return false;
     const r = placePart(day, next, type, t.x, t.y);
     if (!r.ok) return false;
@@ -414,15 +417,19 @@ function wiredLane(day: DayConfig, c: Contraption, side: number, r = 2, feed: 'l
     return true;
   };
   for (let k = r + 1; k <= len; k++) if (!trapAt(k)) break;
-  // a mortar or Tesla coil in the kit is solid: it stands in for a stretch of the outer
+  // a mortar, Tesla coil, wrecking ball or flamethrower in the kit is solid: it stands in for a stretch of the outer
   // wall, on the wire (so the circuit runs it too), nearest the house first
-  for (const type of ['mortar', 'tesla_coil']) {
+  // (a flamethrower faces across the lane)
+  const acrossX = -px;
+  const acrossY = -py;
+  const facing = (acrossX === 1 ? 0 : acrossY === 1 ? 1 : acrossX === -1 ? 2 : 3) as 0 | 1 | 2 | 3;
+  for (const type of ['flame_vent', 'wrecking_ball', 'mortar', 'tesla_coil']) {
     for (let k = r + 1; k <= len && (remaining(day, next).parts[type] ?? 0) > 0; k++) {
       const o = at(k, 2);
       const w = at(k, 1);
       if (!inLawn(o.x, o.y) || occupantAt(day, next, o.x, o.y).kind !== 'wall' || occupantAt(day, next, w.x, w.y).kind !== 'wire') continue;
       const e = eraseAt(day, next, o.x, o.y);
-      const p = e.ok ? placePart(day, e.c, type, o.x, o.y) : null;
+      const p = e.ok ? placePart(day, e.c, type, o.x, o.y, type === 'flame_vent' ? facing : 0) : null;
       if (p?.ok) next = p.c;
     }
   }
@@ -474,7 +481,7 @@ function wiredLanes(day: DayConfig, base: Contraption): { name: string; c: Contr
  */
 function inletTraps(day: DayConfig, c: Contraption, rep: RunReport): Contraption[] {
   const left = remaining(day, c).parts;
-  const type = (left.saw_blade ?? 0) > 0 ? 'saw_blade' : (left.spike_floor ?? 0) > 0 ? 'spike_floor' : null;
+  const type = floorTrap(left);
   if (!type) return [];
   // shortest wire paths out from the inlet over open tiles
   const prev = new Map<number, number>();

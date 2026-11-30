@@ -5963,7 +5963,7 @@ body {
   filter: brightness(0.78) saturate(0.75);
 }
 .snap-night {
-  background: rgba(28, 58, 150, 0.62);
+  background: rgba(28, 58, 150, 0.42);
   mix-blend-mode: multiply;
 }
 .snap-vignette {
@@ -6559,7 +6559,7 @@ body {
 /* ---- the next-step line for anyone building without the guide ---------------------------- */
 .next-hint {
   width: max-content;
-  max-width: min(272px, calc(100vw - 48px));
+  max-width: min(292px, calc(100vw - 48px));
   padding: 9px 14px;
   border-color: rgba(255, 255, 255, 0.3);
   font-size: 14px;
@@ -6643,8 +6643,19 @@ body {
 
 /* ---- demo: try another night --------------------------------------------------------------- */
 .modal-wrap:has(> .briefing) {
-  align-content: center;
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.modal-wrap > .card.briefing {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.modal-wrap > .night-btn {
+  flex: none;
 }
 #ui .night-btn {
   margin: 0 auto;
@@ -6861,8 +6872,14 @@ body {
 }
 #ui .night-pick .big-btn,
 #ui .result .big-btn {
+  display: flex;
   flex-direction: column;
-  gap: 1px;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: auto;
+  min-height: 60px;
+  padding: 12px 16px 15px;
   line-height: 1.2;
 }
 #ui .night-pick .big-btn small,
@@ -6874,4 +6891,359 @@ body {
 }
 .chip.night .chip-eyebrow {
   white-space: nowrap;
+}
+
+/* ---- the night picker, with room to breathe ------------------------------------------------ */
+#ui .night-pick {
+  gap: 18px;
+  padding: 22px;
+}
+.np-body {
+  gap: 18px;
+  padding: 2px;
+  margin: -2px;
+}
+.np-nights {
+  gap: 12px;
+}
+.np-types {
+  gap: 10px 12px;
+}
+.np-type {
+  gap: 12px;
+  padding: 9px 10px;
+}
+.np-step {
+  gap: 4px;
+}
+.np-head h1 {
+  margin-top: 2px;
+}
+@media (max-width: 560px) {
+  #ui .night-pick {
+    gap: 16px;
+    padding: 18px 16px;
+  }
+  .np-nights {
+    gap: 10px;
+  }
+}
+
+/* ---- raid: the first of a kind tonight ------------------------------------------------------ */
+.sighting {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t, 10px) + 66px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 32px));
+  padding: 9px 18px 9px 10px;
+  border: 2px solid #ffc46b;
+  border-radius: 14px;
+  background: rgba(14, 18, 22, 0.95);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: sighting 3.6s ease both;
+}
+.sighting img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.sighting span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.25;
+}
+.sighting b {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffd98a;
+}
+.sighting small {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+@keyframes sighting {
+  0% { opacity: 0; transform: translate(-50%, -12px); }
+  8%, 90% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -8px); }
+}
+
+/* ---- the new traps' card demos --------------------------------------------------------------- */
+.zd-crusher .zd-zombie,
+.zd-flame_vent .zd-zombie { animation-name: zd-walk-die; }
+.zd-crusher .zd-hp i,
+.zd-flame_vent .zd-hp i { animation: zd-hp-tesla 3.2s linear infinite; }
+.zd-crusher .zd-hit.h0,
+.zd-wrecking_ball .zd-hit.h0,
+.zd-flame_vent .zd-hit.h0 { animation: zd-pop-a 3.2s linear infinite; }
+.zd-flame_vent .zd-hit.h1 { animation: zd-pop-b 3.2s linear infinite; margin-left: 30px; }
+.zd-crusher .zd-part { animation: zd-slam 3.2s linear infinite; }
+.zd-wrecking_ball .zd-part { animation: zd-swing 3.2s ease-in-out infinite; }
+.zd-wrecking_ball .zd-hp i { animation: zd-hp-spike 3.2s linear infinite; }
+@keyframes zd-slam {
+  0%, 33% { transform: scale(1.2); }
+  36%, 44% { transform: scale(0.88); }
+  70%, 100% { transform: scale(1.2); }
+}
+@keyframes zd-swing {
+  0%, 28% { transform: rotate(0); }
+  50%, 100% { transform: rotate(360deg); }
+}
+
+/* ---- very narrow phones (320 to 360 wide) ---------------------------------------------------- */
+@media (max-width: 374px) {
+  #ui .tray.v2 {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+  }
+  #ui .tray.v2 .tray-main {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  #ui .tray.v2 .tray-tools .tool {
+    width: 44px;
+  }
+  #ui .tray.v2 .tray-tab {
+    padding-left: 7px;
+    padding-right: 7px;
+    font-size: 9px;
+    letter-spacing: 0.02em;
+  }
+  #ui .topbar {
+    gap: 4px;
+  }
+  #ui .topbar .btn-row {
+    gap: 3px;
+  }
+  #ui .topbar .icon-btn {
+    width: 32px;
+    height: 34px;
+    padding: 0;
+  }
+  #ui .topbar .chip.night {
+    padding-left: 8px;
+    padding-right: 8px;
+    min-width: 0;
+  }
+  #ui .topbar .chip-title {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  #ui .topbar .pill.clock {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .np-nights {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ---- a phone on its side: short, so everything goes side by side ------------------------------ */
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .tray-wrap {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+  }
+  #ui .tray-wrap .hotbar {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 560px;
+    width: auto;
+  }
+  #ui .tray-wrap .fight-dock {
+    order: 2;
+    flex: 0 0 200px;
+    width: 200px;
+    padding: 0 0 4px;
+  }
+  #ui .tray-wrap .fight-saw {
+    width: 100%;
+    min-height: 66px;
+  }
+  #ui .tray-wrap .veteran {
+    position: absolute;
+    right: 0;
+    bottom: 88px;
+    margin: 0;
+    padding: 5px 11px 5px 7px;
+    font-size: 12px;
+  }
+  #ui .tray.v2 {
+    padding: 5px 8px;
+    width: 100%;
+  }
+  #ui .tray.v2 .tray-main {
+    gap: 3px;
+  }
+  #ui .tray.v2 .strip-group,
+  #ui .tray.v2 .tray-tools {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  #ui .tray.v2 .tool {
+    width: 46px;
+    height: 46px;
+  }
+  .modal-wrap {
+    padding: 8px 16px;
+  }
+  .modal-wrap:has(> .briefing) {
+    flex-direction: row;
+  }
+  .modal-wrap > .card.briefing {
+    max-height: 100%;
+    padding-top: 16px;
+    padding-bottom: 14px;
+  }
+  .modal-wrap > .night-btn {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    max-width: 128px;
+    justify-content: center;
+    text-align: center;
+    border-radius: 16px !important;
+  }
+  .yard-hero .ability-demo {
+    height: 104px;
+  }
+  .card.result {
+    max-height: 100%;
+  }
+  .coach-banner {
+    top: calc(58px + env(safe-area-inset-top, 0px));
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .modal-wrap > .night-btn {
+    margin: 0;
+  }
+  #ui .tray-wrap .tray.v2 {
+    --slot: 52px;
+  }
+  #ui .tray.v2 .tool {
+    width: var(--slot);
+    height: var(--slot);
+  }
+  #ui .tray-wrap .fight-dock {
+    flex-basis: 232px;
+    width: 232px;
+  }
+  #ui .tray-wrap .fight-saw small {
+    white-space: nowrap;
+    font-size: 11px;
+  }
+}
+@media (max-width: 560px) {
+  .sighting {
+    top: calc(var(--safe-t) + 58px);
+    gap: 9px;
+    padding: 6px 13px 6px 7px;
+    border-radius: 12px;
+  }
+  .sighting img {
+    width: 34px;
+    height: 34px;
+  }
+  .sighting b {
+    font-size: 13px;
+  }
+  .sighting small {
+    font-size: 12px;
+  }
+}
+
+/* ---- part card: the turn button sits in the corner, clear of the table ------------------------- */
+#ui .inspector.floating > .icon-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+}
+.inspector.floating:has(> .icon-btn) .insp-title {
+  padding-right: 44px;
+}
+.inspector.floating:has(> .icon-btn) .insp-title + * {
+  margin-right: 44px;
+}
+
+/* ---- night picker: its middle scrolls, so Play is always in reach ------------------------------- */
+#ui .night-pick > .np-body {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .night-pick {
+    width: min(720px, 100%);
+    gap: 10px;
+    padding: 12px 16px;
+  }
+  .np-nights {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  #ui .night-pick .big-btn {
+    min-height: 50px;
+    padding: 8px 16px 10px;
+  }
+}
+
+/* ---- a phone on its side: the result's photo beside the rest, so nothing needs scrolling -------- */
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .card.result {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    column-gap: 22px;
+    align-content: center;
+    width: min(620px, 100%);
+    max-width: none;
+    padding: 14px 20px 16px;
+  }
+  #ui .card.result > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+  #ui .card.result > .snapshot {
+    grid-column: 1;
+    grid-row: 1 / span 8;
+    align-self: center;
+    width: 100%;
+    margin: 0;
+  }
+  #ui .card.result h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+  }
+  #ui .card.result .stats {
+    margin-bottom: 10px;
+  }
+  #ui .card.result .share-btn {
+    margin-bottom: 8px;
+    padding: 8px 14px;
+  }
+  #ui .card.result .come-back {
+    padding: 8px 12px;
+  }
+  #ui .card.result .big-btn {
+    min-height: 48px;
+    padding: 7px 16px 9px;
+  }
+  #ui .card.result .night-btn.plain {
+    margin-top: 8px;
+  }
+  #ui textarea.share-text {
+    min-height: 70px;
+    max-height: 90px;
+  }
 }

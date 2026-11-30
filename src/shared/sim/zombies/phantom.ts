@@ -1,13 +1,13 @@
-// Phantom: every 4s it fades for 1.2s, and while it's faded nothing touches it. Give
-// it a long gauntlet, not one big trap.
+// Phantom: every 3.5s it blinks 2 tiles ahead along its path, straight past whatever
+// traps are there. Spread your traps out.
 
 import { registerZombie } from '../core/registry';
 
 registerZombie({
   type: 'phantom',
   label: 'Phantom',
-  hp: 75,
-  speed: 0.95,
+  hp: 70,
+  speed: 0.9,
   radius: 0.28,
-  phase: { every: 40, dur: 12 },
+  blink: { every: 35, tiles: 2, ghost: 4 },
 });

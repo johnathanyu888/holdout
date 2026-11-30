@@ -650,7 +650,7 @@ describe('screamer', () => {
     const screams = ev.filter((e) => e.type === 'scream');
     expect(screams.length).toBeGreaterThanOrEqual(1);
     expect((screams[0] as { id: number }).id).toBe(s.id);
-    expect(near.ext.rageBoost).toBe(1.6);
+    expect(near.ext.rageBoost).toBe(1.8);
     expect(far.ext.rageBoost ?? 0).toBe(0);
   });
 });

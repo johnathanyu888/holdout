@@ -65,6 +65,6 @@ export const IconPlay = () => (
   </svg>
 );
 
-/** Menu icons that differ from the lawn sprite (the piston's plate is drawn by the game on the lawn). */
-const MENU_ICON: Record<string, string> = { piston: 'piston_icon' };
+/** Menu icons that differ from the lawn sprite (the piston's plate and the wrecking ball's ball are drawn by the game on the lawn). */
+const MENU_ICON: Record<string, string> = { piston: 'piston_icon', wrecking_ball: 'wrecking_ball_icon' };
 export const icon = (name: string) => `assets/icons/${MENU_ICON[name] ?? name}.svg`;

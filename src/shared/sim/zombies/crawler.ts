@@ -5,7 +5,7 @@ import { registerZombie } from '../core/registry';
 registerZombie({
   type: 'crawler',
   label: 'Crawler',
-  hp: 30,
-  speed: 1.2,
+  hp: 28,
+  speed: 1.3,
   radius: 0.2,
 });

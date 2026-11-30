@@ -106,6 +106,11 @@ export class FxLayer {
     this.breaks.set(k, { pin, t0: this.scene.time.now });
   }
 
+  /** A trap whose wire was cut: the same badge over it, for the rest of the night. */
+  cutOff(x: number, y: number): void {
+    this.pinBreak(tileUnitToWorld(x + 0.5), tileUnitToWorld(y + 0.5) - 14);
+  }
+
   /** Keeps the broken-circuit badges popping in and the same size on screen. */
   private updateBreaks(now: number): void {
     if (!this.breaks.size) return;
@@ -322,7 +327,7 @@ export class FxLayer {
       switch (e.type) {
         case 'hit': {
           const v = this.zombies.get(e.id);
-          if (v) flashView(this.scene, v);
+          if (v && e.amount >= 5) flashView(this.scene, v); // (fire's many small burns don't flash)
           this.spray(tileUnitToWorld(e.x), tileUnitToWorld(e.y), now, e.id, e.amount >= 30 ? 7 : 3);
           const p = this.pending.get(e.id);
           if (p) {
@@ -371,7 +376,16 @@ export class FxLayer {
           this.scream(e.x, e.y, e.r);
           break;
         case 'heal':
-          this.heal(e.x, e.y, e.r, e.to);
+          this.heal(e.x, e.y, e.r, e.to, e.amount);
+          break;
+        case 'ability':
+          this.ability(e);
+          break;
+        case 'ignite':
+          sfx.play('ignite');
+          break;
+        case 'knock':
+          this.knock(e.x, e.y);
           break;
         case 'split':
           this.burst(e.x, e.y);
@@ -450,6 +464,17 @@ export class FxLayer {
         }
         case 'partFired': {
           const s = this.entities.partSprite(e.partId);
+          if (s && s.frame.name === 'crusher') {
+            // it comes down: dust all round, and a jolt
+            this.scene.cameras.main.shake(120, 0.004);
+            for (let i = 0; i < 12; i++) {
+              const a = (i / 12) * Math.PI * 2;
+              const p = this.scene.add.circle(s.x + Math.cos(a) * 22, s.y + Math.sin(a) * 22, 6, 0xb8ada0, 0.6).setDepth(DEPTH.fx + 10);
+              this.scene.tweens.add({ targets: p, x: s.x + Math.cos(a) * 52, y: s.y + Math.sin(a) * 52, scale: 1.6, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
+            }
+            break;
+          }
+          if (s && (s.frame.name === 'flame_vent' || s.frame.name === 'wrecking_ball')) break;
           if (s) {
             this.scene.tweens.add({
               targets: s,
@@ -886,20 +911,160 @@ export class FxLayer {
   }
 
   /** A mender heals: a green ring swells out, and a little cross floats up off everyone it reached. */
-  private heal(x: number, y: number, r: number, to: { x: number; y: number }[]): void {
+  private heal(x: number, y: number, r: number, to: { x: number; y: number }[], amount: number): void {
     const wx = tileUnitToWorld(x);
     const wy = tileUnitToWorld(y);
     const ring = this.scene.add.circle(wx, wy, r * 64, 0x7fe6a0, 0.16).setStrokeStyle(4, 0x7fe6a0, 0.9).setDepth(DEPTH.zombies - 1).setScale(0.15);
     this.scene.tweens.add({ targets: ring, scale: 1, duration: 420, ease: 'Cubic.easeOut' });
     this.scene.tweens.add({ targets: ring, alpha: 0, delay: 240, duration: 380, onComplete: () => ring.destroy() });
+    this.callout('Heal', x, y, '#7fe6a0');
     for (const t of to) {
       const px = tileUnitToWorld(t.x);
       const py = tileUnitToWorld(t.y) - 22;
+      // a beam out to each one, and how much it gave
+      const beam = this.scene.add.graphics().setDepth(DEPTH.fx + 39).setBlendMode(Phaser.BlendModes.ADD);
+      beam.lineStyle(9, 0x7fe6a0, 0.35).lineBetween(wx, wy, px, py + 22);
+      beam.lineStyle(3.5, 0xe6fff0, 0.95).lineBetween(wx, wy, px, py + 22);
+      this.scene.tweens.add({ targets: beam, alpha: 0, duration: 480, onComplete: () => beam.destroy() });
+      this.floatNumber(`+${amount}`, px + 20, py, '#8ef0ae');
       const g = this.scene.add.graphics().setPosition(px, py).setDepth(DEPTH.fx + 40);
       g.fillStyle(0x1e2328, 1).fillRoundedRect(-11, -5, 22, 10, 3).fillRoundedRect(-5, -11, 10, 22, 3);
       g.fillStyle(0x7fe6a0, 1).fillRoundedRect(-8.5, -2.5, 17, 5, 1.5).fillRoundedRect(-2.5, -8.5, 5, 17, 1.5);
       this.scene.tweens.add({ targets: g, y: py - 30, alpha: { from: 1, to: 0 }, duration: 800, ease: 'Cubic.easeOut', onComplete: () => g.destroy() });
     }
+  }
+
+  /** A little number drifting up. */
+  private floatNumber(text: string, x: number, y: number, colour: string): void {
+    const t = this.scene.add
+      .text(x, y, text, { fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif', fontStyle: '900', fontSize: '20px', color: colour, stroke: '#25282C', strokeThickness: 6 })
+      .setOrigin(0.5)
+      .setResolution(3)
+      .setDepth(DEPTH.fx + 420);
+    this.numbers.add(t);
+    this.scene.tweens.add({
+      targets: t,
+      y: y - 30,
+      alpha: { from: 1, to: 0 },
+      duration: 850,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.numbers.delete(t);
+        t.destroy();
+      },
+    });
+  }
+
+  /** The name of what a zombie just did, over it. */
+  private callout(name: string, x: number, y: number, colour: string): void {
+    // the same size on screen whatever the zoom
+    const dpr = (this.scene.registry.get('viewport') as { dpr?: number } | undefined)?.dpr ?? 1;
+    const u = Math.min(2.2, Math.max(1, (0.85 * dpr) / this.scene.cameras.main.zoom));
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y) - 46 - 14 * u;
+    const t = this.scene.add
+      .text(wx, wy, `${name.toUpperCase()}!`, { fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif', fontStyle: '900', fontSize: '19px', color: colour, stroke: '#1E2328', strokeThickness: 6 })
+      .setOrigin(0.5)
+      .setResolution(3)
+      .setDepth(DEPTH.fx + 410)
+      .setScale(0.4 * u);
+    this.scene.tweens.add({ targets: t, scale: 1.08 * u, duration: 150, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: t, y: wy - 26, alpha: 0, delay: 550, duration: 450, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+  }
+
+  /** A zombie's ability goes off. */
+  private ability(e: Extract<SimEvent, { type: 'ability' }>): void {
+    const x = tileUnitToWorld(e.x);
+    const y = tileUnitToWorld(e.y);
+    const tx = tileUnitToWorld(e.tx ?? e.x);
+    const ty = tileUnitToWorld(e.ty ?? e.y);
+    const R = tileUnitToWorld(e.r ?? 1) - tileUnitToWorld(0);
+    const d = DEPTH.fx + 60;
+    const puff = (px: number, py: number, colour: number, n: number, reach: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+        const c = this.scene.add.circle(px, py, 5 + Math.random() * 6, colour, 0.75).setDepth(d);
+        this.scene.tweens.add({ targets: c, x: px + Math.cos(a) * reach, y: py + Math.sin(a) * reach, scale: 0.2, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
+      }
+    };
+    switch (e.name) {
+      case 'bolt':
+        this.callout('Bolt', e.x, e.y, '#ff8a5a');
+        puff(x, y + 8, 0xcdbb9a, 9, 34);
+        sfx.play('bolt');
+        break;
+      case 'blink': {
+        this.callout('Blink', e.tx ?? e.x, e.ty ?? e.y, '#c9b0ff');
+        puff(x, y, 0x8e6be0, 12, 40);
+        puff(tx, ty, 0xc9b0ff, 12, 46);
+        // the streak between, over whatever it skipped
+        const g = this.scene.add.graphics().setDepth(d + 1).setBlendMode(Phaser.BlendModes.ADD);
+        g.lineStyle(20, 0x8e6be0, 0.45).lineBetween(x, y, tx, ty);
+        g.lineStyle(6, 0xeee6ff, 0.95).lineBetween(x, y, tx, ty);
+        this.scene.tweens.add({ targets: g, alpha: 0, duration: 420, onComplete: () => g.destroy() });
+        const ring = this.scene.add.circle(tx, ty, 34).setStrokeStyle(4, 0xc9b0ff, 1).setDepth(d + 1).setScale(0.2);
+        this.scene.tweens.add({ targets: ring, scale: 1.2, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
+        sfx.play('blink');
+        break;
+      }
+      case 'smash': {
+        this.callout('Smash', e.x, e.y, '#ffa04f');
+        this.scene.cameras.main.shake(220, 0.007);
+        const ring = this.scene.add.circle(x, y, R, 0xffa04f, 0.22).setStrokeStyle(6, 0xffd9a0, 1).setDepth(d).setScale(0.15);
+        this.scene.tweens.add({ targets: ring, scale: 1, duration: 260, ease: 'Cubic.easeOut' });
+        this.scene.tweens.add({ targets: ring, alpha: 0, delay: 180, duration: 360, onComplete: () => ring.destroy() });
+        // the ground cracks
+        const g = this.scene.add.graphics().setDepth(DEPTH.wires + 4_450);
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2 + 0.3 * Math.random();
+          const m = R * (0.35 + 0.2 * Math.random());
+          const l = R * (0.75 + 0.25 * Math.random());
+          const b = a + (Math.random() - 0.5) * 0.5;
+          g.lineStyle(4, 0x1e1610, 0.7).beginPath().moveTo(x, y).lineTo(x + Math.cos(a) * m, y + Math.sin(a) * m).lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l).strokePath();
+        }
+        this.scene.tweens.add({ targets: g, alpha: 0, delay: 1800, duration: 1500, onComplete: () => g.destroy() });
+        puff(x, y, 0xb8ada0, 14, R);
+        sfx.play('smash');
+        break;
+      }
+      case 'chew':
+        this.callout('Chew', e.x, e.y, '#ffd34d');
+        sfx.play('chew');
+        break;
+      case 'bite':
+        if (e.live) {
+          this.callout('Zapped', e.x, e.y, '#7fe6f0');
+          this.lightning(e.tx ?? e.x, e.ty ?? e.y, [{ x: e.x, y: e.y }]);
+          sfx.play('zap');
+        }
+        puff(tx, ty, 0xd9823b, 8, 26);
+        break;
+      case 'acid': {
+        this.callout('Burst', e.x, e.y, '#d4e85a');
+        const pool = this.scene.add.circle(x, y, R, 0x9fb83a, 0.5).setStrokeStyle(4, 0xd4e85a, 0.8).setDepth(DEPTH.wires + 4_420).setScale(0.2);
+        this.scene.tweens.add({ targets: pool, scale: 1, duration: 240, ease: 'Back.easeOut' });
+        this.scene.tweens.add({ targets: pool, alpha: 0, delay: 2600, duration: 1400, onComplete: () => pool.destroy() });
+        for (let i = 0; i < 10; i++)
+          this.scene.time.delayedCall(i * 220, () => {
+            const bx = x + (Math.random() - 0.5) * R * 1.4;
+            const by = y + (Math.random() - 0.5) * R * 1.4;
+            const b = this.scene.add.circle(bx, by, 4).setStrokeStyle(2, 0xe6f58a, 0.9).setDepth(DEPTH.wires + 4_430);
+            this.scene.tweens.add({ targets: b, scale: 2, alpha: 0, duration: 420, onComplete: () => b.destroy() });
+          });
+        sfx.play('acid');
+        break;
+      }
+    }
+  }
+
+  /** A wrecking ball connects. */
+  private knock(x: number, y: number): void {
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y);
+    this.scene.cameras.main.shake(90, 0.002);
+    const star = this.scene.add.star(wx, wy, 8, 10, 26, 0xfff2b0, 0.95).setDepth(DEPTH.fx + 45).setScale(0.3);
+    this.scene.tweens.add({ targets: star, scale: 1.2, angle: 40, alpha: 0, duration: 280, ease: 'Cubic.easeOut', onComplete: () => star.destroy() });
+    sfx.play('crush', { vol: 0.6, pitch: 1.3 });
   }
 
   /** A bloater bursts: green muck in every direction and a splat that soaks in. */

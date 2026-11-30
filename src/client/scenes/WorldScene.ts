@@ -22,7 +22,7 @@ import { FxLayer } from '../render/fx';
 import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
 import { SurgeLayer } from '../render/surge';
-import { inletInUse, poweredTraps } from '@shared/build/connect';
+import { inletInUse, poweredTraps, wiredTraps } from '@shared/build/connect';
 import { waveDay } from '@shared/build/generate';
 import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
@@ -34,6 +34,7 @@ import { addWoodsShade } from '../render/woods';
 import { ZombieLayer } from '../render/zombies';
 import { type BuildTool, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
+import { workingFixtures } from '@shared/build/fixtures';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
 
@@ -87,6 +88,10 @@ export class WorldScene extends Phaser.Scene {
   /** The guide's "only the lawn" dimming of the forest round it. */
   private coachDim: Phaser.GameObjects.Graphics | null = null;
   private nextBeat = 0;
+  /** Traps wired to power as the raid began (and not cut off since). */
+  private wiredAtStart = new Set<number>();
+  /** Kinds of zombie already seen tonight. */
+  private readonly seen = new Set<string>();
   /** The night's colour is off for the end card's photo. */
   private lightOff = false;
   private readonly cleanup: (() => void)[] = [];
@@ -447,6 +452,31 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** zoom: the opening pull-back from the house (skipped when the view already eased out to pick the house). */
+  /** Every trap's wiring to something that makes power, with the wires standing now. */
+  private wiredNow(): Set<number> {
+    const c = session.store.current;
+    const sim = this.raid?.sim;
+    const parts = [...c.parts, ...workingFixtures(session.day)];
+    return wiredTraps(session.day, { ...c, parts, wires: sim ? c.wires.filter((w) => sim.wire[key(w.x, w.y)]) : c.wires });
+  }
+
+  /** A wire snapped: every trap that had power through it and has no way to it now gets the broken-circuit badge. */
+  private findCutOff(): void {
+    const now = this.wiredNow();
+    for (const p of [...session.store.current.parts, ...workingFixtures(session.day)]) {
+      if (!this.wiredAtStart.has(p.id) || now.has(p.id)) continue;
+      this.wiredAtStart.delete(p.id);
+      this.fx.cutOff(p.x, p.y);
+    }
+  }
+
+  /** The first of a kind tonight: its name and what it does, across the top. */
+  private sight(type: string): void {
+    if (type === 'shambler' || this.seen.has(type)) return;
+    this.seen.add(type);
+    session.sighting.set({ type, id: Date.now() + this.seen.size });
+  }
+
   private beginRaid(zoom = true): void {
     if (session.phase.value !== 'build') return;
     const { day, store } = session;
@@ -468,6 +498,9 @@ export class WorldScene extends Phaser.Scene {
       session.mode === 'sandbox' ? { schedule: wave > 0 ? buildSchedule(raidDay.spawns) : [] } : undefined,
     );
     session.raidSim = this.raid.sim;
+    this.wiredAtStart = this.wiredNow();
+    this.seen.clear();
+    session.sighting.set(null);
     this.resultAt = null;
     session.result.set(null);
     session.phase.set('raid');
@@ -504,6 +537,8 @@ export class WorldScene extends Phaser.Scene {
     session.picking.set(false);
     session.placingHouse.set(false);
     session.warp.set(false);
+    session.toast.set(null);
+    session.sighting.set(null);
     session.selected.set(null);
     session.tool.set('select');
     session.tutorial.set(null);
@@ -797,6 +832,8 @@ export class WorldScene extends Phaser.Scene {
       const events = this.raid.update(delta);
       if (events.length) this.fx.consume(events, time);
       soundForEvents(events, this.raid.sim);
+      if (events.some((e) => e.type === 'wireBroken')) this.findCutOff();
+      for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
       this.surgeFromSources(events, time);
       const shown = this.breach?.sim;
       this.zombies.update(shown ?? this.raid.sim, shown ? Math.min(1, (this.breach?.acc ?? 0) / 100) : this.raid.alpha, t);
