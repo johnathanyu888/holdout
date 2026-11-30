@@ -1,4 +1,4 @@
-/* The inline post card: the game's dark woods, the logo, one Play button. */
+/* The inline post card: game footage edge to edge, the logo on top, one Play button below. */
 :root {
   color-scheme: dark;
 }
@@ -9,27 +9,49 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
 }
 body {
-  background:
-    radial-gradient(ellipse 80% 70% at 50% 45%, #3f6a33 0%, #24391f 55%, #121b12 100%),
-    #121b12;
+  position: relative;
+  background: #121b1c;
   color: #eef2f5;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+.trailer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .splash {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 16px;
   text-align: center;
 }
+/* dark bands top and bottom keep the words readable over any frame */
+header,
+footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+header {
+  padding: 18px 16px 44px;
+  background: linear-gradient(rgba(6, 10, 20, 0.88), rgba(6, 10, 20, 0.6) 55%, transparent);
+}
+footer {
+  padding: 56px 16px 14px;
+  background: linear-gradient(transparent, rgba(6, 10, 20, 0.72) 42%, rgba(6, 10, 20, 0.92));
+}
 .eyebrow {
-  margin: 0;
+  margin: 0 0 4px;
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.16em;
@@ -37,27 +59,41 @@ body {
   color: #ffd34d;
 }
 .logo {
+  --size: clamp(38px, 12vw, 60px);
   margin: 0;
-  font-size: clamp(40px, 13vw, 64px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.03em;
+  font-size: var(--size);
   font-weight: 900;
-  letter-spacing: 0.06em;
+  line-height: 1;
   color: #f4f1ea;
-  text-shadow:
-    0 3px 0 #25282c,
-    0 0 18px rgba(0, 0, 0, 0.45);
-  -webkit-text-stroke: 2px #25282c;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 5px #25282c;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+}
+.saw {
+  width: 1em;
+  height: 1em;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .pitch {
-  margin: 0 0 6px;
-  max-width: 300px;
+  margin: 0 0 10px;
+  max-width: 340px;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.35;
-  color: rgba(238, 242, 245, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 .play {
-  min-width: 180px;
-  padding: 14px 28px;
+  width: min(260px, 100%);
+  padding: 13px 28px;
   border: 0;
   border-radius: 14px;
   background: #f2b544;
@@ -68,14 +104,24 @@ body {
   box-shadow: 0 5px 0 #a8741c, 0 10px 22px rgba(0, 0, 0, 0.4);
   cursor: pointer;
 }
+.play:hover {
+  background: #ffc65a;
+}
 .play:active {
   transform: translateY(3px);
   box-shadow: 0 2px 0 #a8741c, 0 6px 14px rgba(0, 0, 0, 0.4);
 }
 .hello {
-  margin: 4px 0 0;
-  min-height: 1.2em;
+  margin: 12px 0 0;
   font-size: 13px;
   font-weight: 700;
-  color: rgba(238, 242, 245, 0.6);
+  color: rgba(238, 242, 245, 0.75);
+}
+.hello:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .saw {
+    animation: none;
+  }
 }

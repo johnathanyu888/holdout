@@ -14,3 +14,17 @@ try {
 } catch {
   // no Devvit context
 }
+
+// The footage: plays muted as soon as it can (phones only autoplay muted video), rests
+// while the post isn't visible, and stays on its poster for anyone who prefers less motion.
+const trailer = document.getElementById('trailer') as HTMLVideoElement;
+const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const roll = () => {
+  if (still || document.hidden) return trailer.pause();
+  trailer.muted = true;
+  void trailer.play().catch(() => {
+    // autoplay blocked: the poster stays up
+  });
+};
+document.addEventListener('visibilitychange', roll);
+roll();
