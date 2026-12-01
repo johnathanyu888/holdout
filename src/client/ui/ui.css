@@ -8477,76 +8477,7 @@ body {
   cursor: pointer;
 }
 
-/* the dare: red, breathing, and it can't sit still */
-#ui .dare {
-  position: relative;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 60px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 16px;
-  background: linear-gradient(#ff6a55, #e0332a 55%, #c3221c);
-  color: #fff;
-  font: inherit;
-  line-height: 1.1;
-  text-shadow: 0 2px 0 rgba(90, 8, 6, 0.65);
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(110, 10, 8, 0.45), 0 5px 0 #7d130f, 0 0 0 0 rgba(255, 74, 56, 0.7);
-  cursor: pointer;
-  overflow: hidden;
-  animation: dare-breathe 1.5s ease-in-out infinite, dare-wiggle 4.2s ease-in-out infinite;
-}
-#ui .dare span {
-  font-size: 23px;
-  font-weight: 900;
-}
-#ui .dare small {
-  font-size: 12.5px;
-  font-weight: 700;
-}
-.dare::after {
-  content: '';
-  position: absolute;
-  top: -20%;
-  bottom: -20%;
-  left: -45%;
-  width: 34%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  transform: skewX(-18deg);
-  animation: dare-shine 2.8s ease-in-out infinite;
-}
 @media (hover: hover) {
-  #ui .dare:hover {
-    filter: brightness(1.12) saturate(1.1);
-  }
-}
-#ui .dare:active {
-  transform: translateY(4px) scale(0.98);
-  animation: none;
-}
-#ui .dare:disabled {
-  opacity: 0.6;
-  animation: none;
-}
-@keyframes dare-breathe {
-  0%, 100% { box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(110, 10, 8, 0.45), 0 5px 0 #7d130f, 0 0 10px 0 rgba(255, 74, 56, 0.45); scale: 1; }
-  50% { box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(110, 10, 8, 0.45), 0 5px 0 #7d130f, 0 0 30px 7px rgba(255, 74, 56, 0.75); scale: 1.035; }
-}
-@keyframes dare-wiggle {
-  0%, 74%, 100% { rotate: 0deg; }
-  78% { rotate: -2.2deg; }
-  82% { rotate: 2.2deg; }
-  86% { rotate: -1.6deg; }
-  90% { rotate: 1.2deg; }
-  94% { rotate: -0.5deg; }
-}
-@keyframes dare-shine {
-  0%, 35% { left: -45%; }
-  75%, 100% { left: 120%; }
 }
 
 /* ---- the vote: they come up to meet you ---------------------------------------------------------- */
@@ -8631,9 +8562,6 @@ body {
 .bf.lost .link-row {
   flex-wrap: wrap;
   gap: 0 14px;
-}
-#ui .bf .dare {
-  flex: none;
 }
 .bf-embers {
   position: absolute;
@@ -8905,10 +8833,6 @@ body {
 @media (max-height: 640px) and (max-width: 559px) {
 }
 @media (prefers-reduced-motion: reduce) {
-  #ui .dare,
-  .dare::after {
-    animation: none;
-  }
   .bf-embers {
     display: none;
   }
@@ -9035,72 +8959,6 @@ body {
 }
 .reel-info .watch-note {
   margin: 14px 0 4px;
-}
-.vs {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: -14px;
-  z-index: 1;
-}
-.vs-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 9px 8px 10px;
-  border: 3px solid #0d1116;
-  border-radius: 15px;
-  line-height: 1.12;
-}
-.vs-side.them {
-  background: linear-gradient(#8f2f29, #5c1d1a);
-}
-.vs-side.you {
-  background: linear-gradient(#21697a, #14434f);
-}
-.vs-side small {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 800;
-}
-.vs-side b {
-  font-size: clamp(34px, 11vw, 46px);
-  font-weight: 900;
-  line-height: 1;
-}
-.vs-side span {
-  font-size: 13.5px;
-  font-weight: 800;
-}
-.vs-side em {
-  margin-top: 4px;
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.75);
-}
-.vs-mark {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  margin: -23px;
-  border: 3px solid #0d1116;
-  border-radius: 50%;
-  background: #ffd34d;
-  color: #25282c;
-  font-size: 18px;
-  font-style: normal;
-  font-weight: 900;
-  z-index: 1;
 }
 .vs-used {
   display: flex;
@@ -9416,15 +9274,6 @@ body {
     align-self: center;
     padding: 12px 16px 0;
   }
-  .vs {
-    margin-top: 30px;
-  }
-  .vs-side {
-    padding: 5px 6px;
-  }
-  .vs-side b {
-    font-size: 30px;
-  }
   .vs-used {
     margin: 7px 0;
     min-height: 0;
@@ -9467,4 +9316,223 @@ body {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 900;
+}
+
+/* ---- them against you: one bar, cut in two ------------------------------------------------------------ */
+.vs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: -30px -4px 0;
+  border: 4px solid #0d1116;
+  border-radius: 18px;
+  background: #0d1116;
+  overflow: hidden;
+  z-index: 1;
+}
+.vs-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 14px 11px;
+  line-height: 1.12;
+}
+.vs-side::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.vs-side.them::before {
+  right: -14px;
+  background: #b03a2e;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 32px) 100%, 0 100%);
+}
+.vs-side.you::before {
+  left: -14px;
+  background: #1f7a8c;
+  clip-path: polygon(32px 0, 100% 0, 100% 100%, 0 100%);
+}
+.vs-side small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 800;
+}
+.vs-side b {
+  font-size: clamp(36px, 12vw, 50px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 3px 0 rgba(13, 17, 22, 0.5);
+}
+.vs-side span {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.vs-side em {
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+}
+.vs-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -22px -30px;
+  width: 60px;
+  text-align: center;
+  font-size: 33px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 44px;
+  color: #ffd34d;
+  -webkit-text-stroke: 7px #0d1116;
+  paint-order: stroke fill;
+  transform: rotate(-7deg);
+}
+
+/* ---- from their build, or from nothing ------------------------------------------------------------------ */
+.how {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  flex: none;
+  margin: 13px 16px 0;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.how-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 7px);
+  border-radius: 10px;
+  background: #f4efe2;
+  transition: transform 300ms cubic-bezier(0.3, 1.35, 0.45, 1);
+}
+.how.empty .how-pill {
+  transform: translateX(calc(100% + 6px));
+}
+#ui .how button {
+  position: relative;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: color 200ms;
+}
+#ui .how button[aria-pressed='true'] {
+  color: #25282c;
+}
+.dare-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dare-box .how {
+  margin: 0;
+  background: rgba(10, 13, 17, 0.72);
+}
+.reel-btns {
+  margin-top: 14px;
+}
+#ui .reel-btns .fight-saw {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  gap: 10px;
+  padding: 6px 12px 6px 9px;
+}
+#ui .reel-btns .fight-saw,
+#ui .dare-box .fight-saw {
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.28), 0 5px 0 #25282c;
+  animation: saw-urge 3.4s ease-in-out infinite;
+}
+#ui .reel-btns .fight-saw .fs-text b {
+  font-size: clamp(19px, 6vw, 25px);
+  white-space: nowrap;
+}
+#ui .fight-saw:disabled {
+  opacity: 0.6;
+  animation: none;
+}
+@keyframes saw-urge {
+  0%, 62%, 100% { transform: rotate(-1deg); }
+  66%, 74%, 82% { transform: rotate(-2deg) translateX(-2px) scale(1.02); }
+  70%, 78%, 86% { transform: rotate(0.4deg) translateX(2px) scale(1.02); }
+}
+
+/* the cross in the middle of its button */
+#ui .watch-x {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.watch-x svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .vs {
+    margin: 34px 0 0;
+  }
+  .vs-side {
+    padding: 5px 8px;
+  }
+  .vs-side b {
+    font-size: 30px;
+  }
+  .how {
+    margin-top: 8px;
+  }
+  #ui .how button {
+    padding: 5px 4px;
+  }
+  .dare-box {
+    gap: 8px;
+  }
+  .reel-btns {
+    margin-top: 10px;
+  }
+  #ui .reel-btns .fight-saw {
+    min-height: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ui .reel-btns .fight-saw,
+  #ui .dare-box .fight-saw {
+    animation: none;
+  }
+}
+
+/* a long name in the top bar gives way to the buttons */
+@media (max-width: 560px) {
+  .topbar .chip.night {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .topbar .chip.night .chip-eyebrow {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar .clock-group,
+  .topbar .btn-row {
+    flex: none;
+  }
 }

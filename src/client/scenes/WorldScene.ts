@@ -186,7 +186,7 @@ export class WorldScene extends Phaser.Scene {
       restart: (keepKit) => this.restart(keepKit),
       playNight: (n, next, trial) => this.playNight(n, next, trial),
       watch: (s) => this.watch(s),
-      beat: (s) => this.beat(s),
+      beat: (s, improve) => this.beat(s, improve),
       skipPractice: () => this.endPractice(),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
@@ -625,9 +625,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** A try at someone's build. */
-  private beat(s: SavedRun): void {
+  private beat(s: SavedRun, improve: boolean): void {
     this.leave();
-    session.loadChallenge(s);
+    session.loadChallenge(s, improve);
     this.scene.start('Boot');
   }
 
@@ -648,6 +648,9 @@ export class WorldScene extends Phaser.Scene {
         if (r && stage === 'end' && cur && session.challenge.value === target) session.result.set({ ...cur, beat: r });
       });
     }
+    // (the dev night picker's wins don't count, but show it)
+    const now = session.me.value?.streak ?? 0;
+    if (import.meta.env.DEV && session.trial && !target && !session.watching.value && stage === 'end' && this.raid?.sim.outcome === 'won' && now > 0) session.streakUp.set({ from: 0, to: now });
     if (session.mode !== 'demo' || session.trial || session.watching.value || session.practice.value || !this.raid) return;
     local.save('played', 1);
     const on = session.loads;
@@ -656,7 +659,8 @@ export class WorldScene extends Phaser.Scene {
       .then((r) => {
         if (!r?.me || session.loads !== on) return;
         const was = session.me.value;
-        if (stage === 'end' && was && !was.won && r.me.won && r.me.streak > 0) session.streakUp.set({ from: was.streak, to: r.me.streak });
+        // (every win shows it; the night's first has the last number burn away)
+        if (stage === 'end' && session.result.value?.outcome === 'won' && r.me.streak > 0) session.streakUp.set({ from: was && !was.won ? was.streak : 0, to: r.me.streak });
         session.me.set(r.me);
       });
   }
@@ -693,6 +697,7 @@ export class WorldScene extends Phaser.Scene {
     if (!keepKit && !session.trial) session.setLevel(session.ownLevel);
     // same kit: the draft's picks stay, so the briefing goes straight to the inventory
     if (keepKit) session.draftPicks.set(picks);
+    session.fillChallenge();
     session.clock.stop();
     session.phase.set(session.mode === 'sandbox' ? 'build' : 'briefing');
   }

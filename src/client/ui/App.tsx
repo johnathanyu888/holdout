@@ -23,7 +23,7 @@ import { HOUSE } from '@shared/demo/house';
 import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { parSize, scoreFor, starsFor, twoStarSize } from '@shared/run';
-import { challengeLine, undefeated } from '@shared/challenge';
+import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { CRATES, draftAt, lockedAt } from '@shared/unlocks';
 import type { Board, SavedRun, WatchItem, WatchList } from '@shared/types/api';
 import { buildSize, generateDefence } from '@shared/build/generate';
@@ -50,6 +50,7 @@ import {
   IconVote,
   IconParts,
   IconCrown,
+  IconClose,
   IconShare,
 } from './icons';
 import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
@@ -234,7 +235,7 @@ function TopBar() {
           {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${target.result.size - 1} pieces` : `Under ${target.result.size} pieces`) : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
+          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)} pieces` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
@@ -725,7 +726,6 @@ function Tray() {
     window.addEventListener('resize', stop);
     return () => window.removeEventListener('resize', stop);
   }, []);
-  const ready = !!c.house;
   const placing = useObs(session.placingHouse);
   const steps = buildSteps(session.day, c);
   const coach = useObs(session.coach);
@@ -884,7 +884,6 @@ function Tray() {
             <img class="fs-saw" src={icon('saw_blade')} alt="" />
             <span class="fs-text">
               <b>Fight!</b>
-              <small>{ready ? 'Start the night' : 'Then place your house'}</small>
             </span>
           </button>
         )}
@@ -1039,7 +1038,7 @@ function NightPicker() {
             <h1>Try another night</h1>
           </div>
           <button class="np-close" aria-label="Close" onClick={() => session.picking.set(false)}>
-            ×
+            <IconClose />
           </button>
         </div>
         <div class="np-body">
@@ -2164,7 +2163,8 @@ const tonight = (label: string) => (
 function Won({ r }: { r: RaidResult }) {
   const seen = session.watching.value;
   const target = session.challenge.value;
-  const beat = !!target && r.size !== undefined && r.size < target.result.size;
+  const goal = target && r.run ? targetOf(target.result.size, isImproved(r.run.build, target.run.build)) : 0;
+  const beat = !!target && r.size !== undefined && r.size <= goal;
   const demo = session.mode === 'demo';
   const own = demo && !seen && !target;
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left) : null;
@@ -2216,10 +2216,7 @@ function Won({ r }: { r: RaidResult }) {
           </button>
         ) : seen ? (
           <>
-            <button class="dare" onClick={() => session.actions.beat(seen)}>
-              <span>Can you?</span>
-              <small>same kit, under {seen.result.size} pieces</small>
-            </button>
+            <Dare saved={seen} />
             <WatchMore again={seen} />
           </>
         ) : target ? (
@@ -2229,7 +2226,7 @@ function Won({ r }: { r: RaidResult }) {
             ) : (
               <button class="big-btn" onClick={() => session.actions.restart(true)}>
                 Try for fewer
-                <small>under {target.result.size} pieces</small>
+                <small>{goal} pieces or fewer</small>
               </button>
             )}
             <WatchMore again={target} />
@@ -2303,9 +2300,7 @@ function Lost({ r }: { r: RaidResult }) {
           </button>
         ) : seen ? (
           <>
-            <button class="dare" onClick={() => session.actions.beat(seen)}>
-              <span>Can you?</span>
-            </button>
+            <Dare saved={seen} />
             <WatchMore again={seen} />
           </>
         ) : (
@@ -2384,7 +2379,7 @@ function WonActions(p: { r: RaidResult }) {
         <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && setVoting(false)}>
           <div class="card vote-card" role="dialog" aria-label="Vote for tomorrow">
             <button class="watch-x" aria-label="Close" onClick={() => setVoting(false)}>
-              ×
+              <IconClose />
             </button>
             <Vote />
             <NextNight />
@@ -2477,7 +2472,7 @@ function Parts() {
             {ALL_PARTS.length - locked.size} of {ALL_PARTS.length}
           </span>
           <button class="watch-x" aria-label="Close" onClick={close}>
-            ×
+            <IconClose />
           </button>
         </div>
         <div class="parts-grid">
@@ -2531,7 +2526,7 @@ function Leaderboard() {
         <div class="watch-head">
           <h1 class="stage-title">Leaderboard</h1>
           <button class="watch-x" aria-label="Close" onClick={close}>
-            ×
+            <IconClose />
           </button>
         </div>
         <div class={`board-tabs at-${tab}`} role="tablist">
@@ -2672,7 +2667,7 @@ function ChallengeGoal() {
   return (
     <>
       <span class="goal">
-        Beat {who(t.by)}: under {t.result.size} pieces
+        Beat {who(t.by)}: {targetOf(t.result.size, session.improving)} pieces or fewer
       </span>
       {counts && <span class="goal">{t.beaten?.mine ? 'Your first try is spent' : 'Only your first try counts'}</span>}
     </>
@@ -2702,6 +2697,7 @@ function WatchBuilds() {
   const [runs, setRuns] = useState<Record<string, SavedRun>>({});
   const [i, setI] = useState(0);
   const [why, setWhy] = useState<string | null>(null);
+  const [improve, setImprove] = useState(true);
   const close = () => session.watchList.set(false);
   const items = list?.items ?? [];
   const at = Math.min(i, Math.max(0, items.length - 1));
@@ -2749,7 +2745,7 @@ function WatchBuilds() {
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="card reel" role="dialog" aria-label="Watch builds">
         <button class="watch-x" aria-label="Close" onClick={close}>
-          ×
+          <IconClose />
         </button>
         <div
           class="reel-map"
@@ -2761,10 +2757,10 @@ function WatchBuilds() {
           }}
         >
           {saved && w && <BuildMap key={w.id} run={saved.run} />}
-          {w?.best && <span class="reel-tag">{w.by === HOUSE ? 'How last night was won' : `Build of the Day, Night ${w.night}`}</span>}
+          {w?.best && w.by !== HOUSE && <span class="reel-tag">Build of the Day, Night {w.night}</span>}
         </div>
         <div class="reel-info">
-          {w ? <Versus key={w.id} w={w} saved={saved} /> : <p class="watch-note">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>}
+          {w ? <Versus key={w.id} w={w} saved={saved} improve={improve} /> : <p class="watch-note">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>}
           {why && <p class="watch-note">{why}</p>}
         </div>
         {at > 0 && (
@@ -2777,16 +2773,13 @@ function WatchBuilds() {
             ›
           </button>
         )}
+        {w && w.by !== session.init?.userName && <HowToBeat improve={improve} onPick={setImprove} />}
         {w && (
           <div class="reel-btns">
             {w.by === session.init?.userName ? (
-              <button class="dare" onClick={() => void session.api.sendLink(w.id, dare(w.night, w.size)).catch(() => toast("The link couldn't be made"))}>
-                <span>Dare someone</span>
-              </button>
+              <SawButton label="Dare someone" onClick={() => void session.api.sendLink(w.id, dare(w.night, w.size)).catch(() => toast("The link couldn't be made"))} />
             ) : (
-              <button class="dare" disabled={!saved} onClick={() => saved && session.actions.beat(saved)}>
-                <span>Can you?</span>
-              </button>
+              <SawButton label="Can you?" disabled={!saved} onClick={() => saved && session.actions.beat(saved, improve)} />
             )}
             <button class="reel-watch" disabled={!saved} onClick={() => saved && session.actions.watch(saved)}>
               Watch
@@ -2799,8 +2792,47 @@ function WatchBuilds() {
   );
 }
 
+/** The Fight button's saw, for a challenge. */
+function SawButton(p: { label: string; sub?: string; disabled?: boolean; onClick(): void }) {
+  return (
+    <button class="fight-saw" disabled={p.disabled} onClick={p.onClick}>
+      <img class="fs-saw" src={icon('saw_blade')} alt="" />
+      <span class="fs-text">
+        <b>{p.label}</b>
+        {p.sub && <small>{p.sub}</small>}
+      </span>
+    </button>
+  );
+}
+
+/** From their build, or from nothing. */
+function HowToBeat(p: { improve: boolean; onPick(improve: boolean): void }) {
+  return (
+    <div class={`how ${p.improve ? '' : 'empty'}`} role="group" aria-label="How to try it">
+      <i class="how-pill" aria-hidden="true" />
+      <button aria-pressed={p.improve} onClick={() => p.onPick(true)}>
+        Improve theirs
+      </button>
+      <button aria-pressed={!p.improve} onClick={() => p.onPick(false)}>
+        Empty field
+      </button>
+    </div>
+  );
+}
+
+/** Under a raid that's been watched. */
+function Dare(p: { saved: SavedRun }) {
+  const [improve, setImprove] = useState(true);
+  return (
+    <div class="dare-box">
+      <HowToBeat improve={improve} onPick={setImprove} />
+      <SawButton label="Can you?" sub={`${targetOf(p.saved.result.size, improve)} pieces or fewer`} onClick={() => session.actions.beat(p.saved, improve)} />
+    </div>
+  );
+}
+
 /** How a build stands as an open challenge. */
-function Versus(p: { w: WatchItem; saved: SavedRun | undefined }) {
+function Versus(p: { w: WatchItem; saved: SavedRun | undefined; improve: boolean }) {
   const { w, saved } = p;
   const b = saved?.beaten ?? w.beaten;
   const mine = w.by === session.init?.userName;
@@ -2823,9 +2855,9 @@ function Versus(p: { w: WatchItem; saved: SavedRun | undefined }) {
         </i>
         <div class="vs-side you">
           <small>{mine ? 'Them' : 'You'}</small>
-          <b>{w.size - 1}</b>
+          <b>{targetOf(w.size, p.improve && !mine)}</b>
           <span>or fewer</span>
-          <em>same kit, same night</em>
+          <em>{p.improve && !mine ? 'their build, 60s' : 'same kit, same night'}</em>
         </div>
       </div>
       <div class="vs-used" aria-label="What it's built from">
@@ -3099,7 +3131,7 @@ function ShareResult() {
         <div class="watch-head">
           <h1 class="stage-title">Share result</h1>
           <button class="watch-x" aria-label="Close" onClick={close}>
-            ×
+            <IconClose />
           </button>
         </div>
         <p class="share-line">{line}</p>

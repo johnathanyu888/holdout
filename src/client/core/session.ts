@@ -86,8 +86,8 @@ export interface Actions {
   backToBuild(): void;
   /** Goes to another night of the week, with its own wave or a chosen one (the demo's night picker). */
   playNight(n: number, next: DayConfig, trial: boolean): void;
-  /** Tries to beat someone's build: their night and kit, with fewer pieces. */
-  beat(saved: SavedRun): void;
+  /** Tries to beat someone's build: their night and kit, with fewer pieces, from nothing or by improving theirs. */
+  beat(saved: SavedRun, improve: boolean): void;
   /** Skips the practice. */
   skipPractice(): void;
   /** Watches someone's raid (a saved run), on its own night. */
@@ -212,6 +212,7 @@ function createSession() {
       return this.rookie ? 60 : Math.min(60, 10 * (this.me.value?.streak ?? 0));
     },
     get buildTime(): number {
+      if (this.improving) return 60;
       return day.buildSeconds + this.bonusTime;
     },
     /** The crates of parts this kit is drafted with. */
@@ -289,12 +290,24 @@ function createSession() {
       };
     },
     /** Someone's night and kit, with nothing built, to beat them on it. */
-    loadChallenge(s: SavedRun): void {
+    loadChallenge(s: SavedRun, improve: boolean): void {
       setVariant(s.run.night, s.run.variant);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.challenge.set(s);
       this.setLevel(s.run.level);
+      this.improving = improve;
+      this.fillChallenge();
+      clock.reset(this.buildTime);
+    },
+    /** Their kit, and (to improve it) their build. */
+    fillChallenge(): void {
+      const s = this.challenge.value;
+      if (!s) return;
       draftPicks.set([...s.run.picks]);
+      if (!this.improving) return;
+      cleared.set(s.run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])));
+      repaired.set([...s.run.repaired]);
+      store.load(structuredClone(s.run.build));
     },
     /** Fills the night in with someone's raid, ready to be played again. */
     loadRun(s: SavedRun): void {
@@ -314,6 +327,8 @@ function createSession() {
     tonight: night,
     /** A night picked in the demo's "Try another night" (not tonight's own). */
     trial: false,
+    /** The challenge is being tried by improving the build itself. */
+    improving: false,
     /** Counts the nights loaded, so work started on one isn't finished on another. */
     loads: 0,
     /** The night picker is open. */
@@ -328,6 +343,7 @@ function createSession() {
       this.sharing.set(false);
       this.watching.set(null);
       this.challenge.set(null);
+      this.improving = false;
       this.night = n;
       this.trial = trial;
       level = trial ? MAX_LEVEL : this.ownLevel;

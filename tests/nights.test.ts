@@ -9,7 +9,7 @@ import { SEEDS } from '@shared/demo/calendar';
 import { FIRST_NIGHT, WEEK, dayForNight, leadsFor, setVariant, variantOf } from '@shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '@shared/report';
 import { type Run, cleanRun, dayForRun, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
-import { challengeLine, undefeated } from '@shared/challenge';
+import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { nearMiss } from '@shared/near';
 import { MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
@@ -275,6 +275,8 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(cleanRun(run(NIGHT, fat))).not.toBeNull();
     const s = (await shareRun(db, who('hal'), cleanRun(run(NIGHT, fat))!, now))!;
     expect(s).not.toBeNull();
+    // (made bigger, so the good one's a tenth smaller: it's the same build improved)
+    await db.set(`run:${s.id}`, JSON.stringify({ ...s, result: { ...s.result, size: s.result.size + 12 } }));
     const tryIt = (n: string, r: unknown, stage = 'end') => beatRun(db, who(n), { id: s.id, run: r, stage }, now);
     expect(challengeLine(await beaten(db, s.id))).toBe('Nobody has dared to try yet');
     expect(await tryIt('ivy', run(NIGHT, good))).toBeNull(); // not won tonight yet: can't have seen it
@@ -293,6 +295,12 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
     expect(await beaten(db, s.id)).toMatchObject({ tries: 2, n: 1, best: { by: 'ivy' } }); // (not hal's own)
     expect((await watchList(db, NIGHT, true, 't2_kay'))[0]!.beaten).toMatchObject({ n: 1, mine: 'lost' });
+  });
+
+  it('improving a build takes a tenth off it, an empty field one piece', () => {
+    expect([targetOf(31, true), targetOf(31, false), targetOf(54, true), targetOf(3, true)]).toEqual([27, 30, 48, 2]);
+    expect(isImproved({ ...good, parts: good.parts.slice(1) }, good)).toBe(true);
+    expect(isImproved(bad(), good)).toBe(false);
   });
 
   it('says how a challenge stands', () => {

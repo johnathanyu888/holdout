@@ -4,6 +4,7 @@
 
 import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
+import { isImproved, targetOf } from '@shared/challenge';
 import { levelOf } from '@shared/unlocks';
 import type { ApiMode, BeatResponse, Beaten, Board, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
@@ -139,7 +140,20 @@ class RedditApi implements ApiClient {
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
-  private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, opened: 0, ...local.load<Standing>('me') };
+  private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, opened: 0, ...MockApi.kept() };
+  /** What was kept from before, with a new night's own things cleared (and the streak, once a night's been missed). */
+  private static kept(): Partial<Standing> {
+    const was = local.load<Standing & { night?: number; held?: number }>('me');
+    if (!was) return {};
+    const tonight = nightNumber(Date.now());
+    if (was.night === tonight) return was;
+    return { ...was, tonight: 0, tried: false, won: false, streak: was.held === tonight - 1 ? was.streak : 0 };
+  }
+  private keep(): void {
+    const night = nightNumber(Date.now());
+    const held = this.me.won ? night : local.load<{ held?: number }>('me')?.held;
+    local.save('me', { ...this.me, night, ...(held === undefined ? {} : { held }) });
+  }
   private mine: BoardRow | null = null;
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
@@ -158,6 +172,7 @@ class MockApi implements ApiClient {
       this.me = { ...this.me, wins, level: levelOf(wins, 0), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
       if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left), size: res.size, seconds: res.seconds, me: true };
     }
+    this.keep();
     return { ok: true, first, me: this.me };
   }
 
@@ -210,14 +225,14 @@ class MockApi implements ApiClient {
 
   async opened(n: number): Promise<void> {
     this.me = { ...this.me, opened: n };
-    local.save('me', this.me);
+    this.keep();
   }
 
   async beat(id: string, run: Run, stage: 'start' | 'end'): Promise<BeatResponse | null> {
     const saved = this.saved.find((s) => s.id === id);
     if (!saved) return null;
     const r = playRun(run);
-    const won = r.outcome === 'won' && r.size < saved.result.size;
+    const won = r.outcome === 'won' && r.size <= targetOf(saved.result.size, isImproved(run.build, saved.run.build));
     const was = this.tries.get(id);
     const first = !was || (!was.done && stage === 'end');
     if (first) this.tries.set(id, { won, size: r.size, score: scoreFor(r, run.left), done: stage === 'end' });

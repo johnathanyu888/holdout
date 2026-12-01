@@ -5,6 +5,7 @@
 
 import { dayForNight, leadsFor, nightNumber, setVariant } from '../shared/demo/days';
 import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
+import { isImproved, targetOf } from '../shared/challenge';
 import { levelOf } from '../shared/unlocks';
 import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem } from '../shared/types/api';
 
@@ -275,7 +276,7 @@ export async function beaten(db: Store, id: string, userId: string | null = null
 
 /**
  * A try at someone's build began, or ended: their night and their kit, held with fewer
- * pieces. The first counts, and no other: it's written down as it begins, so leaving half
+ * pieces (a tenth fewer, if it's their own build improved). The first counts, and no other: it's written down as it begins, so leaving half
  * way doesn't undo it. Null if it isn't a try at it at all.
  */
 export async function beatRun(db: Store, who: Player, body: unknown, now: number): Promise<{ beaten: boolean; first: boolean; stats: Beaten } | null> {
@@ -291,7 +292,7 @@ export async function beatRun(db: Store, who: Player, body: unknown, now: number
   await db.expire(count, 2 * DAYS);
   if (stage === 'start') run.inputs = [];
   const r = playRun(run);
-  const won = r.outcome === 'won' && r.size < saved.result.size && who.name !== saved.by;
+  const won = r.outcome === 'won' && r.size <= targetOf(saved.result.size, isImproved(run.build, saved.run.build)) && who.name !== saved.by;
   let first = false;
   // (nobody challenges themselves)
   if (who.name !== saved.by) {

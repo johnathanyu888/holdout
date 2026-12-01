@@ -1,7 +1,20 @@
 // Open challenges: every shared build is one. Anyone can try to hold the same night with the
-// same kit and fewer pieces, and only their first try counts. These are its words.
+// same kit and fewer pieces, and only their first try counts. It can be tried from an empty field
+// (one piece fewer will do) or by improving the build itself (a tenth fewer).
 
 import type { Beaten } from './types/api';
+import type { Contraption } from './types/build';
+
+/** The most pieces that beat a build of this size. */
+export const targetOf = (size: number, improving: boolean): number => (improving ? Math.min(size - 1, Math.floor(size * 0.9)) : size - 1);
+
+/** Is this build the other one, improved (at least half of it's still there)? */
+export function isImproved(mine: Contraption, theirs: Contraption): boolean {
+  const pieces = (c: Contraption) => [...c.parts.map((p) => `${p.type}:${p.x},${p.y}`), ...c.wires.map((w) => `wire:${w.x},${w.y}`), ...c.walls.map((w) => `${w.material}:${w.x},${w.y}`)];
+  const have = new Set(pieces(mine));
+  const of = pieces(theirs);
+  return of.length > 0 && of.filter((p) => have.has(p)).length * 2 >= of.length;
+}
 
 /** From here on it's said how many have beaten it, not how many lost. */
 const MANY = 10;
