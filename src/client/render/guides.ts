@@ -103,7 +103,7 @@ export class GuideLayer {
     this.used = 0;
     if (o.housing) this.drawHousing(o);
     else this.home?.setVisible(false);
-    if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? o.hover, o.time);
+    if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
     if (o.building && o.preview) {

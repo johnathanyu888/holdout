@@ -33,6 +33,8 @@ export interface ApiClient {
   /** What's waiting for the player, and what's been decided (null: not known). */
   duels(): Promise<Duels | null>;
   seenDuels(ids: string[]): Promise<void>;
+  /** Not now, to a challenge: it isn't put to them again. */
+  laterDuel(id: string): Promise<void>;
   /** Votes for who leads tomorrow (null: it didn't take). */
   vote(choice: number): Promise<VoteInfo | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
@@ -128,6 +130,10 @@ class RedditApi implements ApiClient {
 
   async seenDuels(ids: string[]): Promise<void> {
     await postJson('/api/duels/seen', { ids }).catch(() => {});
+  }
+
+  async laterDuel(id: string): Promise<void> {
+    await postJson('/api/duels/seen', { later: id }).catch(() => {});
   }
 
   async mourned(): Promise<void> {
@@ -302,7 +308,12 @@ class MockApi implements ApiClient {
         this.record = { ...this.record, open: [{ id: saved.id, by: saved.by, size: saved.result.size }] };
       }
     }
-    return { ...this.record };
+    const later = local.load<string[]>('not-now') ?? [];
+    return { ...this.record, open: this.record.open.map((d) => (later.includes(d.id) ? { ...d, later: true } : d)) };
+  }
+
+  async laterDuel(id: string): Promise<void> {
+    local.save('not-now', [...(local.load<string[]>('not-now') ?? []).slice(-20), id]);
   }
 
   async seenDuels(): Promise<void> {

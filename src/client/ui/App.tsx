@@ -25,7 +25,7 @@ import { type Contraption, emptyContraption } from '@shared/types/build';
 import { HOUSE } from '@shared/demo/house';
 import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
-import { RUN_VERSION, type Run, parSize, scoreFor, starsFor, twoStarSize } from '@shared/run';
+import { RUN_VERSION, type Run, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { CRATES, MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
 import type { Board, SavedRun, WatchItem, WatchList } from '@shared/types/api';
@@ -135,52 +135,21 @@ function slotKind(id: string, hasHouse: boolean): { tag: string; cls: string; te
   return { tag: 'Attack', cls: 'k-attack', text: session.simple ? 'deals damage, needs power' : `deals damage, needs power ${d.needs}+` };
 }
 
-/** How each part is wired, as a tiny diagram (atlas icons and arrows) for its card. */
-type Step = { icon: string; role: string };
-const SENSOR = (icon = 'pressure_plate'): Step => ({ icon, role: 'Sensor' });
-const WIRE: Step = { icon: 'wire_straight', role: 'Wire' };
-const THIS = (icon: string): Step => ({ icon, role: 'This' });
-/** How each part sits in a circuit, left to right: where power starts, how it travels, where it ends up. */
-const WIRING: Record<string, Step[]> = {
-  pressure_plate: [THIS('pressure_plate'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
-  battery: [THIS('battery'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
-  delay: [SENSOR(), THIS('delay'), { icon: 'saw_blade', role: 'Trap' }],
-  latch: [THIS('latch'), WIRE, { icon: 'saw_blade', role: 'Trap' }],
-  saw_blade: [SENSOR(), WIRE, THIS('saw_blade')],
-  spike_floor: [SENSOR('pressure_plate'), WIRE, THIS('spike_floor')],
-  tesla_coil: [SENSOR(), WIRE, THIS('tesla_coil')],
-  mortar: [{ icon: 'latch', role: 'Power' }, WIRE, THIS('mortar')],
-  flame_vent: [SENSOR(), WIRE, THIS('flame_vent')],
-  crusher: [SENSOR('pressure_plate'), WIRE, THIS('crusher')],
-  wrecking_ball: [SENSOR(), WIRE, THIS('wrecking_ball')],
-  piston: [{ icon: 'power_inlet', role: 'Power' }, WIRE, THIS('piston')],
-};
-
-/** Each part's key numbers, as label and value rows of the table on its card. */
+/** Each part's numbers, for the parts page. */
 const STATS: Record<string, [string, string][]> = {
-  pressure_plate: [['Power', '10'], ['Runs', '1 trap'], ['When', 'stepped on, and 3s after']],
-  battery: [['Power', '10'], ['Charge', '8s'], ['Use', 'Activate it in the raid']],
-  delay: [['Wait', '0.5 to 2s'], ['Power out', '10']],
-  latch: [['Power', '10 while on'], ['Flip it', 'here, or any time in the raid']],
-  saw_blade: [['Damage', '60 a second'], ['Wears', 'while it spins']],
-  spike_floor: [['Punch', '35 every second'], ['Slows', 'by half']],
-  tesla_coil: [['Zap', '70'], ['Reach', '2.5 tiles'], ['Recharge', '1.5s']],
+  saw_blade: [['Damage', '60 a second'], ['Wears', 'while it spins, even on nothing']],
+  latch: [['Power', 'through wire, and to traps beside it'], ['Runs', 'as many traps as it reaches'], ['Flip it', 'while building, or in the raid']],
+  pressure_plate: [['Runs', 'the nearest trap on it'], ['Stays on', '3s after they step off']],
+  spike_floor: [['Punch', '35 every second'], ['Slows', 'by half'], ['With a saw next', '25% more from the saw']],
+  battery: [['Lasts', '8s, once'], ['Switch it on', 'in the raid'], ['Runs', 'as many traps as it reaches']],
+  flame_vent: [['Fire', '30 a second'], ['Reach', '3 tiles ahead, over walls'], ['Burns on', '10 a second, for 2s']],
+  crusher: [['Slam', '120'], ['Works off', 'a pressure plate only'], ['Back up in', '2.2s']],
+  tesla_coil: [['Zap', '70, and on to the next'], ['Reach', '2.5 tiles'], ['Every', '1.5s']],
   mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power'], ['Shells', '1 stone each']],
-  flame_vent: [['Fire', '30 a second'], ['Reach', '3 tiles ahead'], ['Burns on', '10 a second, 2s']],
-  crusher: [['Slam', '120'], ['Works off', 'a pressure plate only'], ['Rises', '2.2s']],
-  wrecking_ball: [['Knocks', '1 tile out']], // (its hit, reach and wind-up go by the chain: see statsOf)
-  piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
+  delay: [['Waits', '0.5 to 2s'], ['Sends on', 'full power'], ['Or blinks', 'on and off']],
+  piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall'], ['Heavy ones', "don't budge"]],
+  wrecking_ball: [['Hit', '70 to 110'], ['Reach', '1.5 to 3.5 tiles'], ['Knocks', '1 tile out'], ['Winds up', '2.4 to 3.8s']],
 };
-
-/** The rows a new player isn't shown yet. */
-const HARD = new Set(['Power', 'Power out', 'Wears']);
-
-/** A placed part's numbers: the table's, and what its own settings make of it. */
-function statsOf(type: string, config?: Record<string, number>): [string, string][] | undefined {
-  if (type !== 'wrecking_ball') return session.simple ? STATS[type]?.filter(([k]) => !HARD.has(k)) : STATS[type];
-  const b = ballChain(config);
-  return [['Hit', `${b.damage}, all round`], ['Reach', `${b.reach} tiles`], ['Winds up', `${b.cooldown / 10}s`], ...(STATS[type] ?? [])];
-}
 
 /** Tray labels: short enough to fit under a 64px button. */
 const SHORT: Record<string, string> = {
@@ -867,6 +836,12 @@ function Tray() {
           </div>
         )}
         <div class="tray v2" role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
+          {session.mode === 'demo' && (
+            <button class="tray-parts" onClick={() => session.partsOpen.set(true)}>
+              <IconParts />
+              Parts
+            </button>
+          )}
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
             <div class="tray-tabs" role="tablist" aria-label="Show items">
@@ -1219,7 +1194,7 @@ function ReplayBars() {
   const on = useObs(session.replaying);
   if (!on) return null;
   return (
-    <div class="replay" aria-live="polite">
+    <div class="replay-btn" aria-live="polite">
       <i class="bar top" />
       <i class="bar bottom" />
       <div class="replay-label">
@@ -2123,8 +2098,9 @@ function Won({ r }: { r: RaidResult }) {
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left) : null;
   return (
     <div class="bf">
+      {/* (for a win of the player's own, not one they're watching) */}
       <div class="bf-confetti" aria-hidden="true">
-        {Array.from({ length: 26 }, (_, i) => (
+        {Array.from({ length: seen ? 0 : 26 }, (_, i) => (
           <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 0.31) % 3.4}s`, animationDuration: `${3 + ((i * 7) % 5) * 0.4}s`, background: ['#ffd34d', '#8ff0a4', '#7fe6f0', '#ff8a7a', '#c9a6ff'][i % 5] }} />
         ))}
       </div>
@@ -2135,6 +2111,12 @@ function Won({ r }: { r: RaidResult }) {
         <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
         {demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size))}
         {own && <NextStar />}
+        {own && !session.trial && r.run && (
+          <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
+            <IconPlay />
+            Replay
+          </button>
+        )}
         {target && <TryLine r={r} target={target} />}
       </div>
       <div class="bf-bottom">
@@ -2333,7 +2315,7 @@ function WonActions(p: { r: RaidResult }) {
       {session.init?.userName && (
         <button class="bf-round duel" title="Challenge a player" aria-label="Challenge a player" onClick={() => session.streetOpen.set(true)}>
           <IconDuel />
-          {!!waiting && <i>{waiting}</i>}
+          {!!waiting && <i class="waiting">{waiting}</i>}
         </button>
       )}
       <button class="bf-round" title="Parts" aria-label="Parts" onClick={() => session.partsOpen.set(true)}>
@@ -2383,11 +2365,13 @@ function Week() {
           </i>
         ))}
       </div>
-      <b>Come back tomorrow to make it {me.streak + 1}</b>
-      <span>
-        {mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}
-        {mins % 60}m
-      </span>
+      <b>
+        Come back in{' '}
+        <em>
+          {mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}
+          {mins % 60}m
+        </em>
+      </b>
     </div>
   );
 }
@@ -2479,6 +2463,16 @@ function Parts() {
               {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
             </b>
             <p>{locked.has(on) ? '???' : PART_INFO[on]}</p>
+            {!locked.has(on) && (
+              <dl>
+                {(STATS[on] ?? []).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
         </div>
       </div>

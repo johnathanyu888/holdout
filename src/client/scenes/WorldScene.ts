@@ -232,16 +232,18 @@ export class WorldScene extends Phaser.Scene {
     let newest = session.store.current.nextId;
     this.on(
       session.store.contraption.subscribe((c) => {
-        if (c.nextId > newest) this.suggestFor = c.parts[c.parts.length - 1]?.id ?? null;
+        if (c.nextId > newest && session.phase.value === 'build') this.suggestFor = c.parts[c.parts.length - 1]?.id ?? null;
         newest = c.nextId;
       }),
     );
     this.on(
       session.selected.subscribe((t) => {
         const p = t && session.store.current.parts.find((q) => q.x === t.x && q.y === t.y);
-        if (p) this.suggestFor = p.id;
+        this.suggestFor = p ? p.id : null;
       }),
     );
+    // (reaching for something else puts it away; so does a tap anywhere else: see applyTool)
+    this.on(session.tool.subscribe((id) => id !== 'select' && (this.suggestFor = null)));
 
     const onViewport = (s: ViewportSize) => {
       this.cameras.main.setSize(s.w * s.dpr, s.h * s.dpr);
@@ -973,13 +975,22 @@ export class WorldScene extends Phaser.Scene {
     });
     // Double-tap a placed part to turn it (any tool, including right after placing it).
     const base = this.tool;
-    this.tool = { ...base, onTap: (p) => (this.laySuggested(p) || this.doubleTapRotate(p) ? undefined : base.onTap?.(p)), ghost: (t) => (this.suggest.tap(t).length ? null : base.ghost(t)) };
+    this.tool = {
+      ...base,
+      onTap: (p) => {
+        if (this.laySuggested(p)) return;
+        // (it comes back if this tap puts a part down, or picks one)
+        this.suggestFor = null;
+        if (!this.doubleTapRotate(p)) base.onTap?.(p);
+      },
+      ghost: (t) => (this.suggest.tap(t).length || (t && id.startsWith('part:') && [...session.store.current.parts, ...session.store.current.wires].some((q) => q.x === t.x && q.y === t.y)) ? null : base.ghost(t)),
+    };
     this.router.setTool(this.tool);
   }
 
   /** A tap on wire that's suggested lays it. */
   private laySuggested(p: PointerInfo): boolean {
-    const tiles = session.phase.value === 'build' && session.tool.value !== 'erase' ? this.suggest.tap(p.tile) : [];
+    const tiles = session.phase.value === 'build' && this.suggestFor !== null && session.tool.value !== 'erase' ? this.suggest.tap(p.tile) : [];
     if (!tiles.length) return false;
     const why = session.store.apply((c) => placeWires(session.day, c, tiles));
     if (why) toast(why);
@@ -1057,7 +1068,7 @@ export class WorldScene extends Phaser.Scene {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
         else {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
-            this.resultAt = time + VICTORY_SHOT_MS + VICTORY_ZOOM_MS + VICTORY_PARTY_MS;
+            this.resultAt = time + VICTORY_SHOT_MS + VICTORY_ZOOM_MS + (session.watching.value ? 0 : VICTORY_PARTY_MS);
             // The end-card photo: the camera closes in on the build (just enough to hold
             // all of it), with a little skull wherever one died and none of them left on
             // the field (the last ones' death squash included). Then it pulls back out
@@ -1075,7 +1086,8 @@ export class WorldScene extends Phaser.Scene {
             });
             const h = session.store.current.house;
             const at = tileToWorld(h?.x ?? GRID >> 1, h?.y ?? GRID >> 1);
-            this.time.delayedCall(VICTORY_SHOT_MS + VICTORY_ZOOM_MS - 250, () => this.fx.celebrate(at.x, at.y, VICTORY_PARTY_MS));
+            // (not for someone else's)
+            if (!session.watching.value) this.time.delayedCall(VICTORY_SHOT_MS + VICTORY_ZOOM_MS - 250, () => this.fx.celebrate(at.x, at.y, VICTORY_PARTY_MS));
           }
           this.resultAt ??= time + RESULT_DELAY_MS;
           if (time >= this.resultAt) this.showResult();

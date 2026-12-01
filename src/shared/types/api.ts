@@ -154,13 +154,15 @@ export interface BeatResponse {
   duel?: { won: boolean; streak: number };
 }
 
-/** A house on the street: someone who's played (or is looked up), and whether they've held tonight. */
+/** Someone to challenge: a player who's played (or is looked up), and whether they've held tonight. */
 export interface StreetRow {
   name: string;
   held: boolean;
   size?: number;
   /** A challenge of the player's to them, tonight, and how it stands. */
   sent?: 'open' | 'won' | 'lost';
+  /** Their Reddit avatar, if they have one. */
+  avatar?: string;
 }
 export interface Street {
   ok: boolean;
@@ -176,6 +178,8 @@ export interface DuelIn {
   id: string;
   by: string;
   size: number;
+  /** They've said not now to it: it isn't put to them again. */
+  later?: boolean;
 }
 /** One of the player's own that's been decided. */
 export interface DuelNews {

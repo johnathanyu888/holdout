@@ -9206,24 +9206,8 @@ body {
   border-color: #f2b544;
   background: #23345c;
 }
-.street-row img {
-  width: 58px;
-  height: 58px;
-  transition: transform 160ms cubic-bezier(0.2, 1.5, 0.4, 1);
-}
-.street-row .lit img {
-  filter: drop-shadow(0 0 11px #ffb84d);
-}
 .street-row .off {
   opacity: 0.6;
-}
-.street-row .off img {
-  filter: grayscale(1) brightness(0.32);
-}
-@media (hover: hover) {
-  .street-row button:hover img {
-    transform: translateY(-4px) scale(1.08);
-  }
 }
 .street-row span {
   max-width: 100%;
@@ -9747,4 +9731,219 @@ body {
 #ui .fight-saw .fs-text small {
   font-size: 13px;
   font-weight: 700;
+}
+
+/* ---- players' pictures -------------------------------------------------------------------------------------- */
+.face {
+  display: block;
+  width: 62px;
+  height: 62px;
+  border: 3px solid #0d1116;
+  border-radius: 50%;
+  background: #2a333d;
+  overflow: hidden;
+}
+#ui .face img,
+.face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.street-row .face {
+  flex: none;
+  margin-bottom: 3px;
+  transition: transform 160ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.street-row .lit .face {
+  border-color: #ffb84d;
+  box-shadow: 0 0 15px rgba(255, 184, 77, 0.6);
+}
+.street-row .off .face {
+  filter: grayscale(1) brightness(0.55);
+}
+@media (hover: hover) {
+  .street-row button:hover .face {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+/* challenges waiting: the badge shakes and pulses */
+#ui .bf-round.duel i.waiting {
+  min-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  font-size: 14px;
+  line-height: 22px;
+  animation: waiting-badge 1.5s ease-in-out infinite;
+}
+@keyframes waiting-badge {
+  0%, 100% { transform: none; box-shadow: 0 0 0 0 rgba(224, 72, 58, 0.75); }
+  20% { transform: scale(1.22); }
+  28% { transform: scale(1.22) rotate(-16deg); }
+  36% { transform: scale(1.22) rotate(16deg); }
+  44% { transform: scale(1.22) rotate(-12deg); }
+  52% { transform: scale(1.15) rotate(8deg); }
+  62% { transform: none; box-shadow: 0 0 0 11px rgba(224, 72, 58, 0); }
+}
+#ui .replay-btn {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  margin: 10px auto 0;
+  padding: 8px 16px 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 13, 17, 0.8);
+  color: #fff;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#ui .replay-btn svg {
+  width: 17px;
+  height: 17px;
+  color: #8fe89d;
+}
+
+/* ---- the parts page: in depth ------------------------------------------------------------------------------ */
+#ui .tray-parts {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: #23405f;
+  color: #dff0ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#ui .tray-parts svg {
+  width: 16px;
+  height: 16px;
+}
+#ui .parts-sheet {
+  height: min(690px, 100%);
+}
+/* (the gallery scrolls, a bit of the next row showing; the part itself has the room) */
+#ui .parts-grid {
+  flex: 1 1 0;
+  grid-auto-rows: max-content;
+  min-height: 128px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(234, 246, 255, 0.5) transparent;
+}
+#ui .parts-grid button {
+  overflow: hidden;
+}
+#ui .parts-grid img {
+  width: 54px;
+  height: 54px;
+}
+#ui .parts-grid span {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#ui .parts-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  min-height: 356px;
+}
+#ui .parts-foot .mini-lawn {
+  width: 100%;
+}
+#ui .parts-foot > img {
+  align-self: center;
+}
+.parts-foot dl {
+  display: grid;
+  gap: 4px;
+  margin: 9px 0 0;
+}
+.parts-foot dl div {
+  display: flex;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+.parts-foot dt {
+  flex: 0 0 108px;
+  font-weight: 700;
+  color: #8fc7ff;
+}
+.parts-foot dd {
+  margin: 0;
+  font-weight: 700;
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .parts-foot {
+    flex-direction: row;
+    align-items: center;
+    min-height: 0;
+  }
+  #ui .parts-foot .mini-lawn {
+    width: 210px;
+  }
+  .parts-foot dl {
+    display: none;
+  }
+}
+.tray-wrap .tray.v2 {
+  position: relative;
+}
+.week b em {
+  font-style: normal;
+  color: #ffc46b;
+}
+.parts-foot dl div {
+  font-size: 14.5px;
+}
+#ui .parts-foot p {
+  font-size: 15px;
+}
+/* a phone on its side: the gallery on the left, the part on the right */
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .parts-sheet {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / 0.8fr 1fr;
+    height: 100%;
+  }
+  #ui .parts-head {
+    grid-column: 1 / -1;
+  }
+  #ui .parts-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-height: 0;
+  }
+  #ui .parts-foot {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: 0;
+    border-left: 2px solid rgba(234, 246, 255, 0.5);
+  }
+  #ui .parts-foot .mini-lawn {
+    width: 100%;
+  }
+  .parts-foot dl {
+    display: grid;
+  }
 }

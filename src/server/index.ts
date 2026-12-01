@@ -13,7 +13,7 @@ import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
-import { duels, seenDuels, sendDuel, street, tryDuel } from './duels';
+import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
@@ -140,11 +140,33 @@ api.post('/mourned', async (c) => {
   }
 });
 
+// Someone's Reddit avatar ('' if they have none), kept for a few days.
+async function avatarOf(name: string): Promise<string> {
+  const k = `avatar:${name}`;
+  try {
+    const had = await db.get(k);
+    if (had !== undefined) return had;
+    const url = (await reddit.getSnoovatarUrl(name)) ?? '';
+    await db.set(k, url, { expiration: new Date(Date.now() + 3 * 86_400_000) });
+    return url;
+  } catch {
+    return '';
+  }
+}
+
 // Challenges: the street to send them from, sending one, and what's waiting (or been decided).
 api.get('/street', async (c) => {
   try {
     const who = await player();
-    return c.json<Street>(who ? await street(db, who, c.req.query('q') ?? '', Date.now()) : { ok: false, rows: [] });
+    if (!who) return c.json<Street>({ ok: false, rows: [] });
+    const s = await street(db, who, c.req.query('q') ?? '', Date.now());
+    const rows = await Promise.all(
+      s.rows.map(async (r) => {
+        const avatar = await avatarOf(r.name);
+        return avatar ? { ...r, avatar } : r;
+      }),
+    );
+    return c.json<Street>({ ...s, rows });
   } catch (error) {
     console.error(`The street failed: ${error}`);
     return c.json<Street>({ ok: false, rows: [] }, 500);
@@ -173,8 +195,9 @@ api.get('/duels', async (c) => {
 api.post('/duels/seen', async (c) => {
   try {
     const who = await player();
-    const body = (await c.req.json().catch(() => null)) as { ids?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { ids?: unknown; later?: unknown } | null;
     if (who) await seenDuels(db, who, body?.ids);
+    if (who) await laterDuel(db, who, body?.later, Date.now());
     return c.json({ ok: !!who });
   } catch (error) {
     console.error(`Challenges failed: ${error}`);

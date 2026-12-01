@@ -348,6 +348,8 @@ function createSession() {
     left: null as { picks: Pick[]; level: number; result: RaidResult | null; build: Contraption; cleared: string[]; repaired: number[] } | null,
     /** A win of tonight's from before: it's what they come back to. */
     haveWon(run: Run): void {
+      // (a build only goes on its own night's map)
+      if (run.night !== this.tonight) return;
       const r = playRun(run);
       if (r.outcome !== 'won' || mode !== 'demo') return;
       this.left = {
@@ -375,7 +377,7 @@ function createSession() {
       if (!l) return false;
       this.setLevel(l.level);
       draftPicks.set([...l.picks]);
-      if (!l.result) return false;
+      if (!l.result || (l.result.run && l.result.run.night !== this.tonight)) return false;
       cleared.set([...l.cleared]);
       repaired.set([...l.repaired]);
       store.load(structuredClone(l.build));

@@ -3,10 +3,11 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { targetOf } from '@shared/challenge';
-import type { Street as StreetList } from '@shared/types/api';
+import type { DuelIn, Street as StreetList } from '@shared/types/api';
 import { sfx } from '../core/audio';
 import { useObs } from '../core/observable';
 import { session, toast } from '../core/session';
+import { Face } from './Face';
 import { IconClose, IconDuel, icon } from './icons';
 import { burn, flyOut } from './StreakFire';
 
@@ -50,7 +51,7 @@ export async function loadDuels(): Promise<void> {
   if (last) session.duelUp.set({ to: last.streak, who: last.who, held: true });
 }
 
-/** Everyone's house: lit if they held tonight (and can be challenged), dark if they didn't. */
+/** Everyone: in a ring of light if they held tonight (and can be challenged), grey if they didn't. */
 export function Street() {
   const [q, setQ] = useState('');
   const [list, setList] = useState<StreetList | null>(null);
@@ -122,7 +123,7 @@ export function Street() {
         <div class="street-row">
           {rows.map((r, i) => (
             <button key={r.name} class={`${r.held ? 'lit' : 'off'} ${pick === r.name ? 'on' : ''}`} style={{ animationDelay: `${i * 35}ms` }} aria-pressed={pick === r.name} onClick={() => setPick(r.name)}>
-              <img src={icon('home')} alt="" />
+              <Face name={r.name} src={r.avatar} />
               <span>{r.name}</span>
               {from(r.name) && (
                 <u aria-label="Has challenged you">
@@ -153,7 +154,7 @@ export function Street() {
               {who.held && !who.sent ? <SawButton label="Send" disabled={busy} onClick={() => void send()} /> : <em>{who.sent === 'open' ? 'Sent' : who.sent === 'won' ? 'You won' : who.sent ? 'They won' : 'Not yet'}</em>}
             </>
           ) : (
-            <p>Pick a lit house to challenge them with your build</p>
+            <p>Pick someone who held tonight to send them your build</p>
           )}
         </div>
       </div>
@@ -169,14 +170,16 @@ export function Knock() {
   const fire = useObs(session.streakUp);
   const up = useObs(session.duelUp);
   const me = useObs(session.me);
-  const open = useObs(session.streetOpen);
+  const menus = [useObs(session.streetOpen), useObs(session.partsOpen), useObs(session.boardOpen), useObs(session.watchList), useObs(session.sharing), useObs(session.picking)];
+  const open = menus.some(Boolean);
   const r = useObs(session.result);
-  const [gone, setGone] = useState<string[]>([]);
   const [shown, setShown] = useState(false);
   const [shut, setShut] = useState(false);
   const [improve, setImprove] = useState(true);
   const [busy, setBusy] = useState(false);
-  const next = d?.open.find((x) => !gone.includes(x.id)) ?? null;
+  // (one, and it's new: more than that, and the badge on the challenge button says so instead)
+  const only = d?.open.length === 1 ? (d.open[0] as DuelIn) : null;
+  const next = only && !only.later ? only : null;
   const quiet = phase === 'result' && r?.outcome === 'won' && !session.trial && !session.watching.value && !session.challenge.value && !voting && !fire && !up && !open && !(me && me.level > me.opened);
   useEffect(() => {
     if (!next || !quiet) return setShown(false);
@@ -201,7 +204,9 @@ export function Knock() {
     setShut(true);
     [180, 560, 860].forEach((ms) => setTimeout(() => sfx.play('punch'), ms));
     setTimeout(() => {
-      setGone((g) => [...g, next.id]);
+      const cur = session.duels.value;
+      if (cur) session.duels.set({ ...cur, open: cur.open.map((x) => (x.id === next.id ? { ...x, later: true } : x)) });
+      void session.api.laterDuel(next.id);
       setShut(false);
     }, 1500);
   };
@@ -226,7 +231,7 @@ export function Knock() {
       <h1>u/{next.by} is at your door</h1>
       <p>Hold their night with {targetOf(next.size, improve)} pieces or fewer</p>
       <HowToBeat improve={improve} onPick={setImprove} />
-      <SawButton label="Open it" disabled={busy || shut} onClick={() => void go()} />
+      <SawButton label="Fight" disabled={busy || shut} onClick={() => void go()} />
       <button class="retry-link" onClick={refuse}>
         Not now
       </button>

@@ -23,6 +23,8 @@ interface Duel {
   to: Player;
   size: number;
   state: 'open' | 'won' | 'lost';
+  /** They've said not now to it. */
+  later?: boolean;
   /** When its try began. */
   began?: number;
 }
@@ -142,7 +144,7 @@ export async function duels(db: Store, who: Player, now: number): Promise<Duels>
     if (!d || d.state !== 'open' || d.night < nightNumber(now) - 1) await db.hDel(inKey(who.id), [id]);
     else if (d.began !== undefined) {
       if (now - d.began > LEFT_MS) await settle(db, d, false, now);
-    } else open.push({ id, by: d.from.name, size: d.size });
+    } else open.push({ id, by: d.from.name, size: d.size, ...(d.later ? { later: true } : {}) });
   }
   // (their own that were begun and never finished)
   for (const id of Object.values(await db.hGetAll(sentKey(nightNumber(now), who.id)))) {
@@ -159,4 +161,10 @@ export async function seenDuels(db: Store, who: Player, ids: unknown): Promise<v
   if (!Array.isArray(ids)) return;
   const list = ids.filter((x): x is string => typeof x === 'string').slice(0, 50);
   if (list.length) await db.hDel(newsKey(who.id), list);
+}
+
+/** They've said not now to this one. */
+export async function laterDuel(db: Store, who: Player, id: unknown, now: number): Promise<void> {
+  const d = typeof id === 'string' ? await load(db, id) : null;
+  if (d && d.to.id === who.id && d.state === 'open' && !d.later) await put(db, { ...d, later: true }, now);
 }

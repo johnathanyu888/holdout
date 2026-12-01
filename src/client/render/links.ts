@@ -18,8 +18,8 @@ interface Line {
   link: Link;
   colour: number;
   pts: { x: number; y: number }[];
-  /** The middles of the source and the trap (the line itself runs a little to one side). */
-  ends: [{ x: number; y: number }, { x: number; y: number }];
+  /** The middle of the trap (the line itself runs a little to one side). */
+  end: { x: number; y: number };
   /** How far along each point is. */
   far: number[];
 }
@@ -55,7 +55,7 @@ export class LinkLayer {
       });
       const far = [0];
       for (let i = 1; i < pts.length; i++) far.push((far[i - 1] as number) + Math.hypot((pts[i] as { x: number }).x - (pts[i - 1] as { x: number }).x, (pts[i] as { y: number }).y - (pts[i - 1] as { y: number }).y));
-      return { link, colour: colour.get(link.from) as number, pts, far, ends: [raw[0] as { x: number; y: number }, raw[raw.length - 1] as { x: number; y: number }] };
+      return { link, colour: colour.get(link.from) as number, pts, far, end: raw[raw.length - 1] as { x: number; y: number } };
     });
   }
 
@@ -70,10 +70,9 @@ export class LinkLayer {
       g.lineStyle(strong ? 26 : 20, l.colour, 0.2 * k).strokePoints(l.pts);
       g.lineStyle(strong ? 15 : 12, l.colour, 0.3 * k).strokePoints(l.pts);
       g.lineStyle(strong ? 8 : 5.5, l.colour, 0.95 * k).strokePoints(l.pts);
-      const [start, end] = l.ends;
+      const end = l.end;
       const pulse = 0.5 + 0.5 * Math.sin(time * 4.5 + l.link.to);
       halo(g, end.x, end.y, TILE * ((strong ? 0.86 : 0.74) + 0.12 * pulse), l.colour, k * (0.5 + 0.5 * pulse));
-      if (strong) halo(g, start.x, start.y, TILE * (0.7 + 0.08 * pulse), l.colour, 0.8 * k);
       if (!l.link.live) continue;
       // beads, from the source to the trap
       const total = l.far[l.far.length - 1] as number;

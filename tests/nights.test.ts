@@ -15,7 +15,7 @@ import { MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
-import { duels, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
+import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
@@ -339,6 +339,16 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
       // the next one's beaten off: bob's streak ends, cat's begins
       expect(await end(db, 'bob', await dare(db, 'cat', 'bob'), false)).toEqual({ won: false, streak: 0 });
       expect(await duels(db, who('cat'), now)).toMatchObject({ won: 1, streak: 1, news: [{ who: 'bob', won: true, streak: 1 }] });
+    });
+
+    it('not now is remembered, by the one it was sent to, and it can still be taken up', async () => {
+      const db = await held('ann', 'bob');
+      const id = await dare(db, 'ann', 'bob');
+      await laterDuel(db, who('ann'), id, now);
+      expect((await duels(db, who('bob'), now)).open[0]!.later).toBeUndefined();
+      await laterDuel(db, who('bob'), id, now);
+      expect((await duels(db, who('bob'), now)).open).toMatchObject([{ id, later: true }]);
+      expect(await end(db, 'bob', id, true)).toEqual({ won: true, streak: 1 });
     });
 
     it('one begun and left is lost', async () => {
