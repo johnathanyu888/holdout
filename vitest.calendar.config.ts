@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['scripts/calendar.test.ts', 'scripts/house.test.ts', 'scripts/unlocks.test.ts', 'scripts/homes.test.ts'],
+    include: ['scripts/calendar.test.ts', 'scripts/house.test.ts', 'scripts/unlocks.test.ts', 'scripts/homes.test.ts', 'scripts/amounts.test.ts'],
     environment: 'node',
     silent: false,
   },

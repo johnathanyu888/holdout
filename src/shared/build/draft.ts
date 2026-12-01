@@ -1,6 +1,5 @@
-// The briefing draft: each day gives everyone the same small base kit and the
-// same rounds of two offers (left or right, like a draft mode). Each pick adds
-// its offer to the kit. Same offers for everyone keeps the day fair to compare.
+// The briefing draft: a small base kit, and a few rounds of offers to take one of. Each pick
+// adds its offer to the kit. (What's offered, and how much of it, is in unlocks.ts.)
 
 import type { Materials } from '../types/day';
 
@@ -8,17 +7,22 @@ import type { Materials } from '../types/day';
 export interface DraftOffer {
   parts?: Record<string, number>;
   materials?: Partial<Materials>;
+  /** The part it's about ('walls': it's wood and stone), for its card. */
+  type?: string;
 }
 
 export interface Draft {
   /** What you start with before any pick (so no draft leaves you with nothing to wire up). */
   base: { kit: Record<string, number>; materials: Materials };
-  /** Rounds of [left, right]. */
-  rounds: [DraftOffer, DraftOffer][];
+  /** Rounds of offers, and what each round asks. */
+  rounds: readonly (readonly DraftOffer[])[];
+  asks?: readonly string[];
+  /** Which of the sets of offers it has, when there's more than one (the night's number). */
+  deal?: number;
 }
 
-/** 0 = took the left card, 1 = the right one. */
-export type Pick = 0 | 1;
+/** Which card was taken (0 is the first). */
+export type Pick = number;
 
 /**
  * The kit after these picks (the first picks.length rounds). Part types keep a

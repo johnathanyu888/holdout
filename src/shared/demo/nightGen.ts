@@ -5,7 +5,6 @@
 // Each night has three waves it could be, by which kind leads it: the players vote for one
 // the night before (the first if nobody does).
 
-import type { Draft, DraftOffer } from '../build/draft';
 import { type RngState, nextInt, seedRng, shuffle } from '../sim/core/rng';
 import { GRID } from '../grid';
 import type { DayConfig, Fixture, Rank, SceneName, SpawnSpec } from '../types/day';
@@ -68,32 +67,7 @@ export const QUIRKS: readonly Quirk[] = [
   { id: 'moonlit', name: 'Full moon', text: 'Two of each spell' },
 ];
 
-const SPECIALS: DraftOffer[] = [
-  { parts: { mortar: 1 }, materials: { stone: 4 } },
-  { parts: { flame_vent: 1 } },
-  { parts: { wrecking_ball: 1 } },
-  { parts: { crusher: 2, pressure_plate: 2 } },
-  { parts: { tesla_coil: 1 } },
-];
-const HELP: DraftOffer[] = [{ parts: { pressure_plate: 3 } }, { parts: { latch: 1, delay: 1 } }, { parts: { battery: 1, pressure_plate: 1 } }, { parts: { piston: 1, pressure_plate: 1 } }];
-
 const pick = <T>(r: RngState, list: readonly T[]): T => list[nextInt(r, 0, list.length - 1)] as T;
-const two = (r: RngState, list: readonly DraftOffer[]): [DraftOffer, DraftOffer] => {
-  const [a, b] = shuffle(r, [...list]);
-  return [a as DraftOffer, b as DraftOffer];
-};
-
-function draft(r: RngState): Draft {
-  const first: [DraftOffer, DraftOffer] = [{ parts: { saw_blade: 4 } }, { parts: { spike_floor: 5 } }];
-  const fourth: [DraftOffer, DraftOffer] = nextInt(r, 0, 1)
-    ? [{ parts: { saw_blade: 3, pressure_plate: 1 } }, { parts: { spike_floor: 4, pressure_plate: 1 } }]
-    : [{ parts: { saw_blade: 3 } }, { parts: { crusher: 2, pressure_plate: 2 } }];
-  return {
-    base: { kit: { latch: 1, pressure_plate: 4, battery: 1, saw_blade: 3 }, materials: { wire: 28, wood: 20, stone: 9 } },
-    rounds: [nextInt(r, 0, 1) ? first : [first[1], first[0]], two(r, SPECIALS), two(r, HELP), fourth, [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 14, wood: 6 } }]],
-  };
-}
-
 /** The three kinds that could lead night `n` with this seed: what's voted on. */
 export function leadsOf(n: number, seed: number): [string, string, string] {
   const r = seedRng(`holdout:night:${n}:${seed}:leads`);
@@ -143,8 +117,6 @@ export function makeNight(n: number, seed: number, variant: number): DayConfig {
   const total = zombies.reduce((a, z) => a + z.count, 0);
   const groups = Math.ceil(total / (((pattern.spawn.groupMin ?? 2) + (pattern.spawn.groupMax ?? 3)) / 2));
   const rank = l.rank;
-  // (the draft is the same whichever kind leads)
-  const d = draft(seedRng(`holdout:night:${n}:${seed}:draft`));
   return {
     id: `night-${n}-${seed}-${variant}`,
     mutationName: `${PLACE[scene]} ${l.name}`,
@@ -160,7 +132,8 @@ export function makeNight(n: number, seed: number, variant: number): DayConfig {
     raidMaxSeconds: Math.max(90, Math.ceil((10 + groups * (pattern.spawn.groupGap ?? 19)) / 10) + 45),
     spawns: { seed: `holdout:${n}:${seed}:${variant}`, zombies, firstStep: 10, groupGap: 19, groupMin: 2, groupMax: 3, ...pattern.spawn },
     par: 0,
-    draft: d,
+    // (what's offered goes by the player's level: see unlocks.ts)
+    draft: { base: { kit: {}, materials: { wire: 0, wood: 0, stone: 0 } }, rounds: [], deal: n },
     fixtures: [machine(seedRng(`holdout:night:${n}:${seed}:machine`), scene, map)],
     obstacles: map.obstacles,
   };

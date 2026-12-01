@@ -160,7 +160,7 @@ describe('draft', () => {
     const attack = (o: { parts?: Record<string, number> }) => Object.keys(o.parts ?? {}).some((t) => t === 'saw_blade' || t === 'spike_floor' || t === 'crusher');
     for (let mask = 0; mask < 1 << d.rounds.length; mask++) {
       const picks = d.rounds.map((_, i) => ((mask >> i) & 1) as 0 | 1);
-      const n = picks.filter((p, i) => attack(d.rounds[i]![p])).length;
+      const n = picks.filter((p, i) => attack(d.rounds[i]![p]!)).length;
       expect(n).toBeGreaterThanOrEqual(2);
       expect(n).toBeLessThanOrEqual(3);
       expect(Object.keys(draftedKit(d, picks).kit).length).toBeGreaterThan(0);

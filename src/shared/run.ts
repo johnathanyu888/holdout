@@ -2,19 +2,19 @@
 // drafted, what they built, and what they did during the raid). The sim is deterministic,
 // so this is all a replay is, and the server checks a result by playing it.
 
-import { type Pick, draftedKit, withBattery } from './build/draft';
+import { type Pick, draftedKit } from './build/draft';
 import { buildSize } from './build/generate';
 import { obstacleYield } from './build/rocks';
 import { validate } from './build/rules';
 import { dayForNight, parFor, variantOf } from './demo/days';
 import { GRID } from './grid';
 import { type RaidCommand, type SimState, createSim, hasPartDef, step } from './sim';
-import { MAX_LEVEL, draftAt, lockedAt, waveAt, zombiesAt } from './unlocks';
+import { MAX_LEVEL, draftAt, waveAt, zombiesAt } from './unlocks';
 import { ballChain } from './sim/parts/wrecking_ball';
 import type { Contraption, PlacedPart, Rot } from './types/build';
 import type { DayConfig } from './types/day';
 
-export const RUN_VERSION = 5;
+export const RUN_VERSION = 6;
 
 /** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
 export interface RunInput {
@@ -55,13 +55,13 @@ export interface RunResult {
 /** The player's copy of a night: the kit their picks gave, what they repaired, and what they cleared. */
 export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL): DayConfig {
   const day: DayConfig = structuredClone(base);
-  const k = base.draft ? draftedKit(draftAt(base.draft, level), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
+  const k = base.draft ? draftedKit(draftAt(base.draft, level, picks), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
   (base.obstacles ?? []).forEach((o, i) => {
     if (!cleared.includes(i)) return;
     const y = obstacleYield(o);
     k.materials[y.material] += y.n;
   });
-  day.kit = lockedAt(level).has('battery') ? k.kit : withBattery(k.kit);
+  day.kit = k.kit;
   day.materials = k.materials;
   day.spawns = { ...day.spawns, zombies: zombiesAt(day.spawns.zombies, level) };
   day.obstacles = (day.obstacles ?? []).filter((_, i) => !cleared.includes(i));
@@ -164,8 +164,11 @@ export function cleanRun(raw: unknown): Run | null {
   if (level === null) return null;
   if (variant === null || variant !== variantOf(night)) return null;
   const base = dayForNight(night, variant);
-  const rounds = base.draft?.rounds.length ?? 0;
-  const picks = all(raw.picks, rounds, (v) => int(v, 0, 1) as Pick | null);
+  // (each has to be one of what was offered, which the last goes by the ones before)
+  const taken = all(raw.picks, 8, (v) => int(v, 0, 7));
+  const offered = base.draft && taken ? draftAt(base.draft, level, taken).rounds : [];
+  const rounds = offered.length;
+  const picks: Pick[] | null = taken?.every((n, i) => n < (offered[i]?.length ?? 0)) ? taken : null;
   const repaired = all(raw.repaired, 20, (v) => int(v, 0, (base.fixtures?.length ?? 0) - 1));
   const cleared = all(raw.cleared, 60, (v) => int(v, 0, (base.obstacles?.length ?? 0) - 1));
   const build = cleanBuild(raw.build);

@@ -14,7 +14,7 @@ export function houseRun(tonight: number): typeof made {
   const night = tonight > 1 ? tonight - 1 : BUILDS.length;
   const raw = BUILDS[(night - 1) % BUILDS.length];
   if (!raw) return null;
-  const run: Run = { v: RUN_VERSION, night, variant: 0, level: MAX_LEVEL, picks: [0, 0, 0, 0, 0], repaired: [], cleared: [], build: JSON.parse(raw) as Contraption, inputs: [], left: 0 };
+  const run: Run = { v: RUN_VERSION, night, variant: 0, level: MAX_LEVEL, picks: [2, 1, 0], repaired: [], cleared: [], build: JSON.parse(raw) as Contraption, inputs: [], left: 0 };
   const result = playRun(run);
   const saved: SavedRun = { id: 'house', by: HOUSE, run, result };
   made = {

@@ -1,17 +1,17 @@
 // Runs (replays), scoring, first tries, the midnight results and the loss tip.
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { draftedKit, withBattery } from '@shared/build/draft';
 import { generateDefence } from '@shared/build/generate';
-import { validate } from '@shared/build/rules';
+import { remaining, validate } from '@shared/build/rules';
 import { starter } from '@shared/build/starter';
 import { SEEDS } from '@shared/demo/calendar';
 import { FIRST_NIGHT, WEEK, dayForNight, leadsFor, setVariant, variantOf } from '@shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '@shared/report';
-import { type Run, cleanRun, dayForRun, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
+import { type Run, cleanRun, dayForRun, parSize, playRun, playerDay, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { nearMiss } from '@shared/near';
-import { MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
+import { AMOUNTS } from '@shared/amounts';
+import { MAX_LEVEL, draftAt, lockedAt, waysAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
@@ -60,8 +60,8 @@ function fakeDb(): Store {
   };
 }
 
-const PICKS: Run['picks'] = [0, 0, 0, 0, 0];
-const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 5, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
+const PICKS: Run['picks'] = [2, 1, 1];
+const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 6, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
 const NIGHT = 2;
 /** A build that holds night 2. */
 let good: Contraption;
@@ -69,8 +69,7 @@ const bad = (x = 8): Contraption => ({ ...emptyContraption(), house: { x, y: 8 }
 
 beforeAll(() => {
   const d = dayForNight(NIGHT);
-  const k = draftedKit(d.draft!, PICKS);
-  const day = { ...d, kit: withBattery(k.kit), materials: k.materials };
+  const day = playerDay(d, PICKS, [], []);
   const gen = generateDefence(day, emptyContraption(), d.spawns.zombies.reduce((a, g) => a + g.count, 0), { exact: true, firstWin: true, wired: true });
   let r = gen.next();
   while (!r.done) r = gen.next();
@@ -116,7 +115,7 @@ describe('a run', { timeout: 60_000 }, () => {
     const d = dayForNight(NIGHT);
     no(run(NIGHT, bad(), { inputs: [{ t: 5, do: [{ kind: 'nuke', x: 1, y: 1 } as never] }] }));
     // settings that make no sense are put right, and time left can't be more than there was
-    const c = cleanRun(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'battery', x: 5, y: 12, rot: 0, config: { charge: 99999 } }] }, { left: 9999 }))!;
+    const c = cleanRun(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'saw_blade', x: 5, y: 12, rot: 0, config: { charge: 99999 } }] }, { left: 9999 }))!;
     expect(c.build.parts[0]!.config).toBeUndefined();
     expect(c.left).toBe(d.buildSeconds);
   });
@@ -272,7 +271,8 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     const now = at(NIGHT);
     // (one with a wall that does nothing, so there's room to beat it)
     let fat: Contraption = good;
-    for (let y = 1; y < 15 && fat === good; y++) for (let x = 1; x < 15 && fat === good; x++) if (!good.parts.concat(good.wires as never, good.walls as never).some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.y - y) < 3)) fat = { ...good, parts: [...good.parts, { id: good.nextId, type: 'battery', x, y, rot: 0 }], nextId: good.nextId + 1 };
+    const spare = Object.entries(remaining(dayForRun(run(NIGHT, good)), good).parts).find(([, n]) => n > 0)![0];
+    for (let y = 1; y < 15 && fat === good; y++) for (let x = 1; x < 15 && fat === good; x++) if (!good.parts.concat(good.wires as never, good.walls as never).some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.y - y) < 3)) fat = { ...good, parts: [...good.parts, { id: good.nextId, type: spare, x, y, rot: 0 }], nextId: good.nextId + 1 };
     expect(cleanRun(run(NIGHT, fat))).not.toBeNull();
     const s = (await shareRun(db, who('hal'), cleanRun(run(NIGHT, fat))!, now))!;
     expect(s).not.toBeNull();
@@ -291,7 +291,7 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await tryIt('ivy', run(NIGHT, good))).toMatchObject({ beaten: true, first: true, stats: { tries: 2, n: 1, mine: 'won', best: { by: 'ivy' } } });
     expect(await tryIt('ivy', run(NIGHT, bad()))).toMatchObject({ beaten: false, first: false, stats: { tries: 2, n: 1, mine: 'won' } });
     expect(await tryIt('ivy', run(NIGHT, good, { level: 0 }))).toBeNull();
-    expect(await tryIt('ivy', run(NIGHT, good, { picks: [1, 0, 0, 0, 0] }))).toBeNull();
+    expect(await tryIt('ivy', run(NIGHT, good, { picks: [1, 1, 0] }))).toBeNull();
     await play(db, 'hal', run(NIGHT, good));
     expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
     expect(await beaten(db, s.id)).toMatchObject({ tries: 2, n: 1, best: { by: 'ivy' } }); // (not hal's own)
@@ -410,7 +410,7 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
 
   it('a crate for each night won, and no raid with more than that, or an easier night than theirs', async () => {
     const db = fakeDb();
-    const lose = run(NIGHT, bad(), { level: 0 });
+    const lose = run(NIGHT, bad(), { level: 0, picks: [0, 0, 0] });
     expect(await send(db, 'new', { ...lose, level: 1 }, 'end')).toBeNull();
     expect((await play(db, 'new', lose))!.me).toMatchObject({ level: 0, wins: 0 });
     expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 0, opened: 0 }); // (played isn't won)
@@ -432,13 +432,17 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(scoreFor({ outcome: 'won', size: 30, seconds: 40 }, 60, 0)).toBeLessThan(scoreFor({ outcome: 'won', size: 30, seconds: 40 }, 60));
     // only what they've got is offered, and every part comes in the end
     const d = dayForNight(NIGHT).draft!;
-    expect(draftAt(d, MAX_LEVEL)).toBe(d);
-    for (let l = 0; l < MAX_LEVEL; l++)
-      for (let n = 1; n <= SEEDS.length; n++)
-        for (const [a, b] of draftAt(dayForNight(n, 0).draft!, l).rounds) {
-          expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
-          for (const t of [...Object.keys(a.parts ?? {}), ...Object.keys(b.parts ?? {})]) expect(lockedAt(l).has(t)).toBe(false);
+    for (let l = 0; l <= MAX_LEVEL; l++)
+      for (const { deal, picks, way } of waysAt(l)) {
+        const rounds = draftAt({ ...d, deal }, l, picks).rounds;
+        expect(rounds).toHaveLength(3);
+        for (const offers of rounds) {
+          expect(new Set(offers.map((o) => JSON.stringify(o))).size).toBe(offers.length);
+          for (const o of offers) for (const t of Object.keys(o.parts ?? {})) expect(lockedAt(l).has(t)).toBe(false);
         }
+        // (and how much of it has been evened out)
+        expect(AMOUNTS[way], way).toBeGreaterThan(0);
+      }
   });
 
   it('a lost night is put by how near it was', () => {

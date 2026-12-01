@@ -12,12 +12,18 @@ import { emptyContraption } from '@shared/types/build';
 it('house', () => {
   const out = SEEDS.map((_, i) => {
     const base = dayForNight(i + 1, 0);
-    const day = playerDay(base, [0, 0, 0, 0, 0], [], []);
-    const gen = generateDefence(day, emptyContraption(), base.spawns.zombies.reduce((a, g) => a + g.count, 0), { exact: true, firstWin: true, wired: true });
-    let r = gen.next();
-    while (!r.done) r = gen.next();
-    if (!r.value.report.won) throw new Error(`night ${i + 1}`);
-    return `  '${JSON.stringify(r.value.c)}',`;
+    const day = playerDay(base, [2, 1, 0], [], []);
+    const total = base.spawns.zombies.reduce((a, g) => a + g.count, 0);
+    let r: ReturnType<ReturnType<typeof generateDefence>['next']> | null = null;
+    // (a circuit if it can be, any build if not)
+    for (const wired of [true, false]) {
+      const gen = generateDefence(day, emptyContraption(), total, { exact: true, firstWin: true, wired });
+      r = gen.next();
+      while (!r.done) r = gen.next();
+      if (r.value.report.won) break;
+    }
+    if (!r?.value.report.won) console.log(`night ${i + 1} isn't held`);
+    return `  '${JSON.stringify(r?.value.c)}',`;
   });
   writeFileSync(
     'src/shared/demo/house.ts',

@@ -378,12 +378,9 @@ function speedWord(v: number): string {
  *   3. zombie: tonight's zombie (rank, stats, ability), then Start building
  * Each step replaces the last, so there's only ever one thing to read.
  */
-/** How many picks a player's very first draft has. */
-const ROOKIE_PICKS = 3;
-
 function Briefing() {
   const picks = useObs(session.draftPicks);
-  const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level);
+  const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level, picks);
   const drafting = !!draft && session.mode === 'demo' && picks.length < draft.rounds.length;
   const [step, setStep] = useState<'kit' | 'zombie'>('kit');
   const stage = drafting ? 'picks' : step;
@@ -438,10 +435,10 @@ function Briefing() {
             <>
               <DraftRound
                 round={picks.length}
-                total={session.rookie ? Math.min(ROOKIE_PICKS, draft.rounds.length) : draft.rounds.length}
-                offers={draft.rounds[picks.length] as [DraftOffer, DraftOffer]}
-                // (a first draft is short: the rest of the kit is picked for them)
-                onPick={(p) => session.draftPicks.set([...picks, p, ...(session.rookie && picks.length + 1 >= ROOKIE_PICKS ? draft.rounds.slice(picks.length + 1).map(() => 0 as Pick) : [])])}
+                total={draft.rounds.length}
+                ask={draft.asks?.[picks.length] ?? ''}
+                offers={draft.rounds[picks.length] as readonly DraftOffer[]}
+                onPick={(p) => session.draftPicks.set([...picks, p])}
               />
             </>
           )}
@@ -574,7 +571,7 @@ const ZOMBIE_TEXT: Record<string, string> = {
  * pops the chosen card and drops it away while the other fades, and the next
  * pair deals straight in.
  */
-function DraftRound(p: { round: number; total: number; offers: [DraftOffer, DraftOffer]; onPick(pick: Pick): void }) {
+function DraftRound(p: { round: number; total: number; ask: string; offers: readonly DraftOffer[]; onPick(pick: Pick): void }) {
   // The pick is remembered with its round, so a new pair never starts out looking
   // taken; and a pair can't be tapped until it has finished dealing in (fast taps
   // used to land mid-animation and tangle the two).
@@ -597,30 +594,29 @@ function DraftRound(p: { round: number; total: number; offers: [DraftOffer, Draf
   const [auto, setAuto] = useState(false);
   useEffect(() => {
     if (!auto || readyRound !== p.round || chosen !== null) return;
-    const t = setTimeout(() => take(Math.random() < 0.5 ? 0 : 1), 120);
+    const t = setTimeout(() => take(Math.floor(Math.random() * p.offers.length)), 120);
     return () => clearTimeout(t);
   }, [auto, readyRound, p.round, chosen]);
   return (
     <div class="draft">
       <div class="draft-head">
         <span class="draft-count" key={p.round}>
-          Pick {p.round + 1} of {p.total}
+          {p.ask}
         </span>
         <span class="draft-progress" aria-hidden="true">
           <i style={{ width: `${(p.round / p.total) * 100}%` }} />
         </span>
       </div>
-      <div class="draft-cards" key={p.round}>
-        {([0, 1] as Pick[]).map((side) => (
+      <div class={`draft-cards n${p.offers.length}`} key={p.round}>
+        {p.offers.map((offer, side) => (
           <button
             key={side}
             class={`draft-card side-${side} ${chosen === side ? 'chosen' : chosen !== null ? 'passed' : ''} ${readyRound === p.round ? 'ready' : ''}`}
             onClick={() => take(side)}
           >
-            <OfferBody offer={p.offers[side]} />
+            <OfferBody offer={offer} />
           </button>
         ))}
-        <span class="draft-or">OR</span>
       </div>
       <button class="draft-auto" onClick={() => setAuto(true)} disabled={auto}>
         {auto ? 'Picking for you...' : 'Pick for me'}
@@ -629,33 +625,28 @@ function DraftRound(p: { round: number; total: number; offers: [DraftOffer, Draf
   );
 }
 
-/** What a draft card gives: each item as an icon, a short name with its count, and its kind; side by side if more than one. */
+/** A draft card: the part at work, its name and kind, and one line on what it does. */
 function OfferBody(p: { offer: DraftOffer }) {
-  const items = [
-    ...Object.entries(p.offer.parts ?? {}).map(([t, n]) => ({ key: t, icon: t, name: SHORT[t] ?? partLabel(t), n, kind: slotKind(`part:${t}`, true) })),
-    ...Object.entries(p.offer.materials ?? {}).map(([m, n]) => ({
-      key: m,
-      icon: m,
-      name: m === 'wire' ? 'Wire' : m === 'wood' ? 'Wood' : 'Stone',
-      n: n ?? 0,
-      kind: m === 'wire' ? slotKind('wire', true) : slotKind(`wall:${m}`, true),
-    })),
-  ];
+  const type = p.offer.type ?? '';
+  const walls = type === 'walls';
+  const kind = walls ? { cls: 'k-defense', tag: 'Steer' } : slotKind(`part:${type}`, true);
   return (
-    <div class={`offer ${items.length > 2 ? 'many' : ''}`}>
-      {items.map((it, i) => (
-        <Fragment key={it.key}>
-          {i > 0 && items.length <= 2 && <span class="offer-plus">+</span>}
-          <div class="offer-item">
-            <img src={icon(it.icon)} alt="" />
-            <b>
-              {it.n > 1 ? `${it.n}× ` : ''}
-              {it.name}
-            </b>
-            {it.kind && <span class={`kind-tag ${it.kind.cls}`}>{it.kind.tag}</span>}
-          </div>
-        </Fragment>
-      ))}
+    <div class="offer-live">
+      {walls ? (
+        <span class="offer-walls" aria-hidden="true">
+          <img src={icon('wall_wood_ew_a')} alt="" />
+          <img src={icon('wall_stone_ew_a')} alt="" />
+        </span>
+      ) : (
+        <PartLive type={type} />
+      )}
+      <div>
+        <b>
+          {walls ? 'Walls' : (SHORT[type] ?? partLabel(type))}
+          {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
+        </b>
+        <span>{walls ? 'Wood and stone. Zombies walk round them.' : PART_INFO[type]}</span>
+      </div>
     </div>
   );
 }
@@ -886,12 +877,21 @@ function Tray() {
             </span>
           </button>
         ) : (
-          <button class="fight-saw" onClick={() => session.actions.startRaid()}>
-            <img class={c.house ? 'fs-saw' : 'fs-home'} src={icon(c.house ? 'saw_blade' : 'home')} alt="" />
-            <span class="fs-text">
-              <b>{c.house ? 'Fight!' : 'Place house'}</b>
-            </span>
-          </button>
+          <div class={`fight-steps ${c.house ? 'two' : 'one'}`}>
+            {/* (the house first, then the fight: whichever's next is the big one) */}
+            {!session.fixedHouse && (
+              <button class="step-home" aria-label={c.house ? 'Move your house' : 'Place your house'} onClick={() => session.actions.askHouse()}>
+                <img src={icon('home')} alt="" />
+                <b>Place house</b>
+              </button>
+            )}
+            <button class="fight-saw" aria-label="Fight" onClick={() => session.actions.startRaid()}>
+              <img class="fs-saw" src={icon('saw_blade')} alt="" />
+              <span class="fs-text">
+                <b>Fight!</b>
+              </span>
+            </button>
+          </div>
         )}
       </div>
     </div>

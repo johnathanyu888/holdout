@@ -13,15 +13,15 @@ import { emptyContraption } from '@shared/types/build';
 
 const shard = Number(process.env.HOM_SHARD ?? 0);
 const of = Number(process.env.HOM_OF ?? 1);
-const CASES: [number, number][] = [[0, 0], [0, 31], [1, 0], [1, 31], [0, 10], [0, 21], [1, 10], [1, 21]];
+const CASES: [number, number[]][] = [[0, [0, 0, 0]], [0, [0, 0, 1]], [1, [0, 0, 0]], [1, [1, 1, 1]], [1, [1, 0, 2]]];
 
 function holds(n: number, house: { x: number; y: number }): boolean {
-  for (const [level, mask] of CASES)
+  for (const [level, picks] of CASES)
     for (let v = 0; v < 3; v++) {
       const base = dayForNight(n, v);
-      const day = playerDay(base, [0, 1, 2, 3, 4].map((i) => ((mask >> i) & 1) as 0 | 1), [], [], level);
+      const day = playerDay(base, picks, [], [], level);
       if (checkHouse(day, emptyContraption(), house.x, house.y)) return false;
-      const total = base.spawns.zombies.reduce((a, g) => a + g.count, 0);
+      const total = day.spawns.zombies.reduce((a, g) => a + g.count, 0);
       const won = [true, false].some((wired) => {
         const gen = generateDefence(day, { ...emptyContraption(), house }, total, { exact: true, firstWin: true, wired });
         const t = Date.now();

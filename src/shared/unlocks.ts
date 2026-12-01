@@ -1,9 +1,10 @@
 // What a player gets goes by the nights they've won: a crate of parts for each, a bigger kit,
 // and a bigger wave. (Night by night, it's the map and its quirk that change.) Someone new
 // has saws, levers, wire and wood, and a handful of zombies; with every crate won it's the
-// night's own draft and its whole wave.
+// whole wave. Everyone of a level is offered the same, and whoever picks the same gets the same.
 
-import type { Draft, DraftOffer } from './build/draft';
+import { AMOUNTS } from './amounts';
+import type { Draft, DraftOffer, Pick } from './build/draft';
 import type { ZombieGroupSpec } from './types/day';
 
 /** What each crate holds, in order. */
@@ -18,7 +19,7 @@ export const lockedAt = (level: number): Set<string> => new Set(CRATES.slice(Mat
 export const levelOf = (wins: number): number => Math.max(0, Math.min(MAX_LEVEL, Math.floor(wins)));
 
 /** How much of a night's wave comes, by level. */
-const WAVES = [0.25, 0.35, 0.5, 0.65, 0.8, 1] as const;
+const WAVES = [0.3, 0.4, 0.5, 0.62, 0.76, 1] as const;
 export const waveAt = (level: number): number => WAVES[Math.max(0, Math.min(MAX_LEVEL, level))] as number;
 
 /** A night's wave for a player of this level: fewer of each kind (and no guests for someone new), but always some of what leads it. */
@@ -31,64 +32,94 @@ export function zombiesAt(zombies: readonly ZombieGroupSpec[], level: number): Z
   });
 }
 
-const p = (parts: Record<string, number>, materials?: DraftOffer['materials']): DraftOffer => ({ parts, ...(materials ? { materials } : {}) });
-const m = (materials: DraftOffer['materials']): DraftOffer => ({ materials });
+// ---- the draft: power, what kills, a backup ----------------------------------------------
 
-/** The draft at each level, till they've every part: what they've got, with the newest of it to the fore. */
-const DRAFTS: readonly Draft[] = [
-  {
-    base: { kit: { latch: 3, saw_blade: 6 }, materials: { wire: 28, wood: 30, stone: 0 } },
-    rounds: [
-      [p({ saw_blade: 3 }), p({ saw_blade: 2 }, { wood: 8 })],
-      [p({ saw_blade: 2 }), p({ latch: 1 }, { wood: 8 })],
-      [p({ saw_blade: 2 }, { wire: 6 }), m({ wood: 12 })],
-      [p({ saw_blade: 2 }), p({ saw_blade: 1 }, { wood: 8 })],
-      [m({ wood: 12 }), m({ wire: 12, wood: 4 })],
-    ],
-  },
-  {
-    base: { kit: { latch: 2, pressure_plate: 4, saw_blade: 4 }, materials: { wire: 28, wood: 28, stone: 4 } },
-    rounds: [
-      [p({ spike_floor: 4 }), p({ saw_blade: 3, pressure_plate: 1 })],
-      [p({ pressure_plate: 2, spike_floor: 2 }), p({ latch: 1, saw_blade: 2 })],
-      [p({ saw_blade: 3 }), p({ spike_floor: 4 })],
-      [p({ pressure_plate: 3 }), p({ latch: 1 }, { wood: 8 })],
-      [m({ wood: 10, stone: 5 }), m({ wire: 14, wood: 6 })],
-    ],
-  },
-  {
-    base: { kit: { latch: 2, pressure_plate: 4, battery: 1, saw_blade: 4 }, materials: { wire: 28, wood: 26, stone: 6 } },
-    rounds: [
-      [p({ flame_vent: 1 }), p({ saw_blade: 4 })],
-      [p({ saw_blade: 3, pressure_plate: 1 }), p({ spike_floor: 5 })],
-      [p({ battery: 1, pressure_plate: 1 }), p({ pressure_plate: 3 })],
-      [p({ spike_floor: 4, pressure_plate: 1 }), p({ flame_vent: 1, pressure_plate: 1 })],
-      [m({ wood: 10, stone: 5 }), m({ wire: 14, wood: 6 })],
-    ],
-  },
-  {
-    base: { kit: { latch: 2, pressure_plate: 4, battery: 1, saw_blade: 4 }, materials: { wire: 28, wood: 24, stone: 8 } },
-    rounds: [
-      [p({ saw_blade: 4 }), p({ spike_floor: 5 })],
-      [p({ tesla_coil: 1 }), p({ crusher: 2, pressure_plate: 2 })],
-      [p({ pressure_plate: 3 }), p({ flame_vent: 1 })],
-      [p({ saw_blade: 3, pressure_plate: 1 }), p({ crusher: 2, pressure_plate: 2 })],
-      [m({ wood: 10, stone: 5 }), m({ wire: 14, wood: 6 })],
-    ],
-  },
-  {
-    base: { kit: { latch: 2, pressure_plate: 4, battery: 1, saw_blade: 3 }, materials: { wire: 28, wood: 22, stone: 9 } },
-    rounds: [
-      [p({ saw_blade: 4 }), p({ spike_floor: 5 })],
-      [p({ mortar: 1 }, { stone: 4 }), p({ tesla_coil: 1 })],
-      [p({ latch: 1, delay: 1 }), p({ pressure_plate: 3 })],
-      [p({ saw_blade: 3, pressure_plate: 1 }), p({ spike_floor: 4, pressure_plate: 1 })],
-      [m({ wood: 9, stone: 5 }), m({ wire: 14, wood: 6 })],
-    ],
-  },
+/** What each round asks. */
+export const ASKS = ['How do you power it?', 'What kills them?', "What's your backup?"] as const;
+
+interface Deal {
+  power: readonly string[];
+  kill: readonly string[];
+  /** What's offered after (the one taken to kill with left out). */
+  backup: readonly string[];
+}
+
+/** What's offered at each level; with every part, it goes by the night. */
+const DEALS: readonly (readonly Deal[])[] = [
+  [{ power: ['latch'], kill: ['saw_blade'], backup: ['walls', 'latch', 'saw_blade+'] }],
+  [{ power: ['pressure_plate', 'latch'], kill: ['spike_floor', 'saw_blade'], backup: ['saw_blade', 'spike_floor', 'walls', 'latch'] }],
+  [{ power: ['battery', 'pressure_plate', 'latch'], kill: ['flame_vent', 'spike_floor', 'saw_blade'], backup: ['flame_vent', 'saw_blade', 'spike_floor', 'walls'] }],
+  [{ power: ['battery', 'pressure_plate', 'latch'], kill: ['tesla_coil', 'crusher', 'saw_blade'], backup: ['spike_floor', 'flame_vent', 'walls'] }],
+  [{ power: ['battery', 'pressure_plate', 'latch'], kill: ['mortar', 'tesla_coil', 'spike_floor'], backup: ['delay', 'saw_blade', 'crusher'] }],
+  [
+    { power: ['battery', 'pressure_plate', 'latch'], kill: ['wrecking_ball', 'saw_blade', 'tesla_coil'], backup: ['piston', 'spike_floor', 'flame_vent'] },
+    { power: ['battery', 'pressure_plate', 'latch'], kill: ['flame_vent', 'spike_floor', 'mortar'], backup: ['saw_blade', 'delay', 'crusher'] },
+  ],
 ];
 
-/** A night's draft, for a player of this level (with every part, it's the night's own). */
-export function draftAt(draft: Draft, level: number): Draft {
-  return level >= MAX_LEVEL ? draft : (DRAFTS[Math.max(0, level)] as Draft);
+const p = (type: string, parts: Record<string, number>, materials?: DraftOffer['materials']): DraftOffer => ({ type, parts, ...(materials ? { materials } : {}) });
+
+/** How each way to power it comes. */
+const POWER: Record<string, DraftOffer> = {
+  latch: p('latch', { latch: 2 }),
+  pressure_plate: p('pressure_plate', { pressure_plate: 7 }),
+  battery: p('battery', { battery: 3, latch: 1 }),
+};
+/** How many of each to kill with, before it's evened out (see AMOUNTS), and what it can't do without. */
+const KILL: Record<string, { n: number; plates?: number; stone?: number }> = {
+  saw_blade: { n: 10 },
+  spike_floor: { n: 12 },
+  flame_vent: { n: 3 },
+  crusher: { n: 5, plates: 6 },
+  tesla_coil: { n: 3 },
+  mortar: { n: 2, stone: 10 },
+  wrecking_ball: { n: 3 },
+};
+/** Half as much of it, as a backup. */
+const HALF = 0.5;
+
+function trap(type: string, k: number): DraftOffer {
+  const t = KILL[type] as (typeof KILL)[string];
+  const many = (n: number) => Math.max(1, Math.round(n * k));
+  return { type, parts: { [type]: many(t.n), ...(t.plates ? { pressure_plate: many(t.plates) } : {}) }, ...(t.stone ? { materials: { stone: many(t.stone) } } : {}) };
+}
+
+function backup(type: string, k: number): DraftOffer {
+  if (type === 'walls') return { type, materials: { wood: 16, stone: 8 } };
+  if (type === 'latch') return p(type, { latch: 2 }, { wire: 8 });
+  if (type === 'delay') return p(type, { delay: 2, latch: 1, saw_blade: Math.max(2, Math.round(4 * k)) }, { wire: 8 });
+  if (type === 'piston') return p(type, { piston: 2, saw_blade: Math.max(2, Math.round(4 * k)) }, { wood: 6 });
+  return { ...trap(type.replace('+', ''), k * HALF), type: type.replace('+', '') };
+}
+
+/** A way through the draft, as it's known in AMOUNTS. */
+export const wayOf = (level: number, deal: number, power: string, kill: string, back: string): string => `${level}.${deal}:${power}:${kill}:${back}`;
+
+const BASE: Draft['base'] = { kit: { latch: 1 }, materials: { wire: 32, wood: 28, stone: 4 } };
+
+/** Every way through the draft at a level. */
+export function waysAt(level: number): { deal: number; picks: number[]; way: string }[] {
+  const out: { deal: number; picks: number[]; way: string }[] = [];
+  (DEALS[level] as readonly Deal[]).forEach((d, deal) => {
+    d.power.forEach((pw, i) =>
+      d.kill.forEach((kl, j) => after(d, kl).forEach((bk, l) => out.push({ deal, picks: [i, j, l], way: wayOf(level, deal, pw, kl, bk) }))),
+    );
+  });
+  return out;
+}
+
+const after = (d: Deal, kill: string): string[] => d.backup.filter((t) => t !== kill).slice(0, 3);
+
+/** A night's draft, for a player of this level who's picked this much. How much they get of each is evened out for the whole of what they've picked. */
+export function draftAt(draft: Draft, level: number, picks: readonly Pick[] = []): Draft {
+  const at = Math.max(0, Math.min(MAX_LEVEL, level));
+  const deals = DEALS[at] as readonly Deal[];
+  const deal = (draft.deal ?? 0) % deals.length;
+  const d = deals[deal] as Deal;
+  const pw = d.power[picks[0] ?? -1];
+  const kl = d.kill[picks[1] ?? -1];
+  const backs = after(d, kl ?? '');
+  const bk = backs[picks[2] ?? -1];
+  const k = pw && kl && bk ? (AMOUNTS[wayOf(at, deal, pw, kl, bk)] ?? 1) : 1;
+  return { base: BASE, rounds: [d.power.map((t) => POWER[t] as DraftOffer), d.kill.map((t) => trap(t, k)), backs.map((t) => backup(t, k))], asks: ASKS };
 }

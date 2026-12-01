@@ -105,6 +105,8 @@ export interface Actions {
   sandboxSpawn(where: 'selected' | 'random'): void;
   /** Stop picking the house's tile (after Fight) and go back to building. */
   cancelHouse(): void;
+  /** Pick the house's tile (or another, if it's down). */
+  askHouse(): void;
   /** Raid: switch a part on (a battery). */
   activate(partId: number): void;
   /** Skip the rest of the opening. */
@@ -475,6 +477,7 @@ function createSession() {
       togglePause: noop,
       sandboxSpawn: noop,
       cancelHouse: noop,
+      askHouse: noop,
       activate: noop,
       skipOpening: noop,
       hoverAt: noop,

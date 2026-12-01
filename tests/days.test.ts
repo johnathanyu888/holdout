@@ -1,8 +1,9 @@
+import { playerDay } from '@shared/run';
+import { MAX_LEVEL, draftAt } from '@shared/unlocks';
 import { describe, expect, it } from 'vitest';
 import { PARS, SEEDS } from '@shared/demo/calendar';
 import { FIRST_NIGHT, WAVE_MAX, WEEK, dayForNight, leadsFor, nextNightAt, nightDate, nightNumber, nightWith, setVariant } from '@shared/demo/days';
 import { MAPS, layOut } from '@shared/demo/maps';
-import { draftedKit, withBattery } from '@shared/build/draft';
 import { generateDefence } from '@shared/build/generate';
 import { nextHint, poweredTraps } from '@shared/build/connect';
 import { placePart, placeWires, validate } from '@shared/build/rules';
@@ -78,8 +79,9 @@ describe('the nights', () => {
       expect(d.inlet).not.toEqual({ x: f!.x, y: f!.y });
       for (const o of d.obstacles ?? []) expect(f!.x >= o.x && f!.x < o.x + (o.w ?? 1) && f!.y >= o.y && f!.y < o.y + (o.h ?? 1)).toBe(false);
       for (const z of d.spawns.zombies) expect(zombieDef(z.type)).toBeTruthy();
-      expect(d.draft!.rounds).toHaveLength(5);
-      for (const o of d.draft!.rounds.flat()) for (const t of Object.keys(o.parts ?? {})) expect(hasPartDef(t)).toBe(true);
+      const rounds = draftAt(d.draft!, MAX_LEVEL).rounds;
+      expect(rounds).toHaveLength(3);
+      for (const o of rounds.flat()) for (const t of Object.keys(o.parts ?? {})) expect(hasPartDef(t)).toBe(true);
       // no one repair or clearing takes half the time there is
       expect(Math.max(...(d.obstacles ?? []).map((o) => o.clearSeconds), d.fixtures![0]!.repairSeconds)).toBeLessThan(d.buildSeconds / 2);
     }
@@ -108,14 +110,13 @@ describe('the nights', () => {
     '%s can be held, whoever leads it',
     (_, n) => {
       for (const [v, m] of [
-        [0, 0],
-        [1, 31],
-        [2, 10],
+        [0, [2, 1, 1]],
+        [1, [1, 1, 0]],
+        [2, [0, 1, 1]],
       ] as const) {
         const d = dayForNight(n, v);
         const total = d.spawns.zombies.reduce((a, g) => a + g.count, 0);
-        const k = draftedKit(d.draft!, [0, 1, 2, 3, 4].map((i) => ((m >> i) & 1) as 0 | 1));
-        const day = { ...d, kit: withBattery(k.kit), materials: k.materials };
+        const day = playerDay(d, m, [], []);
         const gen = generateDefence(day, emptyContraption(), total, { exact: true, firstWin: true, wired: true });
         let r = gen.next();
         while (!r.done) r = gen.next();

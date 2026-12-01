@@ -219,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
         session.placingHouse.set(false);
         session.tool.set('select');
       },
+      askHouse: () => session.phase.value === 'build' && this.askHouse(),
       skipOpening: () => this.endOpening(),
       activate: (id) => {
         if (this.raid && !this.raid.done && !session.watching.value) this.raid.sim.activate.push(id);
