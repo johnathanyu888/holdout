@@ -61,7 +61,7 @@ function fakeDb(): Store {
 }
 
 const PICKS: Run['picks'] = [0, 0, 0, 0, 0];
-const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 4, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
+const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 5, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
 const NIGHT = 2;
 /** A build that holds night 2. */
 let good: Contraption;
@@ -408,17 +408,29 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await standing(db, 't2_ann', at(7))).toMatchObject({ streak: 0, lost: 0 });
   });
 
-  it('parts come in crates: one for each night won, or played before, and no raid with more than that', async () => {
+  it('a crate for each night won, and no raid with more than that, or an easier night than theirs', async () => {
     const db = fakeDb();
-    const own = (n: number, r: Run) => run(n, r.build, { level: 0 });
     const lose = run(NIGHT, bad(), { level: 0 });
     expect(await send(db, 'new', { ...lose, level: 1 }, 'end')).toBeNull();
     expect((await play(db, 'new', lose))!.me).toMatchObject({ level: 0, wins: 0 });
-    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 1, opened: 0 }); // the next night, even so
-    expect((await openCrates(db, 't2_new', 9, at(NIGHT + 1))).opened).toBe(1);
-    expect((await play(db, 'new', own(NIGHT + 1, lose)))!.me!.level).toBe(1);
-    expect((await standing(db, 't2_new', at(NIGHT + 2))).level).toBe(2);
-    // what's locked is swapped for what they have, and every part comes in the end
+    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 0, opened: 0 }); // (played isn't won)
+    await db.hSet('user:t2_new', { wins: '2' });
+    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 2 });
+    expect((await openCrates(db, 't2_new', 9, at(NIGHT + 1))).opened).toBe(2);
+    const next = (level: number) => send(db, 'new', { ...lose, night: NIGHT + 1, level }, 'end');
+    expect(await next(1)).toBeNull();
+    expect(await next(3)).toBeNull();
+    expect((await next(2))!.me!.level).toBe(2);
+    // (won tonight as they were, a level down: still theirs to play)
+    await db.hSet('user:t2_new', { [`w${NIGHT + 1}`]: '1' });
+    expect(await next(1)).not.toBeNull();
+    // the wave, the stars and the points go by it
+    const n = (l: number) => dayForRun(run(NIGHT, good, { level: l })).spawns.zombies.reduce((a, z) => a + z.count, 0);
+    for (let l = 1; l <= MAX_LEVEL; l++) expect(n(l)).toBeGreaterThan(n(l - 1));
+    expect(n(0)).toBeLessThanOrEqual(n(MAX_LEVEL) / 2);
+    expect(parSize(NIGHT, 0)).toBeLessThan(parSize(NIGHT));
+    expect(scoreFor({ outcome: 'won', size: 30, seconds: 40 }, 60, 0)).toBeLessThan(scoreFor({ outcome: 'won', size: 30, seconds: 40 }, 60));
+    // only what they've got is offered, and every part comes in the end
     const d = dayForNight(NIGHT).draft!;
     expect(draftAt(d, MAX_LEVEL)).toBe(d);
     for (let l = 0; l < MAX_LEVEL; l++)

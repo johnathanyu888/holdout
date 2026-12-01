@@ -13,7 +13,7 @@ import { emptyContraption } from '@shared/types/build';
 
 const shard = Number(process.env.HOM_SHARD ?? 0);
 const of = Number(process.env.HOM_OF ?? 1);
-const CASES: [number, number][] = [[0, 0], [0, 31], [1, 0], [1, 31], [0, 10], [0, 21]];
+const CASES: [number, number][] = [[0, 0], [0, 31], [1, 0], [1, 31], [0, 10], [0, 21], [1, 10], [1, 21]];
 
 function holds(n: number, house: { x: number; y: number }): boolean {
   for (const [level, mask] of CASES)

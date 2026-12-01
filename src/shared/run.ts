@@ -9,12 +9,12 @@ import { validate } from './build/rules';
 import { dayForNight, parFor, variantOf } from './demo/days';
 import { GRID } from './grid';
 import { type RaidCommand, type SimState, createSim, hasPartDef, step } from './sim';
-import { MAX_LEVEL, draftAt, lockedAt } from './unlocks';
+import { MAX_LEVEL, draftAt, lockedAt, waveAt, zombiesAt } from './unlocks';
 import { ballChain } from './sim/parts/wrecking_ball';
 import type { Contraption, PlacedPart, Rot } from './types/build';
 import type { DayConfig } from './types/day';
 
-export const RUN_VERSION = 4;
+export const RUN_VERSION = 5;
 
 /** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
 export interface RunInput {
@@ -63,6 +63,7 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
   });
   day.kit = lockedAt(level).has('battery') ? k.kit : withBattery(k.kit);
   day.materials = k.materials;
+  day.spawns = { ...day.spawns, zombies: zombiesAt(day.spawns.zombies, level) };
   day.obstacles = (day.obstacles ?? []).filter((_, i) => !cleared.includes(i));
   (day.fixtures ?? []).forEach((f, i) => (f.broken = f.broken && !repaired.includes(i)));
   return day;
@@ -220,20 +221,20 @@ export function buildHash(run: Run): string {
 
 // ---- how well ---------------------------------------------------------------------
 
-/** How big the veteran's build is on this night: what three stars have to beat. */
-export const parSize = (night: number): number => parFor(night);
+/** How big the veteran's build is on this night (less, for a smaller wave): what three stars have to beat. */
+export const parSize = (night: number, level = MAX_LEVEL): number => Math.round(parFor(night) * (0.35 + 0.65 * waveAt(level)));
 /** Two stars: no bigger than this. */
 export const twoStarSize = (par: number): number => Math.round(par * 1.25);
 
 /** 0 lost; 1 held; 2 held with a small build; 3 with one smaller than the veteran's. */
-export function starsFor(night: number, outcome: 'won' | 'lost', size: number): 0 | 1 | 2 | 3 {
+export function starsFor(night: number, outcome: 'won' | 'lost', size: number, level = MAX_LEVEL): 0 | 1 | 2 | 3 {
   if (outcome !== 'won') return 0;
-  const par = parSize(night);
+  const par = parSize(night, level);
   return size < par ? 3 : size <= twoStarSize(par) ? 2 : 1;
 }
 
-/** Points for a night held (Build of the Day goes to the most): a small build, a short raid, time to spare. */
-export function scoreFor(r: { outcome: 'won' | 'lost'; size: number; seconds: number }, left: number): number {
+/** Points for a night held (Build of the Day goes to the most): a small build, a short raid, time to spare, and more for a bigger wave. */
+export function scoreFor(r: { outcome: 'won' | 'lost'; size: number; seconds: number }, left: number, level = MAX_LEVEL): number {
   if (r.outcome !== 'won') return 0;
-  return Math.max(1, Math.round(2000 - 12 * r.size - 8 * r.seconds + left / 2));
+  return Math.max(1, Math.round((2000 - 12 * r.size - 8 * r.seconds + left / 2) * (0.5 + 0.5 * waveAt(level))));
 }

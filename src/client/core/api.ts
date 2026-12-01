@@ -219,11 +219,11 @@ class MockApi implements ApiClient {
     const res = playRun(r.run);
     if (r.stage === 'end') {
       if (res.outcome === 'won') local.save('win', r.run);
-      const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size);
+      const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size, r.run.level);
       const wins = this.me.wins + (res.outcome === 'won' && !this.me.won ? 1 : 0);
       const gain = Math.max(0, stars - this.me.tonight);
-      this.me = { ...this.me, wins, level: levelOf(wins, 0), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
-      if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left), size: res.size, seconds: res.seconds, me: true };
+      this.me = { ...this.me, wins, level: levelOf(wins), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
+      if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left, r.run.level), size: res.size, seconds: res.seconds, me: true };
     }
     this.keep();
     return { ok: true, first, me: this.me };
@@ -246,7 +246,7 @@ class MockApi implements ApiClient {
       spawned: s.result.spawned,
       size: s.result.size,
       seconds: s.result.seconds,
-      stars: starsFor(s.run.night, s.result.outcome, s.result.size),
+      stars: starsFor(s.run.night, s.result.outcome, s.result.size, s.run.level),
       beaten: this.standing(s),
     }));
     return { ok: true, items };
@@ -337,7 +337,7 @@ class MockApi implements ApiClient {
     const won = r.outcome === 'won' && r.size <= targetOf(saved.result.size, isImproved(run.build, saved.run.build));
     const was = this.tries.get(id);
     const first = !was || (!was.done && stage === 'end');
-    if (first) this.tries.set(id, { won, size: r.size, score: scoreFor(r, run.left), done: stage === 'end' });
+    if (first) this.tries.set(id, { won, size: r.size, score: scoreFor(r, run.left, run.level), done: stage === 'end' });
     let duel: BeatResponse['duel'];
     if (stage === 'end' && first && this.record.open.some((x) => x.id === id)) {
       const streak = won ? this.record.streak + 1 : 0;

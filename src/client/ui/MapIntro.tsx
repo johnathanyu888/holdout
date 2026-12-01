@@ -1,7 +1,7 @@
 // The introduction to a night's map: seen whole, from high up, with its name at the bottom left
 // and the place's own weather blowing through. A tap skips it.
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { SceneName } from '@shared/types/day';
 import { sfx } from '../core/audio';
 import { session } from '../core/session';
@@ -359,6 +359,10 @@ function blow(el: HTMLCanvasElement, scene: SceneName): () => void {
   };
 }
 
+/** When the zombies start being counted, and how long it takes (ms). */
+const COUNT_AT = 2450;
+const COUNT_MS = 750;
+
 export function MapIntro() {
   const ref = useRef<HTMLCanvasElement>(null);
   const { day } = session;
@@ -380,10 +384,25 @@ export function MapIntro() {
     return () => thuds.forEach(clearTimeout);
   }, []);
   const zombies = day.spawns.zombies.reduce((n, g) => n + g.count, 0);
+  // (they're counted up as the line comes in)
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    const from = performance.now() + COUNT_AT;
+    const tick = (now: number) => {
+      const k = Math.max(0, Math.min(1, (now - from) / COUNT_MS));
+      setShown(Math.round(zombies * (1 - (1 - k) ** 2)));
+      if (k < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [zombies]);
   return (
     <div class={`map-intro at-${scene}`} role="button" tabIndex={0} aria-label="Skip" style={{ animationDelay: `${INTRO_MS - OUT_MS}ms`, animationDuration: `${OUT_MS}ms` }} onClick={() => session.actions.skipOpening()}>
       <div class="map-intro-words" ref={words}>
-        <span>{PLACE_NAME[scene]}</span>
+        <span>
+          <i>{PLACE_NAME[scene]}</i>
+        </span>
         <b aria-label={day.mutationName}>
           {day.mutationName.split(' ').map((word, w, all) => {
             const from = all.slice(0, w).reduce((k, q) => k + q.length + 1, 0);
@@ -399,7 +418,10 @@ export function MapIntro() {
           })}
         </b>
         <em>
-          Night {session.night}, {zombies} zombies
+          <i>Night {session.night}</i>
+          <i>
+            <s>{shown}</s> zombies
+          </i>
         </em>
       </div>
       <canvas ref={ref} />

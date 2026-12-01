@@ -193,6 +193,7 @@ function createSession() {
     for (const [t, n] of Object.entries(kitBonus.value)) k.kit[t] = (k.kit[t] ?? 0) + n;
     day.kit = k.kit;
     day.materials = k.materials;
+    day.spawns = k.spawns;
   };
   applyKit();
   draftPicks.subscribe(applyKit);

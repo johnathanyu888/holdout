@@ -780,6 +780,7 @@ function Tray() {
   const itemGroups = groups.filter((g) => g.name !== 'Tools');
   const [view, setView] = useState<string>(itemGroups[0]?.name ?? 'Power');
   const [tabErr, setTabErr] = useState<{ tab: string; n: number } | null>(null);
+  const wide = useWide();
   const guidedGroup = coach?.step.slot ? slotGroupOf(coach.step.slot) : null;
   const pickTab = (v: string) => {
     // the guide wants something in another category: say so, don't switch
@@ -835,7 +836,7 @@ function Tray() {
 
           </div>
         )}
-        <div class="tray v2" role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
+        <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
           {session.mode === 'demo' && (
             <button class="tray-parts" onClick={() => session.partsOpen.set(true)}>
               <IconParts />
@@ -844,7 +845,7 @@ function Tray() {
           )}
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
-            <div class="tray-tabs" role="tablist" aria-label="Show items">
+            <div class="tray-tabs" hidden={wide} role="tablist" aria-label="Show items">
               {itemGroups.map((g) => g.name).map((v) => (
                 <button
                   key={`${v}${tabErr?.tab === v ? tabErr.n : ''}`}
@@ -858,11 +859,12 @@ function Tray() {
               ))}
             </div>
             {/* keyed by the view, so switching tabs plays the slide-in */}
-            <div class="tray-strip" key={view} ref={stripRef} onWheel={onStripWheel}>
+            <div class="tray-strip" key={wide ? 'all' : view} ref={stripRef} onWheel={onStripWheel}>
               {itemGroups
-                .filter((g) => g.name === view)
+                .filter((g) => wide || g.name === view)
                 .map((g) => (
                   <div class={`strip-group g-${g.name.toLowerCase()}`} key={g.name}>
+                    {wide && <b class="strip-name">{g.name}</b>}
                     <div class="strip-slots">{g.ids.map(btn)}</div>
                   </div>
                 ))}
@@ -1305,6 +1307,19 @@ function useScreen(): string {
     return () => window.removeEventListener('resize', on);
   }, []);
   return s;
+}
+
+/** A big screen: the item bar has room for every category at once. */
+const WIDE = '(min-width: 1000px) and (min-height: 521px)';
+function useWide(): boolean {
+  const [on, set] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const m = window.matchMedia(WIDE);
+    const go = () => set(m.matches);
+    m.addEventListener('change', go);
+    return () => m.removeEventListener('change', go);
+  }, []);
+  return on;
 }
 
 /** Places a floating card above (or below, near the top) a screen anchor, kept on screen. */
@@ -2094,7 +2109,7 @@ function Won({ r }: { r: RaidResult }) {
   const beat = !!target && r.size !== undefined && r.size <= goal;
   const demo = session.mode === 'demo';
   const own = demo && !seen && !target;
-  const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left) : null;
+  const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
   return (
     <div class="bf">
       {/* (for a win of the player's own, not one they're watching) */}
@@ -2108,7 +2123,7 @@ function Won({ r }: { r: RaidResult }) {
           NIGHT {session.night} {seen ? 'WON' : 'SURVIVED'}
         </div>
         <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
-        {demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size))}
+        {demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size, r.run.level))}
         {own && <NextStar />}
         {own && !session.trial && r.run && (
           <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
@@ -2624,7 +2639,7 @@ function StarGoal() {
   if (session.mode !== 'demo') return null;
   return (
     <>
-      <span class="goal">3 stars: under {parSize(session.night)} pieces</span>
+      <span class="goal">3 stars: under {parSize(session.night, session.level)} pieces</span>
       {!session.trial && me && !me.tried && !session.peeked && <span class="goal">First try counts</span>}
     </>
   );
@@ -2634,8 +2649,8 @@ function StarGoal() {
 function NextStar() {
   const r = session.result.value;
   if (!r?.run || r.size === undefined) return null;
-  const par = parSize(r.run.night);
-  const n = starsFor(r.run.night, 'won', r.size);
+  const par = parSize(r.run.night, r.run.level);
+  const n = starsFor(r.run.night, 'won', r.size, r.run.level);
   if (n === 3) return null;
   return <p class="bf-line">{n === 2 ? `Under ${par} pieces for 3 stars` : `${twoStarSize(par)} pieces or fewer for 2 stars`}</p>;
 }
@@ -2806,7 +2821,7 @@ function Versus(p: { w: WatchItem; saved: SavedRun | undefined; improve: boolean
   const lost = b.tries ? Math.round(((b.tries - b.n) / b.tries) * 100) : 0;
   const used = new Map<string, number>();
   for (const q of saved?.run.build.parts ?? []) used.set(q.type, (used.get(q.type) ?? 0) + 1);
-  const points = saved ? scoreFor(saved.result, saved.run.left) : null;
+  const points = saved ? scoreFor(saved.result, saved.run.left, saved.run.level) : null;
   return (
     <>
       <div class="vs">
