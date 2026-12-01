@@ -16,6 +16,6 @@ export function fixtureAt(day: DayConfig, x: number, y: number): number {
 /** Working (repaired) machines as parts. */
 export function workingFixtures(day: DayConfig): PlacedPart[] {
   return (day.fixtures ?? []).flatMap((f, i) =>
-    f.broken ? [] : [{ id: FIXTURE_ID_BASE + i, type: f.type, x: f.x, y: f.y, rot: f.rot }],
+    f.broken ? [] : [{ id: FIXTURE_ID_BASE + i, type: f.type, x: f.x, y: f.y, rot: f.rot, ...(f.config ? { config: { ...f.config } } : {}) }],
   );
 }

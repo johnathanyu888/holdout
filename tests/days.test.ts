@@ -7,7 +7,7 @@ import { generateDefence } from '@shared/build/generate';
 import { nextHint, poweredTraps } from '@shared/build/connect';
 import { placePart, placeWires, validate } from '@shared/build/rules';
 import { GRID } from '@shared/grid';
-import { buildSchedule, createSim, hasPartDef, step } from '@shared/sim';
+import { buildSchedule, createSim, hasPartDef, spawnZombie, step } from '@shared/sim';
 import { zombieDef } from '@shared/sim/core/registry';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
@@ -66,16 +66,42 @@ describe('the nights', () => {
           used.add(`${x},${y}`);
         };
         take(l.inlet.x, l.inlet.y);
-        take(l.coil.x, l.coil.y);
         for (const o of l.obstacles) for (let i = 0; i < (o.w ?? 1); i++) for (let j = 0; j < (o.h ?? 1); j++) take(o.x + i, o.y + j);
       }
+    expect(new Set(CAL.map((n) => dayForNight(n, 1).fixtures![0]!.type)).size).toBe(7);
     for (const n of CAL) {
       const d = dayForNight(n, 1);
+      // one broken machine, the place's own, on a free tile
+      const [f, ...more] = d.fixtures!;
+      expect(more).toEqual([]);
+      expect(hasPartDef(f!.type) && f!.broken).toBe(true);
+      expect(d.inlet).not.toEqual({ x: f!.x, y: f!.y });
+      for (const o of d.obstacles ?? []) expect(f!.x >= o.x && f!.x < o.x + (o.w ?? 1) && f!.y >= o.y && f!.y < o.y + (o.h ?? 1)).toBe(false);
       for (const z of d.spawns.zombies) expect(zombieDef(z.type)).toBeTruthy();
       expect(d.draft!.rounds).toHaveLength(5);
       for (const o of d.draft!.rounds.flat()) for (const t of Object.keys(o.parts ?? {})) expect(hasPartDef(t)).toBe(true);
       // no one repair or clearing takes half the time there is
       expect(Math.max(...(d.obstacles ?? []).map((o) => o.clearSeconds), d.fixtures![0]!.repairSeconds)).toBeLessThan(d.buildSeconds / 2);
+    }
+  });
+  it('the machine of each place, repaired, hurts what comes near it (and the ones on the floor are walked over)', () => {
+    for (let n = 1; n <= 7; n++) {
+      const d = dayForNight(n, 0);
+      const f = { ...d.fixtures![0]!, x: 8, y: 8, rot: 0 as const, broken: false };
+      const day: DayConfig = { ...d, quirk: undefined, obstacles: [], inlet: { x: 1, y: 1 }, fixtures: [f] };
+      const c: Contraption = { ...emptyContraption(), house: { x: 13, y: 13 }, parts: [{ id: 1, type: f.type === 'crusher' ? 'pressure_plate' : 'latch', x: 8, y: 9, rot: 0, config: { on: 1 } }], nextId: 2 };
+      const st = createSim(day, c, { schedule: [] });
+      const on = !['saw_blade', 'spike_floor', 'crusher'].includes(f.type);
+      expect(st.wallHp[8 * GRID + 8]! > 0, f.type).toBe(on);
+      const z = spawnZombie(st, 'shambler', 8, 8);
+      for (let i = 0; i < 80 && !z.dead; i++) {
+        // (stood on it, beside it, or on its plate, whichever it needs)
+        z.ext.enter = 0;
+        z.x = f.type === 'flame_vent' || f.type === 'wrecking_ball' || f.type === 'tesla_coil' ? 9.6 : f.type === 'mortar' ? 11.5 : 8.5;
+        z.y = f.type === 'crusher' && i % 30 < 12 ? 9.5 : 8.5;
+        step(st);
+      }
+      expect(z.hp, f.type).toBeLessThan(z.maxHp);
     }
   });
   it.each(SOME.map((n) => [dayForNight(n, 0).mutationName, n] as const))(

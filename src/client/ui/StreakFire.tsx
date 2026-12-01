@@ -218,8 +218,9 @@ export function StreakFire() {
   const phase = useObs(session.phase);
   const ref = useRef<HTMLCanvasElement>(null);
   const since = useRef(0);
-  const due = !!up && phase === 'result';
-  // (the win's seen first)
+  const voting = useObs(session.voting);
+  const due = !!up && !voting && phase === 'result';
+  // (the win's seen first, and the vote)
   const [on, setOn] = useState(false);
   useEffect(() => {
     if (!due) return setOn(false);

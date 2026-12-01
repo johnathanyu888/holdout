@@ -132,8 +132,8 @@ export interface Beaten {
   /** How many tried, and how many beat it (held with the same kit and fewer pieces). */
   tries: number;
   n: number;
-  /** The record: the fewest pieces it's been beaten with. */
-  best: { by: string; size: number } | null;
+  /** The best of those who beat it, by points. */
+  best: { by: string; size: number; score: number } | null;
   /** The player's own first try, if it's spent. */
   mine?: 'won' | 'lost';
 }

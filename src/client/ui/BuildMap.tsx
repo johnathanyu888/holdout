@@ -1,138 +1,199 @@
 // A picture of a build on its night's lawn, drawn from the saved run (nothing's stored but the
-// build): the ground, rocks and trees, wires, walls, parts and the house.
+// build) with the game's own textures: the place's ground and trees, and every part, wire and wall
+// as it stands in the game.
 
 import { useEffect, useRef } from 'preact/hooks';
-import { workingFixtures } from '@shared/build/fixtures';
-import { GRID } from '@shared/grid';
+import { GRID, LAWN_END, LAWN_ORIGIN, LAWN_PX, MAP_PX, TILE, key } from '@shared/grid';
 import { type Run, dayForRun } from '@shared/run';
-import { icon } from './icons';
+import type { Obstacle } from '@shared/types/day';
+import { ASSET_FILES, FAR_SCALE, JOIN_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
+import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
-const GROUND: Record<string, [string, string]> = {
-  meadow: ['#6fa04a', '#679844'],
-  orchard: ['#b9a04a', '#ae9542'],
-  graveyard: ['#5c6b52', '#55644c'],
-  canyon: ['#c98a58', '#c0814f'],
-  snow: ['#dfe9f0', '#d3dfe8'],
-  swamp: ['#56683f', '#4f6139'],
-  blight: ['#5b4a78', '#54436f'],
-};
-const T = 32;
+/** Parts whose sprite in the game is put together from pieces. */
+const WHOLE: Record<string, string> = { piston: 'piston_icon', wrecking_ball: 'wrecking_ball_icon', spike_floor: 'spike_floor' };
 
-const pics = new Map<string, Promise<HTMLImageElement>>();
-function pic(name: string): Promise<HTMLImageElement> {
-  let p = pics.get(name);
+interface Frame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const pics = new Map<string, Promise<HTMLImageElement | null>>();
+function pic(src: string): Promise<HTMLImageElement | null> {
+  let p = pics.get(src);
   if (!p) {
     p = new Promise((ok) => {
       const im = new Image();
-      im.onload = im.onerror = () => ok(im);
-      im.src = icon(name).replace('_icon', '');
+      im.onload = () => ok(im);
+      im.onerror = () => ok(null);
+      im.src = src;
     });
-    pics.set(name, p);
+    pics.set(src, p);
   }
   return p;
 }
 
-async function draw(g: CanvasRenderingContext2D, run: Run, live: () => boolean): Promise<void> {
-  const day = dayForRun(run);
-  const scene = day.scene ?? 'meadow';
-  const [a, b] = GROUND[scene] as [string, string];
+interface Atlas {
+  im: HTMLImageElement;
+  frames: Map<string, Frame>;
+}
+const atlases = new Map<string, Promise<Atlas | null>>();
+function atlas(name: 'parts' | 'structures'): Promise<Atlas | null> {
+  let a = atlases.get(name);
+  if (!a) {
+    const file = ASSET_FILES[name];
+    a = Promise.all([pic(file.image), fetch(file.json).then((r) => r.json() as Promise<{ frames: Record<string, { frame: Frame }> }>)])
+      .then(([im, j]) => (im ? { im, frames: new Map(Object.entries(j.frames).map(([k, v]) => [k, v.frame])) } : null))
+      .catch(() => null);
+    atlases.set(name, a);
+  }
+  return a;
+}
+
+type G = CanvasRenderingContext2D;
+
+// ---- the meadow's own trees and rocks, which the game draws in code (see render/entities.ts)
+
+function disc(g: G, x: number, y: number, rx: number, ry: number, fill: string, alpha = 1): void {
+  g.globalAlpha = alpha;
+  g.fillStyle = fill;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 1;
+}
+
+function meadowTree(g: G, cx: number, cy: number, w: number, h: number, seed: number): void {
+  const R = Math.min(w, h) * TILE * 0.44;
+  const lobes = w * h >= 4 ? 9 : 7;
+  const turn = (seed % 3) * 0.7;
+  disc(g, cx + R * 0.12, cy + R * 0.18, R * 1.02, R * 1.02, '#000', 0.3);
+  const ring = (r: number, lr: number, col: string, dx = 0, dy = 0) => {
+    for (let i = 0; i < lobes; i++) {
+      const a = turn + (i / lobes) * Math.PI * 2;
+      disc(g, cx + dx + Math.cos(a) * r, cy + dy + Math.sin(a) * r, lr, lr, col);
+    }
+    disc(g, cx + dx, cy + dy, r, r, col);
+  };
+  ring(R * 0.62, R * 0.4, '#2f5a24');
+  ring(R * 0.46, R * 0.34, '#3f7a2e', -R * 0.06, -R * 0.06);
+  ring(R * 0.26, R * 0.26, '#5a9a3a', -R * 0.16, -R * 0.16);
+  disc(g, cx - R * 0.3, cy - R * 0.32, R * 0.14, R * 0.14, '#7cbf52', 0.8);
+}
+
+function meadowRock(g: G, cx: number, cy: number, w: number, h: number): void {
+  const big = w * h > 1;
+  const rx = w * TILE * (big ? 0.4 : 0.42);
+  const ry = h * TILE * (big ? 0.38 : 0.36);
+  disc(g, cx + rx * 0.08, cy + ry * 0.3, rx * 1.02, ry * 0.88, '#000', 0.28);
+  disc(g, cx, cy, rx, ry, '#5d5a55');
+  disc(g, cx - rx * 0.07, cy - ry * 0.13, rx * 0.85, ry * 0.82, '#76726b');
+  disc(g, cx - rx * 0.25, cy - ry * 0.35, rx * 0.48, ry * 0.4, '#8f8a82');
+  disc(g, cx + rx * 0.42, cy + ry * 0.22, rx * 0.32, ry * 0.25, '#6a6660');
+}
+
+/** What's shown: the build and a tile and a half round it, in the picture's own shape (world px). */
+function viewOf(run: Run, ratio: number): { x: number; y: number; w: number; h: number } {
   const c = run.build;
-  const names = new Set(['home', 'power_inlet', ...c.parts.map((p) => p.type), ...(day.fixtures ?? []).map((f) => f.type)]);
-  const got = new Map<string, HTMLImageElement>();
-  await Promise.all([...names].map(async (n) => got.set(n, await pic(n))));
-  if (!live()) return;
-  // close in on the build (a tile and a half round it), in the picture's own shape
   const all = [...c.parts, ...c.wires, ...c.walls, ...(c.house ? [c.house] : [])];
   const xs = all.map((t) => t.x);
   const ys = all.map((t) => t.y);
-  const m = 1.5;
-  let x0 = Math.min(...xs) - m;
-  let y0 = Math.min(...ys) - m;
-  let w0 = Math.max(...xs) + 1 + m - x0;
-  let h0 = Math.max(...ys) + 1 + m - y0;
-  const ratio = g.canvas.width / g.canvas.height;
-  if (w0 / h0 < ratio) {
-    x0 -= (h0 * ratio - w0) / 2;
-    w0 = h0 * ratio;
+  const m = 1.5 * TILE;
+  let x = LAWN_ORIGIN + Math.min(...xs) * TILE - m;
+  let y = LAWN_ORIGIN + Math.min(...ys) * TILE - m;
+  let w = LAWN_ORIGIN + (Math.max(...xs) + 1) * TILE + m - x;
+  let h = LAWN_ORIGIN + (Math.max(...ys) + 1) * TILE + m - y;
+  if (w / h < ratio) {
+    x -= (h * ratio - w) / 2;
+    w = h * ratio;
   } else {
-    y0 -= (w0 / ratio - h0) / 2;
-    h0 = w0 / ratio;
+    y -= (w / ratio - h) / 2;
+    h = w / ratio;
   }
-  // (kept on the lawn, if it fits on it)
-  const keep = (at: number, size: number) => (size >= GRID ? (GRID - size) / 2 : Math.max(0, Math.min(GRID - size, at)));
-  x0 = keep(x0, w0);
-  y0 = keep(y0, h0);
-  const k = g.canvas.width / (w0 * T);
+  // (kept on the lawn, if it fits on it, or else on the map)
+  const keep = (at: number, size: number) =>
+    size <= LAWN_PX ? Math.max(LAWN_ORIGIN, Math.min(LAWN_END - size, at)) : size <= MAP_PX ? Math.max(0, Math.min(MAP_PX - size, at)) : (MAP_PX - size) / 2;
+  return { x: keep(x, w), y: keep(y, h), w, h };
+}
+
+async function draw(g: G, run: Run, live: () => boolean): Promise<void> {
+  const day = dayForRun(run);
+  const scene = day.scene ?? 'meadow';
+  const c = run.build;
+  const v = viewOf(run, g.canvas.width / g.canvas.height);
+  const seen = (k: { x: number; y: number; width: number; height: number }, scale = MAP_SCALE) => k.x < v.x + v.w && k.y < v.y + v.h && k.x + k.width / scale > v.x && k.y + k.height / scale > v.y;
+  const ground = mapChunks(scene).filter((k) => seen(k));
+  const trees = canopyChunks(scene).filter((k) => seen(k));
+  // (past the map's edge, the woods round it)
+  const woods = v.x < 0 || v.y < 0 || v.x + v.w > MAP_PX || v.y + v.h > MAP_PX ? farChunks(scene).filter((k) => seen(k, FAR_SCALE)) : [];
+  const [parts, structures, groundPics, treePics, woodPics] = await Promise.all([
+    atlas('parts'),
+    atlas('structures'),
+    Promise.all(ground.map((k) => pic(k.file))),
+    Promise.all(trees.map((k) => pic(k.file))),
+    Promise.all(woods.map((k) => pic(k.file))),
+  ]);
+  if (!live() || !parts || !structures) return;
+  const k = g.canvas.width / v.w;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#12171e';
   g.fillRect(0, 0, g.canvas.width, g.canvas.height);
-  g.setTransform(k, 0, 0, k, -x0 * T * k, -y0 * T * k);
-  for (let y = -8; y < GRID + 8; y++)
-    for (let x = -8; x < GRID + 8; x++) {
-      g.fillStyle = (x + y) & 1 ? a : b;
-      g.fillRect(x * T, y * T, T, T);
-    }
-  // off the lawn, darker
-  g.fillStyle = 'rgba(8, 12, 16, 0.5)';
-  g.beginPath();
-  g.rect(-8 * T, -8 * T, (GRID + 16) * T, (GRID + 16) * T);
-  g.rect(0, 0, GRID * T, GRID * T);
-  g.fill('evenodd');
-  const at = (n: string, x: number, y: number, size = 1.15, rot = 0, dim = 1) => {
-    const im = got.get(n);
-    if (!im?.naturalWidth) return;
+  g.setTransform(k, 0, 0, k, -v.x * k, -v.y * k);
+  g.imageSmoothingQuality = 'high';
+  woods.forEach((ch, i) => {
+    const im = woodPics[i];
+    if (im) g.drawImage(im, ch.x, ch.y, ch.width / FAR_SCALE, ch.height / FAR_SCALE);
+  });
+  ground.forEach((ch, i) => {
+    const im = groundPics[i];
+    if (im) g.drawImage(im, ch.x, ch.y, ch.width / MAP_SCALE, ch.height / MAP_SCALE);
+  });
+  const sprite = (a: Atlas, frame: string, x: number, y: number, scale: number, turns = 0, dim = 1, tilt = 0) => {
+    const f = a.frames.get(frame);
+    if (!f) return;
     g.save();
     g.globalAlpha = dim;
-    g.translate((x + 0.5) * T, (y + 0.5) * T);
-    g.rotate((rot * Math.PI) / 2);
-    g.drawImage(im, (-T * size) / 2, (-T * size) / 2, T * size, T * size);
+    g.translate(x, y);
+    g.rotate(((turns * 90 + tilt) * Math.PI) / 180);
+    g.drawImage(a.im, f.x, f.y, f.w, f.h, (-f.w * scale) / 2, (-f.h * scale) / 2, f.w * scale, f.h * scale);
     g.restore();
   };
-  const round = (x: number, y: number, w: number, h: number, r: number, fill: string) => {
-    g.fillStyle = fill;
-    g.strokeStyle = '#25282c';
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.roundRect(x, y, w, h, r);
-    g.fill();
-    g.stroke();
+  const mid = (t: number) => LAWN_ORIGIN + (t + 0.5) * TILE;
+  const part = (type: string, x: number, y: number, rot: number, dim = 1, tilt = 0) => sprite(parts, WHOLE[type] ?? type, mid(x), mid(y), PART_SCALE, rot, dim, tilt);
+
+  // wires, joined to each other and to what they run into
+  const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < GRID && y < GRID;
+  const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
+  const ends = [...c.parts, ...(day.fixtures ?? []), day.inlet];
+  const linked = new Set([...wires, ...ends.map((p) => key(p.x, p.y))]);
+  for (const t of ends)
+    for (const [dx, dy, turns] of [[-1, 0, 0], [0, -1, 1], [1, 0, 2], [0, 1, 3]] as const)
+      if (inGrid(t.x + dx, t.y + dy) && wires.has(key(t.x + dx, t.y + dy))) sprite(parts, 'wire_end', mid(t.x), mid(t.y), JOIN_SCALE, turns);
+  for (const w of c.wires) {
+    const { frame, turns } = wireSprite(maskOf(w.x, w.y, (x, y) => inGrid(x, y) && linked.has(key(x, y))));
+    sprite(parts, frame, mid(w.x), mid(w.y), JOIN_SCALE, turns);
+  }
+  const walls = new Set(c.walls.map((w) => key(w.x, w.y)));
+  for (const w of c.walls) sprite(parts, wallSprite(w.material, maskOf(w.x, w.y, (x, y) => inGrid(x, y) && walls.has(key(x, y))), w.x, w.y), mid(w.x), mid(w.y), JOIN_SCALE);
+  const block = (o: Obstacle) => {
+    const w = o.w ?? 1;
+    const h = o.h ?? 1;
+    const x = LAWN_ORIGIN + (o.x + w / 2) * TILE;
+    const y = LAWN_ORIGIN + (o.y + h / 2) * TILE + 2;
+    const seed = o.x * 7 + o.y * 13 + w * 5;
+    if (scene === 'meadow') o.type === 'tree' ? meadowTree(g, x, y, w, h, seed) : meadowRock(g, x, y, w, h);
+    else sprite(structures, o.type === 'tree' ? `obs_${scene}_tree` : `obs_${scene}_rock_${w}x${h}`, x, y, (o.type === 'tree' ? Math.min(w, h) : 1) * SPRITE_SCALE);
   };
-  for (const o of day.obstacles ?? []) {
-    const w = (o.w ?? 1) * T;
-    const h = (o.h ?? 1) * T;
-    if (o.type === 'rock') round(o.x * T + 3, o.y * T + 4, w - 6, h - 8, 12, '#9a9fa3');
-    else {
-      g.fillStyle = scene === 'orchard' ? '#d0752f' : scene === 'snow' ? '#6f93a5' : scene === 'blight' ? '#a04a8e' : '#3f7a3c';
-      g.strokeStyle = '#25282c';
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.arc(o.x * T + w / 2, o.y * T + h / 2, Math.min(w, h) * 0.46, 0, 7);
-      g.fill();
-      g.stroke();
-    }
-  }
-  // wires: joined to each other and to what they touch
-  const wires = new Set(c.wires.map((w) => w.y * GRID + w.x));
-  const ends = new Set([...c.parts, ...workingFixtures(day), day.inlet].map((p) => p.y * GRID + p.x));
-  for (const [width, colour] of [[10, '#25282c'], [5.5, '#d9823b']] as const) {
-    g.strokeStyle = colour;
-    g.lineWidth = width;
-    g.lineCap = 'round';
-    for (const w of c.wires)
-      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
-        const k = (w.y + dy) * GRID + w.x + dx;
-        const join = wires.has(k) || ends.has(k);
-        g.beginPath();
-        g.moveTo((w.x + 0.5) * T, (w.y + 0.5) * T);
-        g.lineTo((w.x + 0.5 + (join ? dx * 0.5 : 0)) * T, (w.y + 0.5 + (join ? dy * 0.5 : 0)) * T);
-        g.stroke();
-      }
-  }
-  for (const w of c.walls) round(w.x * T + 2, w.y * T + 2, T - 4, T - 4, 5, w.material === 'wood' ? '#a8723c' : '#98a0a8');
-  at('power_inlet', day.inlet.x, day.inlet.y);
-  for (const f of day.fixtures ?? []) at(f.type, f.x, f.y, 1.15, f.rot, f.broken ? 0.4 : 1);
-  for (const p of c.parts) at(p.type, p.x, p.y, 1.15, p.rot);
-  if (c.house) at('home', c.house.x, c.house.y, 1.4);
+  for (const o of day.obstacles ?? []) block(o);
+  sprite(structures, 'power_inlet', mid(day.inlet.x), mid(day.inlet.y), PART_SCALE);
+  for (const f of day.fixtures ?? []) part(f.type, f.x, f.y, f.rot, f.broken ? 0.5 : 1, f.broken ? -8 : 0);
+  for (const p of [...c.parts].sort((a, b) => a.y - b.y)) part(p.type, p.x, p.y, p.rot);
+  if (c.house) sprite(structures, 'home', mid(c.house.x), mid(c.house.y), PART_SCALE);
+  trees.forEach((ch, i) => {
+    const im = treePics[i];
+    if (im) g.drawImage(im, ch.x, ch.y, ch.width / MAP_SCALE, ch.height / MAP_SCALE);
+  });
 }
 
 export function BuildMap(p: { run: Run }) {

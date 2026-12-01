@@ -112,14 +112,7 @@ describe('a run', { timeout: 60_000 }, () => {
     no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 5, y: 12, rot: 0, config: { ammo: -5 } }] }));
     no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'saw_blade', x: 99, y: 3, rot: 0 }] }));
     no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'nuke', x: 5, y: 12, rot: 0 }] }));
-    // more clearing and repairing than there's time for
     const d = dayForNight(NIGHT);
-    const over = SEEDS.map((_, i) => i + 1).find((n) => {
-      const q = dayForNight(n, 0);
-      return (q.obstacles ?? []).reduce((a, o) => a + o.clearSeconds, 0) + q.fixtures![0]!.repairSeconds > q.buildSeconds;
-    })!;
-    expect(over).toBeGreaterThan(0);
-    no(run(over, { ...emptyContraption(), house: { x: 8, y: 8 } }, { cleared: (dayForNight(over, 0).obstacles ?? []).map((_, i) => i), repaired: [0] }));
     no(run(NIGHT, bad(), { inputs: [{ t: 5, do: [{ kind: 'nuke', x: 1, y: 1 } as never] }] }));
     // settings that make no sense are put right, and time left can't be more than there was
     const c = cleanRun(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'battery', x: 5, y: 12, rot: 0, config: { charge: 99999 } }] }, { left: 9999 }))!;

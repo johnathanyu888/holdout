@@ -97,4 +97,6 @@ export interface Fixture {
   rot: 0 | 1 | 2 | 3;
   broken: boolean;
   repairSeconds: number;
+  /** What it comes with (a mortar's shells), as PlacedPart.config. */
+  config?: Record<string, number>;
 }

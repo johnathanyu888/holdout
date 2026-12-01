@@ -202,6 +202,8 @@ function createSession() {
     me: new Obs<Standing | null>(null),
     /** The streak just grew (a night's first win): shown on fire, then null. */
     streakUp: new Obs<{ from: number; to: number } | null>(null),
+    /** The vote's menu is up. */
+    voting: new Obs(false),
     /** Tomorrow's vote. */
     vote: new Obs<VoteInfo | null>(null),
     /** Build time beyond the night's own: a first night's help, or a streak's (10s a night, a minute at most). */

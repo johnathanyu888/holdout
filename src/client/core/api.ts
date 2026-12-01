@@ -202,11 +202,11 @@ class MockApi implements ApiClient {
   private standing(s: SavedRun): Beaten {
     const i = this.saved.indexOf(s);
     const size = s.result.size;
-    const fake: Beaten = ([{ tries: 0, n: 0, best: null }, { tries: 14, n: 0, best: null }, { tries: 25, n: 4, best: { by: 'mock_player_2', size: size - 3 } }, { tries: 61, n: 37, best: { by: 'mock_player_7', size: size - 6 } }] as Beaten[])[i % 4]!;
+    const fake: Beaten = ([{ tries: 0, n: 0, best: null }, { tries: 14, n: 0, best: null }, { tries: 25, n: 4, best: { by: 'mock_player_2', size: size - 3, score: 1204 } }, { tries: 61, n: 37, best: { by: 'mock_player_7', size: size - 6, score: 1311 } }] as Beaten[])[i % 4]!;
     const mine = this.tries.get(s.id);
-    return mine ? { tries: fake.tries + 1, n: fake.n + (mine.won ? 1 : 0), best: mine.won && (!fake.best || mine.size < fake.best.size) ? { by: 'mock-user', size: mine.size } : fake.best, mine: mine.won ? 'won' : 'lost' } : fake;
+    return mine ? { tries: fake.tries + 1, n: fake.n + (mine.won ? 1 : 0), best: mine.won && (!fake.best || mine.score > fake.best.score) ? { by: 'mock-user', size: mine.size, score: mine.score } : fake.best, mine: mine.won ? 'won' : 'lost' } : fake;
   }
-  private tries = new Map<string, { won: boolean; size: number; done: boolean }>();
+  private tries = new Map<string, { won: boolean; size: number; score: number; done: boolean }>();
 
   async opened(n: number): Promise<void> {
     this.me = { ...this.me, opened: n };
@@ -220,7 +220,7 @@ class MockApi implements ApiClient {
     const won = r.outcome === 'won' && r.size < saved.result.size;
     const was = this.tries.get(id);
     const first = !was || (!was.done && stage === 'end');
-    if (first) this.tries.set(id, { won, size: r.size, done: stage === 'end' });
+    if (first) this.tries.set(id, { won, size: r.size, score: scoreFor(r, run.left), done: stage === 'end' });
     return { ok: true, beaten: won, first, stats: this.standing(saved) };
   }
 

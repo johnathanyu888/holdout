@@ -7,11 +7,23 @@
 
 import type { Draft, DraftOffer } from '../build/draft';
 import { type RngState, nextInt, seedRng, shuffle } from '../sim/core/rng';
-import type { DayConfig, Rank, SceneName, SpawnSpec } from '../types/day';
-import { MAPS, REPAIR, layOut } from './maps';
+import { GRID } from '../grid';
+import type { DayConfig, Fixture, Rank, SceneName, SpawnSpec } from '../types/day';
+import { MAPS, layOut } from './maps';
 
 export const SCENES: readonly SceneName[] = ['meadow', 'orchard', 'graveyard', 'canyon', 'snow', 'swamp', 'blight'];
 const PLACE: Record<SceneName, string> = { meadow: 'Green', orchard: 'Amber', graveyard: 'Hollow', canyon: 'Red', snow: 'White', swamp: 'Drowned', blight: 'Black' };
+
+/** The broken machine each place has: what would be left standing there. */
+const MACHINES: Record<SceneName, Pick<Fixture, 'type' | 'repairSeconds' | 'config'>> = {
+  meadow: { type: 'saw_blade', repairSeconds: 20 }, // the sawmill's
+  orchard: { type: 'crusher', repairSeconds: 25 }, // a cider press
+  graveyard: { type: 'tesla_coil', repairSeconds: 45 }, // somebody was raising the dead
+  canyon: { type: 'mortar', repairSeconds: 40, config: { ammo: 6 } }, // the miners', still loaded
+  snow: { type: 'flame_vent', repairSeconds: 35 }, // the camp's burner
+  swamp: { type: 'wrecking_ball', repairSeconds: 40 }, // off a sunken salvage crane
+  blight: { type: 'spike_floor', repairSeconds: 15 }, // grown through with crystal
+};
 
 /** The kinds that can lead a wave: how many come, beside how many shamblers, and what it's called. */
 const LEADS: Record<string, { n: number; shamblers: number; name: string; rank: Rank }> = {
@@ -97,6 +109,18 @@ export function sceneOf(n: number): SceneName {
   return order[(n - 1) % SCENES.length] as SceneName;
 }
 
+/** A place's machine, on a free tile a little way in from the edge and off the inlet. */
+function machine(r: RngState, scene: SceneName, map: ReturnType<typeof layOut>): Fixture {
+  const taken = (x: number, y: number) =>
+    Math.abs(x - map.inlet.x) + Math.abs(y - map.inlet.y) <= 1 || map.obstacles.some((o) => x >= o.x && x < o.x + (o.w ?? 1) && y >= o.y && y < o.y + (o.h ?? 1));
+  for (;;) {
+    const x = nextInt(r, 2, GRID - 3);
+    const y = nextInt(r, 2, GRID - 3);
+    const rot = nextInt(r, 0, 3) as Fixture['rot'];
+    if (!taken(x, y)) return { ...MACHINES[scene], x, y, rot, broken: true };
+  }
+}
+
 /** Night `n` from this seed, led by the variant-th of its three kinds. */
 export function makeNight(n: number, seed: number, variant: number): DayConfig {
   const r = seedRng(`holdout:night:${n}:${seed}`);
@@ -137,7 +161,7 @@ export function makeNight(n: number, seed: number, variant: number): DayConfig {
     spawns: { seed: `holdout:${n}:${seed}:${variant}`, zombies, firstStep: 10, groupGap: 19, groupMin: 2, groupMax: 3, ...pattern.spawn },
     par: 0,
     draft: d,
-    fixtures: [{ type: 'tesla_coil', x: map.coil.x, y: map.coil.y, rot: 0, broken: true, repairSeconds: REPAIR }],
+    fixtures: [machine(seedRng(`holdout:night:${n}:${seed}:machine`), scene, map)],
     obstacles: map.obstacles,
   };
 }

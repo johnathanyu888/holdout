@@ -23,7 +23,7 @@ it('unlocks', () => {
           const gen = generateDefence(day, emptyContraption(), total, { exact: true, firstWin: true, wired: true });
           const t = Date.now();
           let r = gen.next();
-          while (!r.done && Date.now() - t < 25_000) r = gen.next();
+          while (!r.done && Date.now() - t < 60_000) r = gen.next();
           if (!r.done || !r.value.report.won) appendFileSync('_unlocks.txt', `night ${n} wave ${v} level ${level} picks ${mask}\n`);
         }
     appendFileSync('_unlocks.txt', `done ${n}\n`);

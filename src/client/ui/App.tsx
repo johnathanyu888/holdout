@@ -1,6 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
+import { Blueprint, REAL_AT } from './Blueprint';
 import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
 import { houseRun } from '../core/houseRun';
@@ -11,7 +12,7 @@ import { INLET_STRENGTH, hasPartDef, inletMax, partDef, powerMul, powerPreview, 
 
 import { useObs } from '../core/observable';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
-import { fixtureAt, workingFixtures } from '@shared/build/fixtures';
+import { FIXTURE_ID_BASE, fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import { buildSteps, nextHint } from '@shared/build/connect';
 import { WAVE_MAX, WAVE_MAX_KIND, WEEK, dayForNight, nextNightAt, nightDate, nightWith } from '@shared/demo/days';
@@ -453,7 +454,6 @@ function Briefing() {
         <div class="brief-stage" key={stage}>
           {stage === 'picks' && draft && (
             <>
-              <PlayedNote />
               <DraftRound
                 round={picks.length}
                 total={session.rookie ? Math.min(ROOKIE_PICKS, draft.rounds.length) : draft.rounds.length}
@@ -547,6 +547,7 @@ function Briefing() {
           )}
         </div>
       </div>
+      {!leaving && stage === 'picks' && <PlayedNote />}
       {!leaving && <LastNight />}
       {!leaving && <NightButton />}
     </div>
@@ -1676,6 +1677,8 @@ function Inspector() {
     );
   }
   if (!selPart) return null;
+  // (a map machine is as it is: nothing on it to set)
+  const own = selPart.id < FIXTURE_ID_BASE;
 
   // Live power for a selected placed part (the build preview: inlet + chips, no zombies).
   let power: { text: string; ok: boolean } | null = null;
@@ -1782,7 +1785,7 @@ function Inspector() {
                   <i key={i} class={i < (raidPhase && live ? (live.s.ammo ?? 0) : (selPart.config?.ammo ?? 0)) ? 'full' : ''} />
                 ))}
               </span>
-              {!raidPhase && (
+              {!raidPhase && own && (
                 <span class="insp-seg" role="group" aria-label="Load stone">
                   <button
                     disabled={(selPart.config?.ammo ?? 0) <= 0}
@@ -1801,7 +1804,7 @@ function Inspector() {
             </div>
           </div>
         )}
-        {selPart.type === 'wrecking_ball' && !raidPhase && (
+        {selPart.type === 'wrecking_ball' && !raidPhase && own && (
           <div class="insp-controls">
             <ChainSlider value={ballChain(selPart.config).reach} onSet={(chain) => setCfg({ chain })} />
           </div>
@@ -1838,7 +1841,7 @@ function Inspector() {
           </div>
         )}
       </div>
-      {def.rotatable && !raidPhase && (
+      {def.rotatable && !raidPhase && own && (
         <button class="icon-btn" title="Turn (R)" onClick={() => session.actions.rotate()}>
           <IconRotate />
         </button>
@@ -2214,8 +2217,8 @@ function Won({ r }: { r: RaidResult }) {
           </button>
         ) : seen ? (
           <>
-            <button class="big-btn" onClick={() => session.actions.beat(seen)}>
-              Beat this build
+            <button class="dare" onClick={() => session.actions.beat(seen)}>
+              <span>Can you?</span>
               <small>same kit, under {seen.result.size} pieces</small>
             </button>
             <WatchMore again={seen} />
@@ -2270,68 +2273,67 @@ function Lost({ r }: { r: RaidResult }) {
   const [why, setWhy] = useState(false);
   const n = r.near;
   return (
-    <div class="modal-wrap">
-      <div class="card result lost poster">
-        <div class="poster-photo">
-          {r.shot && <img src={r.shot} alt="How the night ended" />}
-          <i class="poster-shade" />
-          <div class="poster-top">
-            <div class="eyebrow">
-              NIGHT {session.night} {seen ? 'LOST' : 'OVERRUN'}
-            </div>
-            <h1>{seen ? `${who(seen.by)} lost.` : r.reason === 'timeout' ? 'Dawn came too late.' : 'They got in.'}</h1>
+    <div class="bf lost">
+      <div class="bf-embers" aria-hidden="true">
+        {Array.from({ length: 22 }, (_, i) => (
+          <i key={i} style={{ left: `${(i * 41) % 100}%`, animationDelay: `${(i * 0.37) % 4}s`, animationDuration: `${3.4 + ((i * 7) % 5) * 0.5}s` }} />
+        ))}
+      </div>
+      <div class="bf-top">
+        <div class="eyebrow">
+          NIGHT {session.night} {seen ? 'LOST' : 'OVERRUN'}
+        </div>
+        <h1>{seen ? `${who(seen.by)} lost.` : r.reason === 'timeout' ? 'Dawn came too late.' : 'They got in.'}</h1>
+        {n && (
+          <div class="bf-near">
+            <b>{n.big}</b> <span>{n.small}</span>
+            {n.best && !seen && <em>Your best yet</em>}
           </div>
-          {n && (
-            <div class="poster-near">
-              <b>{n.big}</b> <span>{n.small}</span>
-              {n.best && !seen && <em>Your best yet</em>}
-            </div>
-          )}
-        </div>
-        <div class="poster-body">
-          {target && <TryLine r={r} target={target} />}
-          {why && r.why && (
-            <p class="why-lost" role="status">
-              {r.why}
-            </p>
-          )}
-          {session.mode === 'sandbox' ? (
-            <button class="big-btn" onClick={() => session.actions.backToBuild()}>
-              Back to building
+        )}
+        {target && <TryLine r={r} target={target} />}
+      </div>
+      <div class="bf-bottom">
+        {why && r.why && (
+          <p class="why-lost" role="status">
+            {r.why}
+          </p>
+        )}
+        {session.mode === 'sandbox' ? (
+          <button class="big-btn" onClick={() => session.actions.backToBuild()}>
+            Back to building
+          </button>
+        ) : seen ? (
+          <>
+            <button class="dare" onClick={() => session.actions.beat(seen)}>
+              <span>Can you?</span>
             </button>
-          ) : seen ? (
-            <>
-              <button class="big-btn" onClick={() => session.actions.beat(seen)}>
-                Beat this build
-              </button>
-              <WatchMore again={seen} />
-            </>
-          ) : (
-            <>
-              <button class="big-btn" onClick={() => session.actions.restart(true)}>
-                Try again
-              </button>
-              <div class="link-row">
-                {target ? (
-                  <button class="retry-link" onClick={() => session.actions.watch(target)}>
-                    Watch {who(target.by)}
-                  </button>
-                ) : (
-                  <button class="retry-link" onClick={() => session.actions.restart(false)}>
-                    New kit
-                  </button>
-                )}
-                {r.why && !why && (
-                  <button class="retry-link" onClick={() => setWhy(true)}>
-                    What went wrong?
-                  </button>
-                )}
-              </div>
-              {!target && <LastNight />}
-              <NightButton plain />
-            </>
-          )}
-        </div>
+            <WatchMore again={seen} />
+          </>
+        ) : (
+          <>
+            <button class="big-btn" onClick={() => session.actions.restart(true)}>
+              Try again
+            </button>
+            <div class="link-row">
+              {target ? (
+                <button class="retry-link" onClick={() => session.actions.watch(target)}>
+                  Watch {who(target.by)}
+                </button>
+              ) : (
+                <button class="retry-link" onClick={() => session.actions.restart(false)}>
+                  New kit
+                </button>
+              )}
+              {r.why && !why && (
+                <button class="retry-link" onClick={() => setWhy(true)}>
+                  What went wrong?
+                </button>
+              )}
+            </div>
+            {!target && <LastNight />}
+            <NightButton plain />
+          </>
+        )}
       </div>
     </div>
   );
@@ -2341,7 +2343,15 @@ function Lost({ r }: { r: RaidResult }) {
 function WonActions(p: { r: RaidResult }) {
   const { shared } = p.r;
   const vote = useObs(session.vote);
-  const [voting, setVoting] = useState(false);
+  const voting = useObs(session.voting);
+  const setVoting = (v: boolean) => session.voting.set(v);
+  // (straight after a win, if they haven't yet)
+  useEffect(() => {
+    if (!vote || vote.mine !== null || !session.init?.userName) return;
+    const t = setTimeout(() => setVoting(true), 1000);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => () => setVoting(false), []);
   const canShare = !!session.init?.userName && !!p.r.run;
   return (
     <div class="bf-actions">
@@ -2502,7 +2512,17 @@ function Leaderboard() {
             </li>
           )}
         </ol>
-        {tab === 'tonight' && <p class="board-note">Points from your first win of the night. Fewer pieces, a faster raid and time to spare score more.</p>}
+        <ul class="board-note">
+          {tab === 'tonight' ? (
+            <>
+              <li>Fewer pieces</li>
+              <li>Faster raid</li>
+              <li>Build time left</li>
+            </>
+          ) : (
+            <li>Up to 3 a night</li>
+          )}
+        </ul>
       </div>
     </div>
   );
@@ -2670,9 +2690,12 @@ function WatchBuilds() {
   const saved = w ? runs[w.id] : undefined;
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="card reel" role="dialog" aria-label="Watch builds">
+      <div class="reel" role="dialog" aria-label="Watch builds">
+        <button class="watch-x" aria-label="Close" onClick={close}>
+          ×
+        </button>
         <div
-          class="reel-map"
+          class="poster"
           onPointerDown={(e) => (from.current = e.clientX)}
           onPointerUp={(e) => {
             const dx = from.current === null ? 0 : e.clientX - from.current;
@@ -2680,82 +2703,84 @@ function WatchBuilds() {
             if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
           }}
         >
-          {saved && <BuildMap key={saved.id} run={saved.run} />}
-          {w?.best && <span class="reel-tag">{w.by === HOUSE ? 'How last night was won' : `Build of the Day, Night ${w.night}`}</span>}
-          <button class="watch-x" aria-label="Close" onClick={close}>
-            ×
-          </button>
-          {at > 0 && (
-            <button class="reel-arrow left" aria-label="Previous" onClick={() => go(-1)}>
-              ‹
-            </button>
-          )}
-          {at < items.length - 1 && (
-            <button class="reel-arrow right" aria-label="Next" onClick={() => go(1)}>
-              ›
-            </button>
-          )}
-        </div>
-        <div class="reel-info">
           {w ? (
-            <>
-              <div class="reel-who">
-                <b>{who(w.by)}</b>
-                {starRow(w.stars)}
-              </div>
-              <p class="reel-how">
-                {w.size} pieces, {w.seconds.toFixed(1)}s
+            <Fragment key={w.id}>
+              <h1>WANTED</h1>
+              <p class="poster-who">
+                {who(w.by)}, {w.size} pieces
               </p>
-              {w.by !== HOUSE && <Standing b={(saved?.beaten ?? w.beaten) as Beaten} mine={w.by === session.init?.userName} />}
-              {why && <p class="watch-note">{why}</p>}
-              <div class="reel-btns">
-                <button class="big-btn" disabled={!saved} onClick={() => saved && session.actions.watch(saved)}>
-                  Watch
-                </button>
-                {w.by === session.init?.userName ? (
-                  <button class="reel-beat" onClick={() => void session.api.sendLink(w.id, dare(w.night, w.size)).catch(() => toast("The link couldn't be made"))}>
-                    Send it
-                  </button>
-                ) : (
-                  <button class="reel-beat" disabled={!saved} onClick={() => saved && session.actions.beat(saved)}>
-                    Beat it
-                  </button>
-                )}
+              <div class="poster-pic">
+                {saved && <BuildMap run={saved.run} />}
+                {w.best && <span class="reel-tag">{w.by === HOUSE ? 'How last night was won' : `Build of the Day, Night ${w.night}`}</span>}
               </div>
-              <p class="reel-foot">{list?.locked ? "Win tonight to see tonight's builds" : items.length > 1 ? `${at + 1} of ${items.length}` : ''}</p>
-            </>
+              <Standing b={(saved?.beaten ?? w.beaten) as Beaten} mine={w.by === session.init?.userName} house={w.by === HOUSE} />
+              {why && <p class="poster-line">{why}</p>}
+            </Fragment>
           ) : (
-            <p class="watch-note">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>
+            <>
+              <h1>WANTED</h1>
+              <p class="poster-line">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>
+            </>
           )}
         </div>
+        {at > 0 && (
+          <button class="reel-arrow left" aria-label="Previous" onClick={() => go(-1)}>
+            ‹
+          </button>
+        )}
+        {at < items.length - 1 && (
+          <button class="reel-arrow right" aria-label="Next" onClick={() => go(1)}>
+            ›
+          </button>
+        )}
+        {w && (
+          <div class="reel-btns">
+            {w.by === session.init?.userName ? (
+              <button class="dare" onClick={() => void session.api.sendLink(w.id, dare(w.night, w.size)).catch(() => toast("The link couldn't be made"))}>
+                <span>Dare someone</span>
+              </button>
+            ) : (
+              <button class="dare" disabled={!saved} onClick={() => saved && session.actions.beat(saved)}>
+                <span>Can you?</span>
+              </button>
+            )}
+            <button class="reel-watch" disabled={!saved} onClick={() => saved && session.actions.watch(saved)}>
+              Watch
+            </button>
+          </div>
+        )}
+        <p class="reel-foot">{list?.locked ? "Win tonight to see tonight's builds" : items.length > 1 ? `${at + 1} of ${items.length}` : ''}</p>
       </div>
     </div>
   );
 }
 
 /** How a build stands as an open challenge. */
-function Standing(p: { b: Beaten; mine: boolean }) {
+function Standing(p: { b: Beaten; mine: boolean; house: boolean }) {
   const { b } = p;
+  if (p.house) return <p class="poster-big">Beat it with fewer</p>;
   return (
-    <p class="reel-stand">
-      {undefeated(b) && <em>Undefeated</em>}
-      <span>
-        {challengeLine(b)}
-        {!b.tries && !p.mine ? '. Be the first' : ''}
-      </span>
-      {b.best && (
-        <span class="gold">
-          Record: {who(b.best.by)}, {b.best.size} pieces
-        </span>
+    <>
+      <p class="poster-big">{!b.tries ? 'Untried' : undefeated(b) ? 'Undefeated' : challengeLine(b)}</p>
+      {(!b.tries || undefeated(b)) && (
+        <p class="poster-line">
+          {challengeLine(b)}
+          {!b.tries && !p.mine ? '. Be the first' : ''}
+        </p>
       )}
-      {b.mine && <span>{b.mine === 'won' ? 'You beat it' : 'It beat you'}</span>}
-    </p>
+      {b.best && (
+        <p class="poster-line">
+          Best: <b>{who(b.best.by)}</b>, {b.best.score.toLocaleString('en-US')} points, {b.best.size} pieces
+        </p>
+      )}
+      {b.mine && <p class="poster-line">{b.mine === 'won' ? 'You beat it' : 'It beat you'}</p>}
+    </>
   );
 }
 
 /**
- * A crate of new parts, after a night's won (or when the next begins): it drops in, a tap
- * bursts it open, and each part comes up out of it in turn.
+ * A crate of new parts, after a night is won (or when the next begins): it drops in, three taps
+ * smash it, and a blueprint of each part comes out of it in turn.
  */
 function Crates() {
   const me = useObs(session.me);
@@ -2764,16 +2789,18 @@ function Crates() {
   const practice = useObs(session.practice);
   const [open, setOpen] = useState<{ parts: string[]; to: number } | null>(null);
   const [at, setAt] = useState(-1); // (-1: shut)
-  const [burst, setBurst] = useState(false);
+  const [hits, setHits] = useState(0);
+  const [ready, setReady] = useState(false);
+  const voting = useObs(session.voting);
   const fire = useObs(session.streakUp); // (that first)
-  const due = !fire && !!me && me.level > me.opened && session.mode === 'demo' && !session.trial && !practice;
+  const due = !fire && !voting && !!me && me.level > me.opened && session.mode === 'demo' && !session.trial && !practice;
   const now = due && (phase === 'briefing' || (phase === 'result' && r?.outcome === 'won' && !session.watching.value && !session.challenge.value));
   useEffect(() => {
     if (!now || !me) return;
     const t = setTimeout(
       () => {
         setAt(-1);
-        setBurst(false);
+        setHits(0);
         setOpen({ parts: CRATES.slice(me.opened, me.level).flat(), to: me.level });
         sfx.play('whoosh');
         setTimeout(() => sfx.play('wallBreak'), 420);
@@ -2782,22 +2809,32 @@ function Crates() {
     );
     return () => clearTimeout(t);
   }, [now]);
+  // (not past it before it's been drawn)
+  useEffect(() => {
+    setReady(false);
+    if (at < 0) return;
+    const a = setTimeout(() => sfx.play('powerOn'), REAL_AT);
+    const b = setTimeout(() => sfx.play('crushDrop'), REAL_AT + 520);
+    const c = setTimeout(() => setReady(true), REAL_AT + 500);
+    return () => [a, b, c].forEach(clearTimeout);
+  }, [at]);
   if (!open) return null;
   const type = open.parts[at];
   const tap = () => {
-    if (burst || at >= 0) return;
-    setBurst(true);
-    sfx.play('smash');
-    setTimeout(() => sfx.play('rockBreak'), 260);
+    if (hits >= 3 || at >= 0) return;
+    setHits(hits + 1);
+    sfx.play('smash', { pitch: 0.9 + hits * 0.12 });
+    if (hits < 2) return;
+    sfx.play('rockBreak');
     setTimeout(() => {
       setAt(0);
-      sfx.play('firework');
-    }, 620);
+      sfx.play('deal');
+    }, 520);
   };
   const next = () => {
     if (at < open.parts.length - 1) {
       setAt(at + 1);
-      sfx.play('combo');
+      sfx.play('deal');
       return;
     }
     sfx.play('pick');
@@ -2813,30 +2850,29 @@ function Crates() {
       {at < 0 ? (
         <>
           <h1 class="crate-title">{phase === 'result' ? 'Night won. New parts!' : 'New parts!'}</h1>
-          <button class={`crate ${burst ? 'burst' : ''}`} aria-label="Open the crate">
+          <button class={`crate hit${hits}`} aria-label="Break the crate open" key={hits ? `h${hits}` : 'new'}>
             <CrateArt />
           </button>
-          <p class="crate-tap">{burst ? ' ' : 'Tap to open'}</p>
+          <span class={`crate-planks ${hits >= 3 ? 'fly' : ''}`} aria-hidden="true">
+            {Array.from({ length: 14 }, (_, i) => (
+              <i key={i} style={{ '--a': `${i * 26 + 8}deg`, '--d': `${150 + ((i * 47) % 110)}px`, '--r': `${i * 97}deg` }} />
+            ))}
+          </span>
+          <p class="crate-tap">{hits >= 3 ? ' ' : ['Tap to smash it', 'Again!', 'Once more!'][hits]}</p>
         </>
       ) : (
         type && (
           <div class="crate-part" key={type}>
-            <i class="crate-rays" aria-hidden="true" />
-            <i class="crate-flash" aria-hidden="true" />
-            <span class="crate-bits" aria-hidden="true">
-              {Array.from({ length: 16 }, (_, i) => (
-                <i key={i} style={{ '--a': `${i * 22.5}deg`, '--d': `${90 + ((i * 53) % 90)}px` }} />
-              ))}
-            </span>
-            <span class="crate-new">New part</span>
-            <img src={icon(type)} alt="" />
-            <h1>{SHORT[type] ?? partLabel(type)}</h1>
-            {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
-            <p>{PART_INFO[type]}</p>
-            <button class="big-btn" onClick={next}>
-              {at < open.parts.length - 1 ? 'Next' : 'Got it'}
-            </button>
-            <small>{at < open.parts.length - 1 ? ' ' : left ? `It's in your next draft. ${left} more to find` : `It's in your next draft. That's every part`}</small>
+            <Blueprint type={type} />
+            <div class="crate-words">
+              <h1>{SHORT[type] ?? partLabel(type)}</h1>
+              {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
+              <p>{PART_INFO[type]}</p>
+              <button class="big-btn" disabled={!ready} onClick={next}>
+                {at < open.parts.length - 1 ? 'Next' : 'Got it'}
+              </button>
+              <small>{at < open.parts.length - 1 ? ' ' : left ? `It's in your next draft. ${left} more to find` : `It's in your next draft. That's every part`}</small>
+            </div>
           </div>
         )
       )}
@@ -2857,6 +2893,10 @@ function CrateArt() {
         <path d="M60 62 V130 M100 62 V130 M24 86 H136" stroke="#25282c" stroke-width="3" opacity=".55" />
         <rect x="24" y="62" width="112" height="68" rx="8" fill="none" stroke="#25282c" stroke-width="5" />
         <path d="M24 62 h22 v68 h-14 a8 8 0 0 1 -8 -8 Z M136 62 h-22 v68 h14 a8 8 0 0 0 8 -8 Z" fill="#6b7580" stroke="#25282c" stroke-width="4" />
+        <g class="crate-cracks" fill="none" stroke="#ffe9a0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+          <path class="k1" d="M48 66 L58 80 L50 92 M112 126 L102 112" />
+          <path class="k2" d="M110 64 L98 82 L112 94 L104 108 M30 110 L52 104 L58 122 M74 64 L80 78" />
+        </g>
         <path d="M85 80 L68 100 H79 L74 118 L93 96 H82 Z" fill="#ffd34d" stroke="#25282c" stroke-width="3" stroke-linejoin="round" />
       </g>
       <g class="crate-lid">
@@ -2870,6 +2910,9 @@ function CrateArt() {
     </svg>
   );
 }
+
+/** All the vote says of each. */
+const HINT: Record<string, string> = { sprinter: 'Fast', screamer: 'Loud', mender: 'Kind', brute: 'Heavy', phantom: 'Unseen', bloater: 'Rotten', gnawer: 'Hungry', brood: 'Full', riot: 'Ready', digger: 'Below' };
 
 /** Tomorrow's vote: winners pick who leads it. */
 function Vote() {
@@ -2893,6 +2936,7 @@ function Vote() {
           <button key={t} class={`${v.mine === c ? 'mine' : ''} ${v.mine !== null && v.counts[c] === most ? 'top' : ''}`} disabled={busy} aria-pressed={v.mine === c} onClick={() => void cast(c)}>
             <img src={icon(t)} alt="" />
             <b>{zombieDef(t).label}</b>
+            <i>{HINT[t] ?? '???'}</i>
             {v.mine !== null && <small>{v.counts[c]}</small>}
           </button>
         ))}

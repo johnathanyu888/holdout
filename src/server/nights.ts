@@ -251,6 +251,8 @@ export async function getRun(db: Store, id: string): Promise<SavedRun | null> {
 interface Try {
   by: string;
   size: number;
+  /** Its points. */
+  s: number;
   w: 0 | 1;
   h: string;
   p?: 1;
@@ -260,12 +262,12 @@ interface Try {
 export async function beaten(db: Store, id: string, userId: string | null = null): Promise<Beaten> {
   const raw = await db.hGetAll(beatKey(id));
   const all = Object.values(raw).map((v) => JSON.parse(v) as Try);
-  const won = all.filter((t) => t.w).sort((a, b) => a.size - b.size);
+  const won = all.filter((t) => t.w).sort((a, b) => b.s - a.s || a.size - b.size);
   const own = userId ? raw[userId] : undefined;
   return {
     tries: all.length,
     n: won.length,
-    best: won[0] ? { by: won[0].by, size: won[0].size } : null,
+    best: won[0] ? { by: won[0].by, size: won[0].size, score: won[0].s } : null,
     ...(own ? { mine: (JSON.parse(own) as Try).w ? ('won' as const) : ('lost' as const) } : {}),
   };
 }
@@ -293,7 +295,7 @@ export async function beatRun(db: Store, who: Player, body: unknown, now: number
   // (nobody challenges themselves)
   if (who.name !== saved.by) {
     const key = beatKey(saved.id);
-    const t: Try = { by: who.name, size: r.size, w: won ? 1 : 0, h: buildHash(run), ...(stage === 'start' ? { p: 1 as const } : {}) };
+    const t: Try = { by: who.name, size: r.size, s: scoreFor(r, run.left), w: won ? 1 : 0, h: buildHash(run), ...(stage === 'start' ? { p: 1 as const } : {}) };
     first = (await db.hSetNX(key, who.id, JSON.stringify(t))) === 1;
     if (!first && stage === 'end') {
       const was = JSON.parse((await db.hGet(key, who.id)) ?? 'null') as Try | null;
