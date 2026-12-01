@@ -1375,7 +1375,7 @@ function InletCard() {
           </span>
         </div>
         <div class="insp-sub">
-          Steady but weak ({INLET_STRENGTH}). Powers the {INLET_MAX_LOAD} nearest parts wired to it; sensors power the rest.
+          Always on but weak ({INLET_STRENGTH}). Runs the {INLET_MAX_LOAD} nearest wired traps.
         </div>
       </div>
     </div>
@@ -1635,8 +1635,7 @@ function RockCard() {
           </span>
         </div>
         <div class="insp-sub">
-          Zombies walk round it. Nothing can be built or wired through it. Clearing it gives {obstacleYield(rock).n}{' '}
-          {obstacleYield(rock).material} {obstacleYield(rock).n === 1 ? 'block' : 'blocks'} to build with.
+          Blocks zombies and building. Clear it for {obstacleYield(rock).n} {obstacleYield(rock).material}.
         </div>
         <button
           class="repair-btn"
@@ -2031,7 +2030,7 @@ function PartDemo(p: { steps: Step[]; line?: string }) {
 }
 
 const DELAY_STEPS = [5, 10, 20];
-const BLINK_INFO = 'Turns steady power into a beat: on, off, on, off.';
+const BLINK_INFO = 'Pulses steady power on and off.';
 
 /**
  * Pressing Fight early: the clock races down to zero like time skipping ahead,
@@ -2055,18 +2054,18 @@ function TimeWarp() {
 
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
-  pressure_plate: 'Runs one trap, beside it or on its wire, while stepped on and for 3s after.',
-  battery: 'Stored power. Switch it on when you choose.',
-  delay: 'Passes power on after a wait.',
-  tesla_coil: 'Zaps the nearest zombie in reach.',
-  mortar: 'Load it with stone, then it charges for 4s of power and lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
-  flame_vent: 'Throws fire 3 tiles ahead, over walls, and sets what it touches alight. Point it down the path.',
-  crusher: 'Slams down on a zombie under it: one huge hit. Only a pressure plate sets it off.',
-  wrecking_ball: 'Swings right round when one comes near: hits everyone in reach and knocks them back. A longer chain reaches further, a shorter one hits harder.',
-  saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
-  spike_floor: 'Punches every second and slows zombies on its tile.',
-  piston: 'Shoves zombies 2 tiles and stuns them: push them onto a saw.',
-  latch: 'A lever. Flip it on and it powers its wire.',
+  pressure_plate: 'Runs one trap while stepped on, and 3s after.',
+  battery: '8s of power, switched on in the raid.',
+  delay: 'Delays power, then sends it on at full strength.',
+  tesla_coil: 'Zaps the nearest zombie.',
+  mortar: 'Shells the biggest crowd. Each shot takes 1 stone and 4s of power.',
+  flame_vent: 'Burns zombies 3 tiles ahead, even over walls.',
+  crusher: 'Crushes zombies under it. Needs a pressure plate.',
+  wrecking_ball: 'Hits and knocks back everyone in reach. Longer chain, softer hit.',
+  saw_blade: 'Cuts zombies on it. Wears out while spinning.',
+  spike_floor: 'Stabs every second and slows zombies on it.',
+  piston: 'Shoves zombies 2 tiles and stuns them.',
+  latch: 'Flip it on to power its wire and traps beside it.',
 };
 
 // ---- raid -----------------------------------------------------------------------
