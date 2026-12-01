@@ -17,6 +17,8 @@ import { DEPTH, tileUnitToWorld } from './layers';
 /** Shoulder pins in body-texture px (the atlas is baked at 2x: body is 192x192, arm 96x48). */
 const SHOULDER_X = -18;
 const SHOULDER_Y = 38;
+/** How far the gnawer's jaws are in front of its middle (body-texture px). */
+const JAWS = 54;
 /** Radians of walk cycle per world px walked. */
 const STRIDE = 0.11;
 /** How big each kind draws (a shambler is 1). */
@@ -47,6 +49,10 @@ export interface ZombieView {
   lastX: number;
   lastY: number;
   facing: number;
+  /** 0 to 1: how far it's leant over the wire it chews, and where that puts it. */
+  lean: number;
+  leanX: number;
+  leanY: number;
 }
 
 export class ZombieLayer {
@@ -100,7 +106,7 @@ export class ZombieLayer {
     const hpFill = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0);
     const hpLost = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0).setAlpha(0.55).setVisible(false);
     const hp = s.add.container(0, 0, [track, hpFill, hpLost]);
-    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, size: ZOMBIE_SCALE * k, solid: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing };
+    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, size: ZOMBIE_SCALE * k, solid: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing, lean: 0, leanX: 0, leanY: 0 };
   }
 
   /** alpha = fraction of the way from the previous sim step to the current one. */
@@ -118,8 +124,8 @@ export class ZombieLayer {
       }
       const tx = z.px + (z.x - z.px) * alpha;
       const ty = z.py + (z.y - z.py) * alpha;
-      const x = tileUnitToWorld(tx);
-      const y = tileUnitToWorld(ty);
+      let x = tileUnitToWorld(tx);
+      let y = tileUnitToWorld(ty);
 
       // Walk cycle from distance travelled; idle zombies (bashing, waiting) sway slowly.
       const moved = Number.isNaN(v.lastX) ? 0 : Math.hypot(x - v.lastX, y - v.lastY);
@@ -127,15 +133,30 @@ export class ZombieLayer {
       v.lastX = x;
       v.lastY = y;
       const bashing = (z.ext.bash ?? 0) > 0;
+      const chewing = (z.ext.chewing ?? 0) > 0;
       if (bashing) {
         // Beating on a wall: face it square on.
         const target = Math.atan2(z.ext.bdy ?? 0, z.ext.bdx ?? 0);
         v.facing += Phaser.Math.Angle.Wrap(target - v.facing) * 0.35;
+      } else if (chewing) {
+        // Chewing a wire: turned square onto it, and shuffled up so its jaws are on the cable.
+        const k = z.ext.chewAt ?? 0;
+        const wx = tileUnitToWorld((k % GRID) + 0.5);
+        const wy = tileUnitToWorld(Math.floor(k / GRID) + 0.5);
+        const far = Math.hypot(wx - x, wy - y);
+        const target = far > 5 ? Math.atan2(wy - y, wx - x) : v.facing;
+        v.facing += Phaser.Math.Angle.Wrap(target - v.facing) * 0.25;
+        const jaws = v.size * JAWS;
+        v.leanX = wx - Math.cos(target) * jaws - x;
+        v.leanY = wy - Math.sin(target) * jaws - y;
       } else if (z.vx !== 0 || z.vy !== 0) {
         const target = Math.atan2(z.vy, z.vx);
         v.facing += Phaser.Math.Angle.Wrap(target - v.facing) * 0.2;
       }
-      const sw = Math.sin(v.phase);
+      v.lean += ((chewing ? 1 : 0) - v.lean) * 0.16;
+      x += v.leanX * v.lean;
+      y += v.leanY * v.lean;
+      const sw = chewing ? 0 : Math.sin(v.phase);
       if (bashing) {
         // Fists: alternate punches, left then right, each a fast jab out and a slower pull back,
         // with the body rocking into every blow.

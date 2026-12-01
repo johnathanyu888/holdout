@@ -15,6 +15,12 @@ export class Quality {
   private stopped = false;
   private rest = 60;
 
+  /** The screen's just changed size: slow frames round now don't count. */
+  settle(): void {
+    this.times = [];
+    this.rest = Math.max(this.rest, 60);
+  }
+
   /** Call every frame with the time since the last one (ms) and the screen's own pixel ratio. */
   frame(ms: number): void {
     if (this.stopped || document.hidden || ms <= 0 || ms > 250) return;

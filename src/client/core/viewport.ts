@@ -28,8 +28,9 @@ export interface ViewportSize {
 export function measure(container: HTMLElement): ViewportSize {
   const dpr = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
   return {
-    w: Math.max(1, Math.round(container.clientWidth)),
-    h: Math.max(1, Math.round(container.clientHeight)),
+    // (rounded up: a fraction of a pixel short leaves a line of the page showing down the edge)
+    w: Math.max(1, Math.ceil(container.getBoundingClientRect().width)),
+    h: Math.max(1, Math.ceil(container.getBoundingClientRect().height)),
     dpr,
   };
 }
@@ -42,7 +43,7 @@ export function trackViewport(game: Phaser.Game, container: HTMLElement): void {
     const sig = `${s.w}x${s.h}@${s.dpr}`;
     if (sig === last) return;
     last = sig;
-    game.scale.resize(s.w * s.dpr, s.h * s.dpr);
+    game.scale.resize(Math.ceil(s.w * s.dpr), Math.ceil(s.h * s.dpr));
     game.scale.setZoom(1 / s.dpr);
     game.registry.set('viewport', s);
     game.events.emit(VIEWPORT_EVENT, s);
@@ -51,5 +52,13 @@ export function trackViewport(game: Phaser.Game, container: HTMLElement): void {
   new ResizeObserver(apply).observe(container);
   window.addEventListener('resize', apply);
   window.visualViewport?.addEventListener('resize', apply);
+  // a phone being turned: some report the new size only a moment later, and can leave the page scrolled
+  window.addEventListener('orientationchange', () => {
+    for (const ms of [0, 120, 400, 900])
+      window.setTimeout(() => {
+        window.scrollTo(0, 0);
+        apply();
+      }, ms);
+  });
   apply();
 }

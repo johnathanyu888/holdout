@@ -21,11 +21,11 @@ const vp = measure(container);
 const game = new Phaser.Game({
   type: Phaser.AUTO, // WebGL, falling back to canvas
   parent: container,
-  backgroundColor: '#1b2a1f',
+  backgroundColor: '#12161b',
   scale: {
     mode: Phaser.Scale.NONE,
-    width: vp.w * vp.dpr,
-    height: vp.h * vp.dpr,
+    width: Math.ceil(vp.w * vp.dpr),
+    height: Math.ceil(vp.h * vp.dpr),
     zoom: 1 / vp.dpr,
   },
   render: {

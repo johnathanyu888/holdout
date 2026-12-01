@@ -299,6 +299,25 @@ describe('the new traps', () => {
     expect(Math.hypot(b.x - 5.5, b.y - 5.5)).toBeLessThan(2.4);
   });
 
+  it('a wrecking ball reaches as far as its chain is long, and hits harder the shorter it is', () => {
+    const hit = (chain: number | undefined, x: number) => {
+      const c: Partial<Contraption> = powered('wrecking_ball', 5, 5);
+      c.parts = c.parts!.map((p) => (p.type === 'wrecking_ball' && chain !== undefined ? { ...p, config: { chain } } : p));
+      const st = world(c);
+      const z = at(st, 'brute', x, 5);
+      hold(st, z, x + 0.5, 5.5, 8);
+      return z.maxHp - z.hp;
+    };
+    expect(hit(1.5, 8)).toBe(0);
+    expect(hit(2.5, 8)).toBe(0);
+    expect(hit(3.5, 8)).toBeGreaterThan(0);
+    expect(hit(1.5, 6)).toBeGreaterThan(hit(3.5, 6));
+    expect(hit(undefined, 7)).toBe(hit(2.5, 7));
+    // (a setting from outside that makes no sense is the nearest one there is)
+    expect(hit(99, 13)).toBe(0);
+    expect(hit(Number.NaN, 7)).toBe(hit(2.5, 7));
+  });
+
   it('none of them do anything without power', () => {
     for (const type of ['flame_vent', 'crusher', 'wrecking_ball']) {
       const st = world({ parts: [{ id: 2, type, x: 4, y: 4, rot: 0 }], nextId: 3 });

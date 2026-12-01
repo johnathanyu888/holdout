@@ -18,6 +18,7 @@ import type { Contraption } from '@shared/types/build';
 import { SHARE_MAX, type ShareRequest, shareText } from '@shared/share';
 import { generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
+import { BALL_CHAINS, ballChain } from '@shared/sim/parts/wrecking_ball';
 import { sfx } from '../core/audio';
 import { duskAt } from '../render/nightLight';
 import type { DraftOffer, Pick } from '@shared/build/draft';
@@ -106,7 +107,7 @@ const WIRING: Record<string, Step[]> = {
   tesla_coil: [SENSOR(), WIRE, THIS('tesla_coil')],
   mortar: [{ icon: 'latch', role: 'Power' }, WIRE, THIS('mortar')],
   flame_vent: [SENSOR(), WIRE, THIS('flame_vent')],
-  crusher: [SENSOR(), WIRE, THIS('crusher')],
+  crusher: [SENSOR('pressure_plate'), WIRE, THIS('crusher')],
   wrecking_ball: [SENSOR(), WIRE, THIS('wrecking_ball')],
   piston: [{ icon: 'power_inlet', role: 'Power' }, WIRE, THIS('piston')],
 };
@@ -123,9 +124,16 @@ const STATS: Record<string, [string, string][]> = {
   mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power'], ['Shells', '1 stone each']],
   flame_vent: [['Fire', '30 a second'], ['Reach', '3 tiles ahead'], ['Burns on', '10 a second, 2s']],
   crusher: [['Slam', '120'], ['Works off', 'a pressure plate only'], ['Rises', '2.2s']],
-  wrecking_ball: [['Hit', '50, all round'], ['Reach', '2.2 tiles'], ['Knocks', '1 tile out'], ['Winds up', '3s']],
+  wrecking_ball: [['Knocks', '1 tile out']], // (its hit, reach and wind-up go by the chain: see statsOf)
   piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall']],
 };
+
+/** A placed part's numbers: the table's, and what its own settings make of it. */
+function statsOf(type: string, config?: Record<string, number>): [string, string][] | undefined {
+  if (type !== 'wrecking_ball') return STATS[type];
+  const b = ballChain(config);
+  return [['Hit', `${b.damage}, all round`], ['Reach', `${b.reach} tiles`], ['Winds up', `${b.cooldown / 10}s`], ...(STATS[type] ?? [])];
+}
 
 /** Tray labels: short enough to fit under a 64px button. */
 const SHORT: Record<string, string> = {
@@ -714,6 +722,12 @@ function Tray() {
       setDragView(null);
     },
   };
+  // the screen turned in the middle of a drag: it's off
+  useEffect(() => {
+    const stop = () => dnd.cancel();
+    window.addEventListener('resize', stop);
+    return () => window.removeEventListener('resize', stop);
+  }, []);
   const ready = !!c.house;
   const placing = useObs(session.placingHouse);
   const steps = buildSteps(session.day, c);
@@ -904,16 +918,22 @@ function yieldThen(fn: () => void): void {
 /** How long the veteran looks for a build that holds before settling for its best (ms). */
 const VETERAN_MS = 14_000;
 
+/** The last one it made (kept here: the button comes and goes with the item bar). */
+let veteranBuild: Contraption | null = null;
+
 function VeteranButton() {
   const [busy, setBusy] = useState(false);
-  // on a phone the guide's bubble, or the name of the item in hand, sits where this button is
+  // on a phone the guide's bubble sits where this button is
   const coach = useObs(session.coach);
-  const tool = useObs(session.tool);
   // (and an open card reaches down over it)
   const selected = useObs(session.selected);
-  const coached = !!coach?.step.slot || tool !== 'select' || !!selected;
+  const coached = !!coach?.step.slot || !!selected;
+  // once there's one on the lawn there's nothing more to ask for (undoing it brings the button back)
+  useObs(session.store.historyVersion);
+
+  const done = !!veteranBuild && session.store.builtOn(veteranBuild);
   const go = () => {
-    if (busy) return;
+    if (busy || done) return;
     setBusy(true);
     // the build clock waits while it's worked out (it isn't the player's time)
     session.clock.hold(true);
@@ -929,6 +949,7 @@ function VeteranButton() {
       setFlag('coach-done');
       session.selected.set(null);
       session.tool.set('select');
+      veteranBuild = c;
       session.store.commit(c);
       sfx.play('powerOn');
     };
@@ -953,10 +974,10 @@ function VeteranButton() {
     setTimeout(tick, 30);
   };
   return (
-    <button class={`veteran ${busy ? 'busy' : ''} ${coached ? 'under-coach' : ''}`} onClick={go} disabled={busy}>
+    <button class={`veteran ${busy ? 'busy' : ''} ${done ? 'done' : ''} ${coached ? 'under-coach' : ''}`} onClick={go} disabled={busy || done}>
       <span class="vet-star">★</span>
       <span class="vet-demo">Demo:</span>
-      {busy ? 'Working it out...' : 'Try a veteran build'}
+      {busy ? 'Working it out...' : done ? 'Veteran build placed' : 'Try a veteran build'}
     </button>
   );
 }
@@ -1255,42 +1276,74 @@ function IconSwords() {
 }
 
 /** Rotation for the active part tool, or info about the selected part. */
+/** Draws this again when the screen changes size (or the phone turns). */
+function useScreen(): string {
+  const [s, set] = useState('');
+  useEffect(() => {
+    const on = () => set(`${window.innerWidth}x${window.innerHeight}`);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return s;
+}
+
 /** Places a floating card above (or below, near the top) a screen anchor, kept on screen. */
 function useFloatingCard(anchor: { x: number; y: number; size: number } | null) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 280, h: 120 });
+  useScreen();
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && (el.offsetWidth !== box.w || el.offsetHeight !== box.h)) setBox({ w: el.offsetWidth, h: el.offsetHeight });
   });
-  if (!anchor) return { ref, below: false, style: {} };
+  if (!anchor) return { ref, side: 'above', style: {} };
   return { ref, ...placeCard(anchor, box.w, box.h) };
 }
 
 /**
- * Where a card floats: above the anchor, or below it if there's more room there,
- * never under the top bar or the hotbar, and scaled down (to at least 55%) when
- * even the roomier side is too short, so a zoomed-in view never cuts it off.
+ * Where a card floats: above the anchor, or below it, or beside it, wherever it's drawn
+ * largest; never off the screen. It keeps clear of the top bar and the item bar if it
+ * can, and is only scaled down (to at least half) when no side has the room.
  */
 function placeCard(anchor: { x: number; y: number; size: number }, w: number, h: number) {
   const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const gap = 12;
   const top = 62;
-  const bottom = document.querySelector('.tray-wrap')?.getBoundingClientRect().top ?? window.innerHeight - 10;
-  const roomAbove = anchor.y - 12 - top;
-  const roomBelow = bottom - 10 - (anchor.y + anchor.size + 12);
-  const below = h > roomAbove && roomBelow > roomAbove;
-  const room = below ? roomBelow : roomAbove;
-  const fit = Math.max(0.55, Math.min(1, room / h, (vw - 20) / w));
+  const tray = document.querySelector('.tray-wrap')?.getBoundingClientRect().top ?? vh - 10;
+  const wide = (vw - 20) / w;
+  const below = anchor.y + anchor.size + gap;
+  const beside = Math.max(anchor.x - anchor.size / 2 - gap - 10, vw - 10 - (anchor.x + anchor.size / 2 + gap));
+  // each with how large it would be drawn there; the later ones cover a panel, so only if it's much larger
+  const ways: { at: 'above' | 'below' | 'side'; fit: number; floor: number }[] = [
+    { at: 'above', fit: Math.min(1, wide, (anchor.y - gap - top) / h), floor: top },
+    { at: 'below', fit: Math.min(1, wide, (tray - 10 - below) / h), floor: top },
+    { at: 'side', fit: Math.min(1, beside / w, (tray - 10 - top) / h), floor: top },
+    { at: 'below', fit: Math.min(1, wide, (vh - 10 - below) / h), floor: top },
+    { at: 'above', fit: Math.min(1, wide, (anchor.y - gap - 8) / h), floor: 8 },
+    { at: 'side', fit: Math.min(1, beside / w, (vh - 16) / h), floor: 8 },
+  ];
+  const way = ways.reduce((p, q) => (q.fit > p.fit + (p.fit > 0.9 ? 0.2 : 0.06) ? q : p));
+  const fit = Math.max(0.5, way.fit);
   const sw = w * fit;
+  const sh = h * fit;
+  if (way.at === 'side') {
+    const right = vw - 10 - (anchor.x + anchor.size / 2 + gap) >= anchor.x - anchor.size / 2 - gap - 10;
+    const x = right ? Math.min(vw - 10 - sw, anchor.x + anchor.size / 2 + gap) : Math.max(10, anchor.x - anchor.size / 2 - gap - sw);
+    const last = (sh > tray - 10 - way.floor ? vh - 8 : tray - 10) - sh;
+    const y = Math.max(way.floor, Math.min(last, anchor.y + anchor.size / 2 - sh / 2));
+    const arrow = Math.max(14, Math.min(h - 14, (anchor.y + anchor.size / 2 - y) / fit));
+    return { side: right ? 'side right' : 'side left', style: { left: `${x}px`, top: `${y}px`, '--arrow': `${arrow}px`, '--fit': fit } };
+  }
   const x = Math.max(10 + sw / 2, Math.min(vw - 10 - sw / 2, anchor.x));
   const arrow = Math.max(14, Math.min(w - 14, (anchor.x - (x - sw / 2)) / fit));
   const style = {
     left: `${x}px`,
-    top: `${below ? anchor.y + anchor.size + 12 : anchor.y - 12}px`,
+    top: `${way.at === 'below' ? Math.min(below, vh - 8 - sh) : Math.max(anchor.y - gap, 8 + sh)}px`,
     '--arrow': `${arrow}px`,
     '--fit': fit,
   };
-  return { below, style };
+  return { side: way.at as string, style };
 }
 
 /**
@@ -1303,11 +1356,11 @@ function InletCard() {
   const c = useObs(session.store.contraption);
   useObs(session.repaired);
   const isInlet = !!sel && sel.x === session.day.inlet.x && sel.y === session.day.inlet.y;
-  const { ref, below, style } = useFloatingCard(isInlet ? anchor : null);
+  const { ref, side, style } = useFloatingCard(isInlet ? anchor : null);
   if (!isInlet || !anchor) return null;
   const used = powerPreview(session.day, c).loaded.length;
   return (
-    <div class={`inspector floating ${below ? 'below' : 'above'}`} ref={ref} style={style}>
+    <div class={`inspector floating ${side}`} ref={ref} style={style}>
       <img src={icon('power_inlet')} alt="" />
       <div class="insp-body">
         <div class="insp-title">
@@ -1451,13 +1504,14 @@ function CoachSkip() {
 function CoachSay(p: { x: number; text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [dx, setDx] = useState(0);
+  const screen = useScreen();
   useLayoutEffect(() => {
     const w = ref.current?.offsetWidth ?? 0;
     const margin = 10;
     const left = p.x - w / 2;
     const right = p.x + w / 2;
     setDx(left < margin ? margin - left : right > window.innerWidth - margin ? window.innerWidth - margin - right : 0);
-  }, [p.x, p.text]);
+  }, [p.x, p.text, screen]);
   return (
     <div class="coach-say" ref={ref} style={{ translate: `${dx}px 0` }}>
       {p.text}
@@ -1558,11 +1612,11 @@ function RockCard() {
   useObs(session.cleared);
   const left = useObs(session.clock.left);
   const rock = sel ? (session.day.obstacles ?? []).find((o) => covers(o, sel.x, sel.y)) : undefined;
-  const { ref, below, style } = useFloatingCard(rock ? anchor : null);
+  const { ref, side, style } = useFloatingCard(rock ? anchor : null);
   if (!rock || !anchor) return null;
   const can = session.mode !== 'demo' || left - rock.clearSeconds >= 5;
   return (
-    <div class={`inspector floating ${below ? 'below' : 'above'}`} ref={ref} style={style}>
+    <div class={`inspector floating ${side}`} ref={ref} style={style}>
       {(session.day.scene ?? 'meadow') === 'meadow' ? (
         <div class={rock.type === 'tree' ? 'insp-tree' : 'insp-rock'} aria-hidden="true" />
       ) : (
@@ -1615,7 +1669,7 @@ function Inspector() {
       workingFixtures(session.day).find((p) => p.x === sel.x && p.y === sel.y))
     : undefined;
   const type = selPart?.type ?? (fixture?.broken ? fixture.type : undefined);
-  const { ref: cardRef, below, style: pos } = useFloatingCard(type && hasPartDef(type) ? anchor : null);
+  const { ref: cardRef, side, style: pos } = useFloatingCard(type && hasPartDef(type) ? anchor : null);
   if (!type || !hasPartDef(type) || !anchor) return null;
   const def = partDef(type);
 
@@ -1624,7 +1678,7 @@ function Inspector() {
     const cost = fixture.repairSeconds;
     const can = session.mode !== 'demo' || left - cost >= 5;
     return (
-      <div class={`inspector floating ${below ? 'below' : 'above'}`} ref={cardRef} style={pos}>
+      <div class={`inspector floating ${side}`} ref={cardRef} style={pos}>
         <img src={icon(type)} alt="" class="insp-broken-img" />
         <div class="insp-body">
           <div class="insp-title">
@@ -1694,7 +1748,7 @@ function Inspector() {
     selPart && session.store.apply((cc) => configurePart(cc, selPart.id, { ...selPart.config, ...patch }));
 
   return (
-    <div class={`inspector floating ${below ? 'below' : 'above'}`} ref={cardRef} style={pos}>
+    <div class={`inspector floating ${side}`} ref={cardRef} style={pos}>
       <img src={icon(type)} alt="" />
       <div class="insp-body">
         <div class="insp-title">
@@ -1703,10 +1757,10 @@ function Inspector() {
         </div>
         {strength !== null && def.kind !== 'trigger' && !def.sensorOnly && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
         <div class="insp-sub">{(type === 'delay' && blink ? BLINK_INFO : PART_INFO[type]) ?? ''}</div>
-        {STATS[type] && (
+        {statsOf(type, selPart.config) && (
           <table class="insp-stats">
             <tbody>
-              {(STATS[type] as [string, string][]).map(([k, v]) => (
+              {(statsOf(type, selPart.config) as [string, string][]).map(([k, v]) => (
                 <tr key={k}>
                   <th>{k}</th>
                   <td>{v}</td>
@@ -1732,7 +1786,7 @@ function Inspector() {
           </table>
         )}
         {WIRING[type] && <PartDemo steps={WIRING[type] as Step[]} />}
-        {ZDEMO[type] && <ZombieDemo type={type} />}
+        {ZDEMO[type] && <ZombieDemo type={type} {...(type === 'wrecking_ball' ? { hits: [`-${ballChain(selPart.config).damage}`] } : {})} />}
         {selPart.type === 'latch' && raidPhase && live && (
           <button class="repair-btn batt-go" onClick={() => session.actions.activate(selPart.id)}>
             {live.s.on ? 'Flip it off' : 'Flip it on'}
@@ -1765,6 +1819,11 @@ function Inspector() {
                 </span>
               )}
             </div>
+          </div>
+        )}
+        {selPart.type === 'wrecking_ball' && !raidPhase && (
+          <div class="insp-controls">
+            <ChainSlider value={ballChain(selPart.config).reach} onSet={(chain) => setCfg({ chain })} />
           </div>
         )}
         {latchOn !== null && selPart && (
@@ -1808,6 +1867,28 @@ function Inspector() {
   );
 }
 
+/** The wrecking ball's chain: drag the ball (or tap a notch) to let out more of it. */
+function ChainSlider(p: { value: number; onSet(v: number): void }) {
+  const first = BALL_CHAINS[0]!.reach;
+  const last = BALL_CHAINS[BALL_CHAINS.length - 1]!.reach;
+  const set = (v: number) => {
+    if (v === p.value) return;
+    p.onSet(v);
+    sfx.play('click');
+  };
+  return (
+    <label class="chain" style={{ '--at': (p.value - first) / (last - first) } as Record<string, number>}>
+      <span class="ammo-label">Chain</span>
+      <span class="chain-track">
+        <i class="chain-post" />
+        <i class="chain-run" />
+        <input type="range" min={first} max={last} step={0.5} value={p.value} aria-label="Chain length" aria-valuetext={`${p.value} tiles`} onInput={(e) => set(Number((e.currentTarget as HTMLInputElement).value))} />
+      </span>
+      <b>{p.value}</b>
+    </label>
+  );
+}
+
 /**
  * Signal strength as five bars (full at 9+, a sensor one tile away), with the
  * number: the same strength the wires show, and what it means for damage.
@@ -1831,11 +1912,12 @@ function SignalMeter(p: { s: number; needs?: number }) {
 const ZDEMO: Record<string, { hits: string[] }> = {
   saw_blade: { hits: ['-66'] },
   spike_floor: { hits: ['-35'] },
-  tesla_coil: { hits: ['-70', '-70'] },
+  tesla_coil: { hits: ['-70'] },
   piston: { hits: ['-10'] },
-  flame_vent: { hits: ['-30', '-20'] },
+  flame_vent: { hits: ['-30', '-30', '-10'] },
   crusher: { hits: ['-120'] },
-  wrecking_ball: { hits: ['-50'] },
+  wrecking_ball: { hits: ['-90'] },
+  mortar: { hits: ['-90'] },
 };
 
 /**
@@ -1843,16 +1925,37 @@ const ZDEMO: Record<string, { hits: string[] }> = {
  * part, and you see what happens to it (its health bar, damage numbers, being
  * slowed, zapped or shoved). Pure CSS animation, one loop every 3.2s.
  */
-function ZombieDemo(p: { type: string }) {
+function ZombieDemo(p: { type: string; hits?: string[] }) {
   const d = ZDEMO[p.type];
   if (!d) return null;
   return (
     <div class={`zdemo zd-${p.type}`} aria-hidden="true">
       <div class="zd-lane">
-        <img class="zd-part" src={icon(p.type)} alt="" />
+        <img class="zd-part" src={p.type === 'wrecking_ball' || p.type === 'piston' ? icon(p.type).replace('_icon', '') : icon(p.type)} alt="" />
         {p.type === 'tesla_coil' && <i class="zd-zap" />}
         {p.type === 'piston' && (
           <i class="zd-head">
+            <b />
+          </i>
+        )}
+        {p.type === 'flame_vent' && (
+          <i class="zd-fire">
+            {Array.from({ length: 14 }, (_, i) => (
+              <b key={i} style={{ '--i': i, '--y': ((i * 5) % 7) - 3 } as Record<string, number>} />
+            ))}
+          </i>
+        )}
+        {p.type === 'mortar' && (
+          <>
+            <i class="zd-shell">
+              <b />
+            </i>
+            <i class="zd-blast" />
+          </>
+        )}
+        {p.type === 'wrecking_ball' && (
+          <i class="zd-arm">
+            <i class="zd-links" />
             <b />
           </i>
         )}
@@ -1861,8 +1964,9 @@ function ZombieDemo(p: { type: string }) {
             <i />
           </span>
           <img src={icon('shambler')} alt="" />
+          {p.type === 'flame_vent' && <i class="zd-alight" />}
         </div>
-        {d.hits.map((h, i) => (
+        {(p.hits ?? d.hits).map((h, i) => (
           <span key={i} class={`zd-hit h${i}`}>
             {h}
           </span>
@@ -1953,7 +2057,7 @@ const PART_INFO: Record<string, string> = {
   mortar: 'Load it with stone, then it charges for 4s of power and lobs a shell at the thickest crowd in reach. Keep it powered early so it is ready.',
   flame_vent: 'Throws fire 3 tiles ahead, over walls, and sets what it touches alight. Point it down the path.',
   crusher: 'Slams down on a zombie under it: one huge hit. Only a pressure plate sets it off.',
-  wrecking_ball: 'Swings right round when one comes near: hits everyone in reach and knocks them back.',
+  wrecking_ball: 'Swings right round when one comes near: hits everyone in reach and knocks them back. A longer chain reaches further, a shorter one hits harder.',
   saw_blade: 'Cuts zombies on its tile. Wears out while it spins, so only run it when they come.',
   spike_floor: 'Punches every second and slows zombies on its tile.',
   piston: 'Shoves zombies 2 tiles and stuns them: push them onto a saw.',
@@ -2041,6 +2145,12 @@ function RaidBar() {
         <span>
           <b>{r.alive}</b> on the map
         </span>
+        {r.stone !== null && (
+          <span class={`raid-stone ${r.stone ? '' : 'out'}`} title="Stone left in your mortars" key={r.stone}>
+            <img src={icon('stone')} alt="Stone" />
+            <b>{r.stone}</b> {r.stone ? 'left' : 'not loaded'}
+          </span>
+        )}
       </div>
       <div class="seg">
         <button class={`seg-btn ${r.paused ? 'active' : ''}`} onClick={() => session.actions.togglePause()} aria-label="Pause">

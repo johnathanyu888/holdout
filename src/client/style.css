@@ -9,7 +9,8 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #1b2a1f;
+  /* (dark, like the panels: any sliver of it at the edges disappears) */
+  background: #12161b;
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;

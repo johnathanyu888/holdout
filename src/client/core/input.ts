@@ -110,6 +110,14 @@ export class InputRouter {
     return this.mode.kind;
   }
 
+  /** Lets go of everything (the screen turned or changed size under the fingers: their "up" may never come). */
+  reset(): void {
+    this.cancelTool();
+    this.down.clear();
+    this.mode = { kind: 'idle' };
+    this.hooks.hover?.(null);
+  }
+
   destroy(): void {
     for (const off of this.cleanup) off();
     this.cleanup.length = 0;

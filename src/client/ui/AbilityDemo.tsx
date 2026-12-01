@@ -45,7 +45,7 @@ function sprite(s: Stage, name: string, x: number, y: number, size: number, o: {
 const WALK = 22;
 
 /** A zombie facing `dir` (1 right, -1 left), with a walking sway unless `still`. */
-function zombie(s: Stage, type: string, x: number, y: number, dir: number, o: { still?: boolean; hp?: number; sx?: number; sy?: number; alpha?: number; size?: number; rage?: boolean; shake?: number } = {}): void {
+function zombie(s: Stage, type: string, x: number, y: number, dir: number, o: { still?: boolean; hp?: number; sx?: number; sy?: number; alpha?: number; size?: number; rage?: boolean; shake?: number; face?: number } = {}): void {
   const size = (o.size ?? 1) * WALK * (type === 'brute' ? 1.35 : type === 'bloater' ? 1.2 : type === 'crawler' ? 0.7 : 1);
   const sway = o.still ? 0 : Math.sin(s.now * 7 + x * 0.1) * 0.08;
   const jx = (o.shake ?? 0) * Math.sin(s.now * 61);
@@ -60,7 +60,7 @@ function zombie(s: Stage, type: string, x: number, y: number, dir: number, o: { 
     g.arc(x, y, size * 0.62, 0, 7);
     g.fill();
   }
-  sprite(s, type, x + jx, y, size, { rot: (dir < 0 ? Math.PI : 0) + sway, alpha: o.alpha, sx: o.sx, sy: (o.sy ?? 1) * (dir < 0 ? -1 : 1) });
+  sprite(s, type, x + jx, y, size, { rot: (o.face ?? (dir < 0 ? Math.PI : 0)) + sway, alpha: o.alpha, sx: o.sx, sy: (o.sy ?? 1) * (dir < 0 ? -1 : 1) });
   if (o.hp !== undefined) bar(s, x, y - size * 0.72, o.hp);
 }
 
@@ -350,7 +350,9 @@ const SCENES: Record<string, (s: Stage) => void> = {
       for (let i = 0; i < 3; i++) line(s, bx + (i - 1) * 4, 62, bx + Math.sin(s.now * 50 + i * 2) * 8, 48, '#7fe6f0', 1.6, 1 - zap);
     }
     const x = t < 2 ? lerp(s.w + 14, bx, seg(t, 0, 2)) : lerp(bx, s.cx + 26, seg(t, 5.2, 6.5) * 0.5);
-    zombie(s, 'gnawer', x, 50, -1, { still: t > 2 && t < 5.2, shake: chewing ? 1 : 0, sx: chewing ? 1 + 0.08 * Math.sin(s.now * 34) : 1, hp: t > 4.3 ? 0.55 : undefined });
+    // it turns to the wire, jaws on it, and turns away again
+    const turn = seg(t, 1.8, 2.2) * (1 - seg(t, 5, 5.4));
+    zombie(s, 'gnawer', x, 50 + 6 * turn, -1, { face: Math.PI - (Math.PI / 2) * ease(turn), still: t > 2 && t < 5.2, shake: chewing ? 1 : 0, sx: chewing ? 1 + 0.08 * Math.sin(s.now * 34) : 1, hp: t > 4.3 ? 0.55 : undefined });
     shout(s, 'CHEW', bx, 32, seg(t, 2, 3.6), '#ffd34d');
     shout(s, 'ZAPPED!', bx, 32, seg(t, 4.3, 5.6), '#7fe6f0');
   },

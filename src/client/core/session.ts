@@ -54,6 +54,8 @@ export interface RaidStatus {
   /** Overcharge: 0 = ready, else steps until it is. */
   overCool: number;
   combos: number;
+  /** Stone left in the mortars (null: there are none). */
+  stone: number | null;
 }
 
 /** What the next tap on the lawn does during a raid (a spell or Overcharge being aimed). */

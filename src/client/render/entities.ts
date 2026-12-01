@@ -285,13 +285,18 @@ export class EntityLayer {
       const p = tileToWorld(part.x, part.y);
       const frame = partView(part.type).frame ?? part.type;
       let s = this.parts.get(part.id);
+      // (another build loaded over this one can use the same number for another kind of part)
+      if (s && s.getData('type') !== part.type) {
+        s.destroy();
+        s = undefined;
+      }
       if (!s) {
-        s = this.scene.add.image(p.x, p.y, TEX.parts, frame).setScale(PART_SCALE);
+        s = this.scene.add.image(p.x, p.y, TEX.parts, frame).setScale(PART_SCALE).setData('type', part.type);
         this.parts.set(part.id, s);
       }
       const rotatable = hasPartDef(part.type) && partDef(part.type).rotatable;
       // The frame is set once at creation: views may swap it (e.g. spikes up/down).
-      s.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y).setData('blink', part.config?.blink ?? 0).setData('home', { x: p.x, y: p.y }).setData('leverOn', (part.config?.on ?? 0) > 0);
+      s.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y).setData('blink', part.config?.blink ?? 0).setData('home', { x: p.x, y: p.y }).setData('leverOn', (part.config?.on ?? 0) > 0).setData('config', part.config);
       // Spinning parts manage their own rotation; only set it for rotatable ones.
       if (rotatable) s.setAngle(part.rot * 90);
     }
@@ -911,7 +916,7 @@ export class EntityLayer {
       if (!powered && !selected) return;
       const c = tileToWorld(p.x, p.y);
       const k = selected ? 1.6 : picked ? 0.45 : 1;
-      drawReach(g, { type: p.type, x: c.x, y: c.y, rot: p.rot, colour: reachColour(i), k, time, id: p.id });
+      drawReach(g, { type: p.type, config: p.config, x: c.x, y: c.y, rot: p.rot, colour: reachColour(i), k, time, id: p.id });
       // the trap itself breathes a soft glow of its colour
       if (!glow) {
         glow = this.scene.add.image(c.x, c.y, glowTexture(this.scene));

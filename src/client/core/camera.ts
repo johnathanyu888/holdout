@@ -8,6 +8,7 @@ import {
   type Screen,
   type View,
   clampView,
+  coverZoom,
   fittedView,
   panBy,
   pinch,
@@ -50,7 +51,10 @@ export class CameraController {
     const isLandscape = screen.w > screen.h;
     this.screen = { ...screen, insets: screen.insets ?? this.screen.insets };
     this.dpr = dpr;
-    if (this.fitted || wasLandscape !== isLandscape) this.fit();
+    // in the middle of easing somewhere: carry on (it ends on the view for the new size)
+    if (this.anim && !this.anim.to) return this.apply();
+    const size = wasLandscape !== isLandscape;
+    if (this.fitted || size) this.fit();
     else this.set(this.view);
   }
 
@@ -119,7 +123,8 @@ export class CameraController {
     const a = this.anim;
     if (!a) return;
     const fit = a.to ?? fittedView(this.screen); // re-read: the HUD may change size mid-animation
-    const to = a.to ? fit : { ...fit, zoom: fit.zoom * (a.scale ?? 1) };
+    // (never so far out that the edge of the scenery shows)
+    const to = a.to ? fit : { ...fit, zoom: Math.min(fit.zoom, Math.max(coverZoom(this.screen), fit.zoom * (a.scale ?? 1))) };
     const k = Math.max(0, Math.min(1, (now - a.t0) / a.ms));
     const e = 1 - (1 - k) ** 3;
     this.view = {
@@ -158,6 +163,14 @@ export class CameraController {
   /** World point under a CSS-pixel screen point. */
   toWorld(px: number, py: number): Point {
     return screenToWorld(this.view, this.screen, px, py);
+  }
+
+  /** Points the camera at a view, without it becoming the current one (for a photo); call again with nothing to go back. */
+  look(v?: View): void {
+    this.cam.shakeEffect.reset();
+    if (!v) return this.apply();
+    this.cam.setZoom(v.zoom * this.dpr);
+    this.cam.centerOn(v.cx, v.cy);
   }
 
   private apply(): void {

@@ -61,6 +61,11 @@ export class BuildStore {
     this.historyVersion.set(this.historyVersion.value + 1);
   }
 
+  /** Is this build on the lawn, or what the one on the lawn was edited from? */
+  builtOn(c: Contraption): boolean {
+    return c === this.current || this.undoStack.includes(c);
+  }
+
   get canUndo(): boolean {
     return this.undoStack.length > 0;
   }

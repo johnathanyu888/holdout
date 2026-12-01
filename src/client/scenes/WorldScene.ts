@@ -28,6 +28,7 @@ import { buildSchedule } from '@shared/sim';
 import { coachStep } from '../core/coach';
 import { DEPTH, tileUnitToWorld } from '../render/layers';
 import { Quality } from '../core/quality';
+import { ShellLayer, shotsLeft } from '../render/shells';
 import { NightLight, duskAt } from '../render/nightLight';
 import { AmbientLayer } from '../render/ambient';
 import { addWoodsShade } from '../render/woods';
@@ -66,6 +67,7 @@ export class WorldScene extends Phaser.Scene {
   private poweredBefore = new Set<number>();
   private ambient!: AmbientLayer;
   private light!: NightLight;
+  private shells!: ShellLayer;
   private readonly quality = new Quality();
   /** The last sim step the raid bar was told about. */
   private told = -1;
@@ -92,8 +94,6 @@ export class WorldScene extends Phaser.Scene {
   private wiredAtStart: ReturnType<typeof wiring> = { traps: new Set(), wires: new Set() };
   /** Kinds of zombie already seen tonight. */
   private readonly seen = new Set<string>();
-  /** The night's colour is off for the end card's photo. */
-  private lightOff = false;
   private readonly cleanup: (() => void)[] = [];
 
   constructor() {
@@ -124,6 +124,7 @@ export class WorldScene extends Phaser.Scene {
     this.guides = new GuideLayer(this, day);
     this.surge = new SurgeLayer(this);
     this.ambient = new AmbientLayer(this, place);
+    this.shells = new ShellLayer(this);
     this.light = new NightLight(this, DEPTH.ui + 5_000);
     this.entities.sync(store.current);
 
@@ -209,7 +210,15 @@ export class WorldScene extends Phaser.Scene {
     const onViewport = (s: ViewportSize) => {
       this.cameras.main.setSize(s.w * s.dpr, s.h * s.dpr);
       this.camera.resize({ w: s.w, h: s.h }, s.dpr);
+      this.quality.settle();
+      // (a finger that was down may never come up; the panels have moved)
+      if (s.w !== size.w || s.h !== size.h) {
+        this.router.reset();
+        requestAnimationFrame(() => this.scene.isActive() && this.measureHud());
+      }
+      size = s;
     };
+    let size = vp;
     this.game.events.on(VIEWPORT_EVENT, onViewport);
     this.on(() => this.game.events.off(VIEWPORT_EVENT, onViewport));
 
@@ -223,7 +232,6 @@ export class WorldScene extends Phaser.Scene {
       this.router.destroy();
       this.debug.destroy();
       // (the same scene object runs again for another night)
-      this.lightOff = false;
       this.told = -1;
       this.raid = null;
       this.tool = null;
@@ -663,7 +671,13 @@ export class WorldScene extends Phaser.Scene {
       spells: { ...r.sim.spells },
       overCool: r.sim.overCool,
       combos: r.sim.stats.combos,
+      stone: this.stoneLeft(),
     });
+  }
+
+  private stoneLeft(): number | null {
+    const guns = shotsLeft(this.entities.placedParts, this.raid?.sim ?? null);
+    return guns.length ? guns.reduce((n, m) => n + (m.worn ? 0 : m.left), 0) : null;
   }
 
   private sandboxSpawn(where: 'selected' | 'random'): void {
@@ -833,7 +847,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.camera.tick(time);
     this.quality.frame(this.game.loop.rawDelta);
-    if (!this.lightOff) this.light.update(duskAt(phase, session.mode, session.clock.left.value, session.day.buildSeconds), delta);
+    this.light.update(duskAt(phase, session.mode, session.clock.left.value, session.day.buildSeconds), delta);
     // The round is over: everything behind the result card holds still (no
     // zombies, effects, wind, leaves or animations moving) until you go on.
     if (phase === 'result') {
@@ -896,6 +910,7 @@ export class WorldScene extends Phaser.Scene {
     this.drawCoachDim();
     this.fx.update(time);
     this.surge.update(time);
+    this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
     this.listenNearby();
     this.ambient.update(t);
     this.entities.update(t, this.raid?.sim ?? null, this.raid && !this.raid.done ? this.raid.alpha : 1);
@@ -1180,37 +1195,38 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * The end-card photo: the next frame, cropped to the given world rect (the
-   * build's 4:3 frame). Anything outside what's on screen is the woods' dark green.
+   * The end-card photo: the given world rect (4:3), drawn there and then with the camera
+   * looking right at it, whatever the player's own view, the screen's size, or a resize in
+   * the middle of it all (the frame that's shown is drawn after, from the player's view).
    */
   private lawnShot(f: { x: number; y: number; w: number; h: number }, done: (src: string) => void): void {
-    // where the lawn is on the canvas (device px), from the view as it is now (the
-    // picture comes back a moment later, by when the camera may have moved on)
-    const v = this.camera.current;
-    const size = this.camera.size;
+    const r = this.game.renderer;
+    const cam = this.cameras.main;
+    const view = this.frameView(f);
     const dpr = (this.registry.get('viewport') as ViewportSize).dpr;
-    const sx = (wx: number) => ((wx - v.cx) * v.zoom + size.w / 2) * dpr;
-    const sy = (wy: number) => ((wy - v.cy) * v.zoom + size.h / 2) * dpr;
-    const left = sx(f.x);
-    const top = sy(f.y);
-    const w = sx(f.x + f.w) - left;
     // (the photo has its own night over it)
-    this.lightOff = true;
     this.light.hide();
-    this.game.renderer.snapshot((img) => {
-      this.lightOff = false;
+    this.camera.look(view);
+    // where the rect is on the canvas (device px)
+    const k = view.zoom * dpr;
+    const w = f.w * k;
+    const h = f.h * k;
+    const left = (cam.width - w) / 2;
+    const top = (cam.height - h) / 2;
+    r.snapshot((img) => {
       if (!(img instanceof HTMLImageElement)) return;
       const out = document.createElement('canvas');
       out.width = 800;
       out.height = 600;
       const ctx = out.getContext('2d');
       if (!ctx) return done(img.src);
-      const k = out.width / w;
-      ctx.fillStyle = '#1d2b1c';
-      ctx.fillRect(0, 0, out.width, out.height);
-      ctx.drawImage(img, -left * k, -top * k, img.width * k, img.height * k);
+      ctx.drawImage(img, left, top, w, h, 0, 0, out.width, out.height);
       done(out.toDataURL('image/jpeg', 0.88));
     });
+    r.preRender();
+    this.game.scene.render(r);
+    r.postRender();
+    this.camera.look();
   }
 
   private showResult(): void {
@@ -1222,9 +1238,9 @@ export class WorldScene extends Phaser.Scene {
     const kept = !lost ? this.victoryShot : null;
     this.victoryShot = null;
     if (!kept)
-      this.game.renderer.snapshot((img) => {
+      this.lawnShot(this.buildFrame(), (shot) => {
         const cur = session.result.value;
-        if (cur && img instanceof HTMLImageElement) session.result.set({ ...cur, shot: img.src });
+        if (cur) session.result.set({ ...cur, shot });
       });
     session.result.set({
       outcome: lost ? 'lost' : 'won',
