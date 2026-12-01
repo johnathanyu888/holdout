@@ -15,6 +15,7 @@ import { MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
+import { duels, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
@@ -295,6 +296,74 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
     expect(await beaten(db, s.id)).toMatchObject({ tries: 2, n: 1, best: { by: 'ivy' } }); // (not hal's own)
     expect((await watchList(db, NIGHT, true, 't2_kay'))[0]!.beaten).toMatchObject({ n: 1, mine: 'lost' });
+  });
+
+  describe('challenges between players', () => {
+    const now = at(NIGHT);
+    const held = async (...names: string[]) => {
+      const db = fakeDb();
+      for (const n of names) await play(db, n, run(NIGHT, good));
+      return db;
+    };
+    /** Sends one, and gives its id. */
+    const dare = async (db: Store, a: string, b: string) => {
+      expect(await sendDuel(db, who(a), b, now)).toEqual({ ok: true });
+      return (await duels(db, who(b), now)).open.find((d) => d.by === a)!.id;
+    };
+    const end = (db: Store, n: string, id: string, beat: boolean, first = true) => tryDuel(db, who(n), id, 'end', { beaten: beat, first }, now);
+
+    it('only between two who have held tonight, once each way', async () => {
+      const db = await held('ann', 'bob');
+      await play(db, 'cat', run(NIGHT, bad()));
+      expect((await sendDuel(db, who('ann'), 'cat', now)).ok).toBe(false);
+      expect((await sendDuel(db, who('cat'), 'ann', now)).ok).toBe(false);
+      expect((await sendDuel(db, who('ann'), 'ann', now)).ok).toBe(false);
+      expect((await sendDuel(db, who('ann'), 'nobody', now)).ok).toBe(false);
+      await dare(db, 'ann', 'BOB'.toLowerCase());
+      expect((await sendDuel(db, who('ann'), 'bob', now)).ok).toBe(false);
+      await dare(db, 'bob', 'ann');
+    });
+
+    it('the first try settles it, for both records', async () => {
+      const db = await held('ann', 'bob', 'cat');
+      const id = await dare(db, 'ann', 'bob');
+      expect(await end(db, 'cat', id, true)).toBeNull(); // (not sent to them)
+      expect(await end(db, 'bob', id, true, false)).toBeNull(); // (not a first try)
+      expect(await end(db, 'bob', id, true)).toEqual({ won: true, streak: 1 });
+      expect(await end(db, 'bob', id, false)).toBeNull();
+      expect(await duels(db, who('bob'), now)).toMatchObject({ open: [], won: 1, lost: 0, streak: 1 });
+      const ann = await duels(db, who('ann'), now);
+      expect(ann).toMatchObject({ won: 0, lost: 1, streak: 0, news: [{ id, who: 'bob', won: false }] });
+      await seenDuels(db, who('ann'), [id]);
+      expect((await duels(db, who('ann'), now)).news).toEqual([]);
+      // the next one's beaten off: bob's streak ends, cat's begins
+      expect(await end(db, 'bob', await dare(db, 'cat', 'bob'), false)).toEqual({ won: false, streak: 0 });
+      expect(await duels(db, who('cat'), now)).toMatchObject({ won: 1, streak: 1, news: [{ who: 'bob', won: true, streak: 1 }] });
+    });
+
+    it('one begun and left is lost', async () => {
+      const db = await held('ann', 'bob');
+      const id = await dare(db, 'ann', 'bob');
+      await tryDuel(db, who('bob'), id, 'start', { beaten: false, first: true }, now);
+      expect(await duels(db, who('bob'), now)).toMatchObject({ open: [], lost: 0 });
+      const later = now + 30 * 60_000;
+      expect(await duels(db, who('ann'), later)).toMatchObject({ won: 1, streak: 1 });
+      expect(await duels(db, who('bob'), later)).toMatchObject({ lost: 1 });
+    });
+
+    it('the street: who held, who has challenged you, and anyone by name', async () => {
+      const db = await held('ann', 'bob');
+      await play(db, 'cat', run(NIGHT, bad()));
+      const id = await dare(db, 'ann', 'bob');
+      const all = await street(db, who('bob'), '', now);
+      expect(all.rows.find((r) => r.name === 'ann')).toMatchObject({ held: true });
+      expect(all.rows.find((r) => r.name === 'cat')).toMatchObject({ held: false });
+      expect(all.rows.some((r) => r.name === 'bob')).toBe(false);
+      expect((await street(db, who('ann'), 'u/BO', now)).rows).toMatchObject([{ name: 'bob', sent: 'open' }]);
+      expect((await street(db, who('ann'), 'zzz', now)).rows).toEqual([]);
+      await end(db, 'bob', id, false);
+      expect((await street(db, who('ann'), 'bob', now)).rows).toMatchObject([{ sent: 'won' }]);
+    });
   });
 
   it('improving a build takes a tenth off it, an empty field one piece', () => {

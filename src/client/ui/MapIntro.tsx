@@ -3,11 +3,16 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { SceneName } from '@shared/types/day';
+import { sfx } from '../core/audio';
 import { session } from '../core/session';
 
 /** All of it, and its fade at the end (ms). */
 export const INTRO_MS = 5600;
 const OUT_MS = 650;
+/** When the title's first letter lands, and how long after it each of the rest (ms). */
+const SLAM_AT = 850;
+const SLAM_EVERY = 95;
+const SLAM_MS = 240;
 
 export const PLACE_NAME: Record<SceneName, string> = {
   meadow: 'Green Meadow',
@@ -359,12 +364,40 @@ export function MapIntro() {
   const { day } = session;
   const scene = day.scene ?? 'meadow';
   useEffect(() => (ref.current ? blow(ref.current, scene) : undefined), []);
+  // (a thud for each letter, and the whole title jolts)
+  const words = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const thuds = [...day.mutationName].flatMap((c, i) =>
+      c === ' '
+        ? []
+        : [
+            setTimeout(() => {
+              sfx.play('punch', { pitch: 0.85 + i * 0.02, vol: 0.7 });
+              words.current?.animate([{ transform: 'translate(0, 0)' }, { transform: `translate(${i % 2 ? 4 : -4}px, 3px)` }, { transform: 'translate(0, 0)' }], { duration: 110 });
+            }, SLAM_AT + i * SLAM_EVERY + SLAM_MS),
+          ],
+    );
+    return () => thuds.forEach(clearTimeout);
+  }, []);
   const zombies = day.spawns.zombies.reduce((n, g) => n + g.count, 0);
   return (
     <div class={`map-intro at-${scene}`} role="button" tabIndex={0} aria-label="Skip" style={{ animationDelay: `${INTRO_MS - OUT_MS}ms`, animationDuration: `${OUT_MS}ms` }} onClick={() => session.actions.skipOpening()}>
-      <div class="map-intro-words">
+      <div class="map-intro-words" ref={words}>
         <span>{PLACE_NAME[scene]}</span>
-        <b>{day.mutationName}</b>
+        <b aria-label={day.mutationName}>
+          {day.mutationName.split(' ').map((word, w, all) => {
+            const from = all.slice(0, w).reduce((k, q) => k + q.length + 1, 0);
+            return (
+              <u key={w}>
+                {[...word].map((c, i) => (
+                  <i key={i} style={{ animationDelay: `${SLAM_AT + (from + i) * SLAM_EVERY}ms` }}>
+                    {c}
+                  </i>
+                ))}
+              </u>
+            );
+          })}
+        </b>
         <em>
           Night {session.night}, {zombies} zombies
         </em>

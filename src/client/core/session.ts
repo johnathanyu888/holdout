@@ -14,7 +14,7 @@ import { sandboxDay } from '@shared/demo/demoDay';
 import { RUN_VERSION, type Run, type RunInput, playRun, playerDay } from '@shared/run';
 import { MAX_LEVEL } from '@shared/unlocks';
 import type { Near } from '@shared/near';
-import type { BeatResponse, InitResponse, SavedRun, Standing, VoteInfo } from '@shared/types/api';
+import type { BeatResponse, Duels, InitResponse, SavedRun, Standing, VoteInfo } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import { type ApiClient, createApi, local } from './api';
@@ -259,6 +259,12 @@ function createSession() {
     practiceAt: new Obs<{ x: number; y: number } | null>(null),
     /** The leaderboard is open. */
     boardOpen: new Obs(false),
+    /** The street (to challenge someone) is open. */
+    streetOpen: new Obs(false),
+    /** The player's challenges. */
+    duels: new Obs<Duels | null>(null),
+    /** A challenge's been won: the streak it makes, and who lost (held: they couldn't beat the player's build). */
+    duelUp: new Obs<{ to: number; who: string; held: boolean } | null>(null),
     /** The parts page is open. */
     partsOpen: new Obs(false),
     /** The list of builds to watch is open. */

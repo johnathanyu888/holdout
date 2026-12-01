@@ -9730,3 +9730,624 @@ body {
     gap: 6px;
   }
 }
+
+/* ---- the title slams in, letter by letter ------------------------------------------------------------- */
+.map-intro-words {
+  animation: none;
+}
+.map-intro-words span,
+.map-intro-words em {
+  animation: fade-in 500ms ease-out 500ms both;
+}
+.map-intro-words em {
+  animation-delay: 2400ms;
+}
+.map-intro-words b i {
+  display: inline-block;
+  font-style: normal;
+  white-space: pre;
+  transform-origin: 50% 80%;
+  animation: title-slam 240ms cubic-bezier(0.7, 0, 0.9, 0.5) both;
+}
+@keyframes title-slam {
+  from { opacity: 0; transform: scale(4.2); filter: blur(3px); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* ---- the week, on its own ------------------------------------------------------------------------------- */
+.week {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.week-row {
+  position: relative;
+  gap: 0;
+  margin-bottom: 9px;
+}
+.week-row::before {
+  content: '';
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: rgba(13, 17, 22, 0.85);
+}
+.week-row i {
+  position: relative;
+  justify-self: center;
+  width: 40px;
+  height: 40px;
+  border: 3px solid #0d1116;
+  border-radius: 50%;
+  background: #39434e;
+  color: #93a0ac;
+}
+.week-row .on {
+  background: #7a3512;
+  color: #ffa04f;
+}
+.week-row svg {
+  width: 25px;
+  height: 25px;
+}
+.week-row .next {
+  background: #f2b544;
+  color: #25282c;
+}
+.week.blue .on,
+.week-row .on.blue { background: #1a4f8f; color: #7fd6ff; }
+.week.violet .on,
+.week-row .on.violet { background: #54278f; color: #dcb0ff; }
+.week-row .blue:not(.on) { background: #23384e; color: #55c8ff; }
+.week-row .violet:not(.on) { background: #35254d; color: #c98bff; }
+.week b,
+.week span {
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.8);
+}
+
+/* ---- the street: whose house held --------------------------------------------------------------------------- */
+#ui .card.street {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(430px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: 16px 14px 14px;
+  overflow: hidden;
+}
+.street-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+#ui .street-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+}
+.street-head span {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffc46b;
+}
+.street-seek {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 13px;
+  border: 3px solid #0d1116;
+  border-radius: 14px;
+  background: #f4efe2;
+  color: #25282c;
+}
+.street-seek svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+#ui .street-seek input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #25282c;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+}
+.street-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-height: 120px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: #0a1020;
+  overflow-y: auto;
+}
+.street-row p {
+  grid-column: 1 / -1;
+  margin: 30px 10px;
+  text-align: center;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
+}
+#ui .street-row button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 2px 6px;
+  border: 3px solid transparent;
+  border-radius: 13px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  animation: week-in 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+#ui .street-row button.on {
+  border-color: #f2b544;
+  background: #23345c;
+}
+.street-row img {
+  width: 58px;
+  height: 58px;
+  transition: transform 160ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.street-row .lit img {
+  filter: drop-shadow(0 0 11px #ffb84d);
+}
+.street-row .off {
+  opacity: 0.6;
+}
+.street-row .off img {
+  filter: grayscale(1) brightness(0.32);
+}
+@media (hover: hover) {
+  .street-row button:hover img {
+    transform: translateY(-4px) scale(1.08);
+  }
+}
+.street-row span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.street-row i {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: #f2b544;
+  color: #25282c;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 800;
+}
+.street-row i.won { background: #8fe89d; }
+.street-row i.lost { background: #ef6a5a; }
+.street-row u {
+  position: absolute;
+  top: 0;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border: 3px solid #0d1116;
+  border-radius: 50%;
+  background: #e0483a;
+  color: #fff;
+  text-decoration: none;
+  animation: dare-badge 1.6s ease-in-out infinite;
+}
+.street-row u svg {
+  width: 18px;
+  height: 18px;
+}
+@keyframes dare-badge {
+  0%, 60%, 100% { transform: none; }
+  68%, 84% { transform: rotate(-11deg) scale(1.13); }
+  76%, 92% { transform: rotate(11deg) scale(1.13); }
+}
+#ui .street-foot.dare {
+  flex-wrap: wrap;
+}
+#ui .street.card .street-foot.dare > * {
+  box-sizing: border-box;
+  flex: 1 1 100%;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+#ui .street.card .street-foot.dare > div:first-child {
+  text-align: center;
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .street.card .street-foot.dare > * {
+    flex: 1 1 0;
+    width: auto;
+  }
+  #ui .street.card .street-foot.dare > div:first-child {
+    text-align: left;
+  }
+}
+.street-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+}
+.street-foot > div {
+  flex: 1;
+  min-width: 0;
+}
+.street-foot b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 17px;
+}
+.street-foot small,
+.street-foot p {
+  margin: 0;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.street-foot p {
+  flex: 1;
+  text-align: center;
+}
+.street-foot em {
+  font-style: normal;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.55);
+}
+#ui .street-foot .fight-saw {
+  flex: none;
+  width: auto;
+  transform: none;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.28), 0 5px 0 #25282c;
+}
+#ui .bf-round.duel {
+  position: relative;
+}
+.bf-round.duel i {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 22px;
+  height: 22px;
+  border: 2px solid #0d1116;
+  border-radius: 11px;
+  background: #e0483a;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* ---- a knock at the door -------------------------------------------------------------------------------------- */
+.knock {
+  position: fixed;
+  inset: 0;
+  z-index: 78;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  padding: 18px;
+  background: rgba(5, 6, 10, 0.95);
+  text-align: center;
+  pointer-events: auto;
+  animation: fade-in 320ms ease-out;
+}
+.knock > * {
+  width: min(330px, 100%);
+}
+.knock-door {
+  position: relative;
+  width: min(176px, 30vh);
+  aspect-ratio: 0.82;
+  margin-bottom: 8px;
+  border: 8px solid #1c2127;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, #7a1b12, #1c0605 70%);
+  overflow: hidden;
+}
+.knock-door .eyes {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 70px;
+  height: 22px;
+  margin: -11px -35px;
+  background: radial-gradient(circle at 14px 11px, #ff3b2e 10px, transparent 11px), radial-gradient(circle at 56px 11px, #ff3b2e 10px, transparent 11px);
+  filter: drop-shadow(0 0 10px #ff3b2e);
+}
+.knock-door > div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 3px;
+  transform-origin: 0 50%;
+  animation: knock-open 2.3s ease-in-out infinite;
+}
+.knock-door > div i {
+  border: 2.5px solid #25170b;
+  border-radius: 4px;
+  background: #8c5f31;
+}
+.knock-door > div i:nth-child(even) {
+  background: #7d5328;
+}
+.knock-door u {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  border: 3px solid #25170b;
+  border-radius: 50%;
+  background: #f2b544;
+}
+@keyframes knock-open {
+  0%, 12%, 26%, 100% { transform: none; }
+  6%, 19% { transform: translateY(-3px) perspective(400px) rotateY(-9deg); }
+  33% { transform: perspective(400px) rotateY(-4deg); }
+  46%, 74% { transform: perspective(400px) rotateY(-46deg); }
+  84% { transform: none; }
+}
+.knock h1 {
+  margin: 0;
+  font-size: clamp(20px, 6vw, 25px);
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.knock p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffc46b;
+}
+#ui .knock .fight-saw {
+  width: min(330px, 100%);
+  transform: none;
+}
+.knock .knock-door {
+  width: min(176px, 30vh);
+}
+.knock h1 {
+  width: auto;
+  max-width: 100%;
+  text-wrap: balance;
+}
+/* (not now: the door slams shut, two boards are nailed across it, and it's gone) */
+.knock.shut {
+  pointer-events: none;
+  animation: knock-gone 320ms ease-in 1180ms both;
+}
+#ui .knock.shut > :not(.knock-door) {
+  transition: opacity 160ms, transform 160ms;
+  opacity: 0;
+  transform: translateY(10px);
+}
+.knock.shut .knock-door {
+  animation: knock-shake 260ms linear 170ms, knock-shake 160ms linear 560ms, knock-shake 160ms linear 860ms;
+}
+.knock.shut .knock-door > div {
+  animation: knock-slam 190ms ease-in both;
+}
+.knock.shut .knock-door {
+  overflow: visible;
+}
+.knock.shut .eyes {
+  opacity: 0;
+  transition: opacity 120ms 160ms;
+}
+.knock-door b {
+  position: absolute;
+  left: -14%;
+  top: 27%;
+  width: 128%;
+  height: 25px;
+  border: 3px solid #25170b;
+  border-radius: 5px;
+  background:
+    radial-gradient(circle at 18% 50%, #c9d0d8 4px, transparent 4.8px),
+    radial-gradient(circle at 82% 50%, #c9d0d8 4px, transparent 4.8px),
+    #b5814a;
+  animation: knock-board 170ms cubic-bezier(0.7, 0, 0.9, 0.5) 400ms both;
+  --r: -12deg;
+}
+.knock-door b + b {
+  top: 58%;
+  animation-delay: 700ms;
+  --r: 10deg;
+}
+@keyframes knock-slam {
+  from { transform: perspective(400px) rotateY(-40deg); }
+  to { transform: none; }
+}
+@keyframes knock-board {
+  from { opacity: 0; transform: rotate(var(--r)) scale(2.4); }
+  to { opacity: 1; transform: rotate(var(--r)); }
+}
+@keyframes knock-shake {
+  25% { transform: translate(-5px, 2px); }
+  50% { transform: translate(4px, -2px); }
+  75% { transform: translate(-2px, 1px); }
+}
+@keyframes knock-gone {
+  to { opacity: 0; }
+}
+.knock .how {
+  margin: 4px 0 2px;
+}
+#ui .knock .retry-link {
+  width: auto;
+}
+
+/* ---- a challenge won -------------------------------------------------------------------------------------------- */
+.clash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44%;
+  height: 0;
+  pointer-events: none;
+}
+.clash img {
+  position: absolute;
+  left: 50%;
+  width: min(190px, 46vw, 44vh);
+  height: min(190px, 46vw, 44vh);
+  margin: calc(min(190px, 46vw, 44vh) / -2);
+}
+.clash .l { animation: clash-l 2.1s linear both, fs-spin 0.42s linear infinite; }
+.clash .r { animation: clash-r 2.1s linear both, fs-spin 0.42s linear infinite reverse; }
+@keyframes clash-l {
+  0% { translate: -90vw 0; opacity: 1; }
+  28%, 40%, 52%, 64% { translate: -31% 0; }
+  34%, 46%, 58%, 70% { translate: -34% 3px; }
+  76% { translate: -31% 0; opacity: 1; }
+  100% { translate: -90vw 40px; opacity: 0.4; }
+}
+@keyframes clash-r {
+  0% { translate: 90vw 0; opacity: 1; }
+  28%, 40%, 52%, 64% { translate: 31% 0; }
+  34%, 46%, 58%, 70% { translate: 34% -3px; }
+  76% { translate: 31% 0; opacity: 1; }
+  100% { translate: 90vw 40px; opacity: 0.4; }
+}
+.clash i {
+  position: absolute;
+  left: 50%;
+  width: 13px;
+  height: 3.5px;
+  border-radius: 2px;
+  background: #ffe9a0;
+  opacity: 0;
+  animation: clash-spark 460ms ease-out both;
+}
+@keyframes clash-spark {
+  from { opacity: 1; transform: rotate(var(--a)) translateX(6px); }
+  to { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scaleX(0.4); }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .week-row {
+    grid-template-columns: repeat(7, 34px);
+  }
+  .week-row i {
+    width: 28px;
+    height: 28px;
+  }
+  .week-row svg {
+    width: 17px;
+    height: 17px;
+  }
+  #ui .card.street {
+    width: min(700px, 100%);
+    gap: 8px;
+  }
+  .street-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    min-height: 0;
+  }
+  .knock {
+    gap: 7px;
+  }
+  .knock-door {
+    width: 22vh;
+    margin: 0;
+  }
+}
+.map-intro-words b {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.26em;
+}
+.map-intro-words b u {
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* ---- watching a raid: the way back ---------------------------------------------------------------------- */
+#ui .watch-back {
+  position: fixed;
+  left: 50%;
+  bottom: calc(106px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 20px 12px 16px;
+  border: 3px solid #0d1116;
+  border-radius: 16px;
+  background: #f4efe2;
+  color: #25282c;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 5px 0 #0d1116;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+#ui .watch-back:active {
+  transform: translate(-50%, 3px);
+  box-shadow: 0 2px 0 #0d1116;
+}
+#ui .watch-back svg {
+  width: 22px;
+  height: 22px;
+}
+
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .watch-back {
+    bottom: 76px;
+    padding: 8px 16px 8px 12px;
+    font-size: 14px;
+  }
+}
+
+/* ---- the streak goes: its number into today's flame ------------------------------------------------------ */
+.streak-fire.leaving {
+  pointer-events: none;
+  animation: none;
+  background: rgba(5, 7, 12, 0);
+  transition: background 560ms ease-in;
+}
+.streak-fire.leaving .streak-words,
+.streak-fire.leaving .clash {
+  animation: none;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 200ms, transform 200ms;
+}

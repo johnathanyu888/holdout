@@ -57,14 +57,14 @@ interface First {
   v?: 1;
 }
 
-const firstKey = (n: number) => `first:${n}`;
+export const firstKey = (n: number) => `first:${n}`;
 const bestKey = (n: number) => `best:${n}`;
 const bestRunKey = (n: number) => `bestrun:${n}`;
 const sharedKey = (n: number) => `shared:${n}`;
-const winKey = (n: number) => `win:${n}`;
-const boardKey = (n: number) => `board:${n}`;
+export const winKey = (n: number) => `win:${n}`;
+export const boardKey = (n: number) => `board:${n}`;
 const beatKey = (id: string) => `beat:${id}`;
-const userKey = (id: string) => `user:${id}`;
+export const userKey = (id: string) => `user:${id}`;
 const runKey = (id: string) => `run:${id}`;
 
 /** Is this the night it is now (or was, a few minutes ago)? */
@@ -229,6 +229,7 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   if (settled && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left), r.size);
   await db.hSet(userKey(who.id), { played: '1' });
   await db.hSet('names', { [who.id]: who.name });
+  await db.hSet('ids', { [who.name.toLowerCase()]: who.id });
   // the leaderboard's for a win of their own, before they've seen anyone else's
   if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left), r.size, r.seconds);
   // (won at all: the night's builds can be watched)
@@ -248,6 +249,9 @@ async function save(db: Store, by: string, run: Run, veteran = false): Promise<S
   await db.set(runKey(saved.id), JSON.stringify(saved), { expiration: new Date(Date.now() + KEEP_RUN * 1000) });
   return saved;
 }
+
+/** Saves a win to be sent as a challenge (it's on no list). */
+export const saveWin = (db: Store, by: string, run: Run): Promise<SavedRun> => save(db, by, run);
 
 /** Saves a run its player is sharing, and lists it with its night's. Null if it didn't really win (it's played again here). */
 export async function shareRun(db: Store, who: Player, run: Run, now: number, veteran = false): Promise<SavedRun | null> {

@@ -53,6 +53,12 @@ export const IconClose = () => (
     <path d="M6 6 L18 18 M18 6 L6 18" />
   </svg>
 );
+/** Two saws, crossed. */
+export const IconDuel = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 4 L14.5 14.5 M20 4 L9.5 14.5 M12.6 17.4 L17.4 12.6 M6.6 12.6 L11.4 17.4 M15.6 15.6 L20 20 M8.4 15.6 L4 20" />
+  </svg>
+);
 export const IconHome = () => (
   <svg viewBox="0 0 24 24" {...S}>
     <path d="M3.5 11.5 L12 4 L20.5 11.5 M6 10 V20 H18 V10 M10 20 V14 H14 V20" />

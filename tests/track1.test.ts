@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { INLET, powerLinks } from '@shared/build/links';
 import { eraseAt, movePart, placePart, remaining } from '@shared/build/rules';
 import { FIXTURE_ID_BASE } from '@shared/build/fixtures';
 import { demoDay } from '@shared/demo/demoDay';
 import { key } from '@shared/grid';
 import { FIELD_INF, blinkerFloods, createSim, partDef, powerPreview, spawnZombie, step, type SimCtx, type SimEvent, type SimState } from '@shared/sim';
 import { ROCK_HP } from '@shared/build/rocks';
-import type { Contraption, PlacedPart } from '@shared/types/build';
+import { emptyContraption, type Contraption, type PlacedPart } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 
 const wires = (...ps: [number, number][]) => ps.map(([x, y]) => ({ x, y }));
@@ -747,5 +748,25 @@ describe('mortar placed from the item bar', () => {
   it('comes loaded even though the bar passes its default settings (0 shells)', () => {
     const c = ok(placePart(demoDay, build([], []), 'mortar', 5, 5, 0, partDef('mortar').defaultConfig));
     expect(c.parts[0]!.config?.ammo).toBe(3);
+  });
+});
+
+describe('what powers what', () => {
+  const links = (parts: Contraption['parts'], wires: { x: number; y: number }[]) =>
+    powerLinks(day({ x: 3, y: 3 }), { ...emptyContraption(), parts, wires: wires as Contraption['wires'], nextId: 99 });
+  it('the inlet along its wire, not by touching', () => {
+    const l = links([{ id: 1, type: 'saw_blade', x: 6, y: 3, rot: 0 }, { id: 2, type: 'saw_blade', x: 3, y: 4, rot: 0 }], [{ x: 4, y: 3 }, { x: 5, y: 3 }]);
+    expect(l).toMatchObject([{ from: INLET, to: 1, live: true }]);
+    expect(l[0]!.path.map((t) => t.x)).toEqual([3, 4, 5, 6]);
+  });
+  it('a lever through wire and by touching, off until it is switched on', () => {
+    const parts = (on: number): Contraption['parts'] => [{ id: 1, type: 'latch', x: 8, y: 8, rot: 0, config: { on } }, { id: 2, type: 'saw_blade', x: 9, y: 8, rot: 0 }, { id: 3, type: 'saw_blade', x: 8, y: 11, rot: 0 }];
+    const w = [{ x: 8, y: 9 }, { x: 8, y: 10 }];
+    expect(links(parts(0), w).map((l) => [l.from, l.to, l.live])).toEqual([[1, 2, false], [1, 3, false]]);
+    expect(links(parts(1), w).every((l) => l.live)).toBe(true);
+  });
+  it('a plate only to the one trap it works', () => {
+    const l = links([{ id: 1, type: 'pressure_plate', x: 8, y: 8, rot: 0 }, { id: 2, type: 'spike_floor', x: 9, y: 8, rot: 0 }, { id: 3, type: 'spike_floor', x: 7, y: 8, rot: 0 }], []);
+    expect(l.filter((x) => x.from === 1)).toHaveLength(1);
   });
 });

@@ -44,7 +44,7 @@ function glow(inner: string, outer: string): HTMLCanvasElement {
 }
 
 /** The picture, and how to end it. */
-function burn(el: HTMLCanvasElement, from: number, to: number): () => void {
+export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0): () => void {
   const g = el.getContext('2d') as CanvasRenderingContext2D;
   const [hot, mid, cool] = fireOf(to);
   const puffs = [glow(cool, cool), glow(mid, cool), glow(hot, mid)];
@@ -103,7 +103,7 @@ function burn(el: HTMLCanvasElement, from: number, to: number): () => void {
     bits.push({ spark: true, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, r: rnd(0.9, 2.2), life: 1, fade: rnd(0.6, 1.4) });
   };
 
-  let t = 0;
+  let t = -wait;
   let last = 0;
   let frame = 0;
   let burst = false;
@@ -213,11 +213,35 @@ function burn(el: HTMLCanvasElement, from: number, to: number): () => void {
   };
 }
 
+/** The overlay goes: its number flies into `to` (today's flame, the challenge button), which jumps as it lands. */
+export function flyOut(canvas: HTMLCanvasElement, to: Element | null | undefined, done: () => void): void {
+  const box = canvas.parentElement as HTMLElement;
+  box.classList.add('leaving');
+  const r = to?.getBoundingClientRect();
+  const dx = r ? r.left + r.width / 2 - innerWidth / 2 : 0;
+  const dy = r ? r.top + r.height / 2 - innerHeight * 0.44 : -innerHeight * 0.2;
+  canvas.style.transformOrigin = '50% 44%';
+  canvas.animate(
+    [
+      { transform: 'none', opacity: 1 },
+      { transform: 'scale(1.14)', opacity: 1, offset: 0.24, easing: 'cubic-bezier(0.6, 0, 0.85, 0.3)' },
+      { transform: `translate(${dx}px, ${dy}px) scale(${r ? 0.14 : 0.8})`, opacity: r ? 1 : 0 },
+    ],
+    { duration: 640, easing: 'ease-out', fill: 'forwards' },
+  );
+  sfx.play('whoosh');
+  setTimeout(() => {
+    to?.animate([{ transform: 'none' }, { transform: 'scale(1.55)', filter: 'brightness(1.9)' }, { transform: 'scale(0.92)' }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
+    done();
+  }, 640);
+}
+
 export function StreakFire() {
   const up = useObs(session.streakUp);
   const phase = useObs(session.phase);
   const ref = useRef<HTMLCanvasElement>(null);
   const since = useRef(0);
+  const gone = useRef(false);
   const voting = useObs(session.voting);
   const due = !!up && !voting && phase === 'result';
   // (the win's seen first, and the vote)
@@ -230,11 +254,15 @@ export function StreakFire() {
   useEffect(() => {
     if (!on || !up || !ref.current) return;
     since.current = Date.now();
+    gone.current = false;
     return burn(ref.current, up.from, up.to);
   }, [on]);
   const close = () => {
     // (not by the tap that was meant for something under it)
-    if (Date.now() - since.current > 900) session.streakUp.set(null);
+    if (Date.now() - since.current < 900 || gone.current) return;
+    gone.current = true;
+    if (ref.current) flyOut(ref.current, [...document.querySelectorAll('.week-row .on')].pop(), () => session.streakUp.set(null));
+    else session.streakUp.set(null);
   };
   useEffect(() => {
     if (!on) return;

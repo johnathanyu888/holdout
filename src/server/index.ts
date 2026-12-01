@@ -12,7 +12,8 @@ import { dayForNight, nightNumber, variantOf } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
-import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
+import type { BeatResponse, Board, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
+import { duels, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
@@ -139,14 +140,58 @@ api.post('/mourned', async (c) => {
   }
 });
 
+// Challenges: the street to send them from, sending one, and what's waiting (or been decided).
+api.get('/street', async (c) => {
+  try {
+    const who = await player();
+    return c.json<Street>(who ? await street(db, who, c.req.query('q') ?? '', Date.now()) : { ok: false, rows: [] });
+  } catch (error) {
+    console.error(`The street failed: ${error}`);
+    return c.json<Street>({ ok: false, rows: [] }, 500);
+  }
+});
+api.post('/duel', async (c) => {
+  try {
+    const who = await player();
+    if (!who) return c.json<DuelResponse>({ ok: false, reason: 'Log in to Reddit to challenge someone.' }, 401);
+    const body = (await c.req.json().catch(() => null)) as { to?: unknown } | null;
+    return c.json<DuelResponse>(await sendDuel(db, who, body?.to, Date.now()));
+  } catch (error) {
+    console.error(`Sending a challenge failed: ${error}`);
+    return c.json<DuelResponse>({ ok: false, reason: "That didn't send. Try again in a moment." }, 500);
+  }
+});
+api.get('/duels', async (c) => {
+  try {
+    const who = await player();
+    return who ? c.json<Duels>(await duels(db, who, Date.now())) : c.json({ ok: false }, 401);
+  } catch (error) {
+    console.error(`Challenges failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+api.post('/duels/seen', async (c) => {
+  try {
+    const who = await player();
+    const body = (await c.req.json().catch(() => null)) as { ids?: unknown } | null;
+    if (who) await seenDuels(db, who, body?.ids);
+    return c.json({ ok: !!who });
+  } catch (error) {
+    console.error(`Challenges failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+
 // A try at beating someone's build (it began, or ended: the first counts).
 api.post('/beat', async (c) => {
   const no = (status: 400 | 401 | 500) => c.json<BeatResponse>({ ok: false, beaten: false, first: false, stats: null }, status);
   try {
     const who = await player();
     if (!who) return no(401);
-    const r = await beatRun(db, who, await c.req.json().catch(() => null), Date.now());
-    return r ? c.json<BeatResponse>({ ok: true, ...r }) : no(400);
+    const body = (await c.req.json().catch(() => null)) as { id?: unknown; stage?: unknown } | null;
+    const r = await beatRun(db, who, body, Date.now());
+    const duel = r && (await tryDuel(db, who, body?.id, body?.stage, r, Date.now()));
+    return r ? c.json<BeatResponse>({ ok: true, ...r, ...(duel ? { duel } : {}) }) : no(400);
   } catch (error) {
     console.error(`A try at a build failed: ${error}`);
     return no(500);

@@ -654,6 +654,7 @@ export class WorldScene extends Phaser.Scene {
       void session.api.beat(target.id, session.runOf(this.raid.inputs), stage).then((r) => {
         const cur = session.result.value;
         if (r?.stats && session.challenge.value === target) target.beaten = r.stats;
+        if (r?.duel?.won) session.duelUp.set({ to: r.duel.streak, who: target.by, held: false });
         if (r && stage === 'end' && cur && session.challenge.value === target) session.result.set({ ...cur, beat: r });
       });
     }
@@ -679,6 +680,8 @@ export class WorldScene extends Phaser.Scene {
     session.sharing.set(false);
     session.boardOpen.set(false);
     session.partsOpen.set(false);
+    session.streetOpen.set(false);
+    session.duelUp.set(null);
     session.practice.set(null);
     this.practiceEnds = null;
     session.result.set(null);

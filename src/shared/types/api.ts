@@ -150,6 +150,47 @@ export interface BeatResponse {
   /** It was their first try, so it counts. */
   first: boolean;
   stats: Beaten | null;
+  /** It settled a challenge sent to them. */
+  duel?: { won: boolean; streak: number };
+}
+
+/** A house on the street: someone who's played (or is looked up), and whether they've held tonight. */
+export interface StreetRow {
+  name: string;
+  held: boolean;
+  size?: number;
+  /** A challenge of the player's to them, tonight, and how it stands. */
+  sent?: 'open' | 'won' | 'lost';
+}
+export interface Street {
+  ok: boolean;
+  rows: StreetRow[];
+}
+/** POST /api/duel: sent, or why not. */
+export interface DuelResponse {
+  ok: boolean;
+  reason?: string;
+}
+/** A challenge waiting for the player: someone's win tonight, to be beaten. */
+export interface DuelIn {
+  id: string;
+  by: string;
+  size: number;
+}
+/** One of the player's own that's been decided. */
+export interface DuelNews {
+  id: string;
+  who: string;
+  won: boolean;
+  streak: number;
+}
+/** The player's challenges: what's waiting, what's been decided, and their record. */
+export interface Duels {
+  open: DuelIn[];
+  news: DuelNews[];
+  won: number;
+  lost: number;
+  streak: number;
 }
 
 export interface BoardRow {

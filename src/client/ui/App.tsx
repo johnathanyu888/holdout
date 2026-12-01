@@ -3,6 +3,7 @@
 import { AbilityDemo } from './AbilityDemo';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
+import { DuelWon, HowToBeat, Knock, SawButton, Street, loadDuels } from './Duels';
 import { Blueprint, REAL_AT } from './Blueprint';
 import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
@@ -16,7 +17,7 @@ import { useObs } from '../core/observable';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
 import { FIXTURE_ID_BASE, fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
-import { buildSteps, nextHint } from '@shared/build/connect';
+import { nextHint } from '@shared/build/connect';
 import { WAVE_MAX, WAVE_MAX_KIND, dayForNight, nextNightAt, nightDate, nightWith, variantOf } from '@shared/demo/days';
 import type { DayConfig } from '@shared/types/day';
 import { type Contraption, emptyContraption } from '@shared/types/build';
@@ -53,6 +54,7 @@ import {
   IconCrown,
   IconClose,
   IconHome,
+  IconDuel,
   IconShare,
 } from './icons';
 import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
@@ -65,6 +67,7 @@ export function App() {
   const sharing = useObs(session.sharing);
   const boardOpen = useObs(session.boardOpen);
   const partsOpen = useObs(session.partsOpen);
+  const streetOpen = useObs(session.streetOpen);
   const practice = useObs(session.practice);
   if (phase === 'boot') return null;
   return (
@@ -77,6 +80,12 @@ export function App() {
       {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
       {phase === 'raid' && !session.watching.value && !practice && <RaidActions />}
+      {phase === 'raid' && session.watching.value && (
+        <button class="watch-back" onClick={() => session.actions.home()}>
+          <IconHome />
+          {homeLabel()}
+        </button>
+      )}
       {phase === 'raid' && !practice && <Sighting />}
       <ReplayBars />
       {(phase === 'build' || phase === 'raid') && !practice && <Inspector />}
@@ -97,7 +106,10 @@ export function App() {
       {partsOpen && <Parts />}
       {practice && <Practice />}
       <StreakLost />
+      {streetOpen && <Street />}
       <StreakFire />
+      <DuelWon />
+      <Knock />
       <Crates />
       <Toast />
     </>
@@ -239,7 +251,7 @@ function TopBar() {
           {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)} pieces` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
+          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
@@ -265,7 +277,7 @@ function TopBar() {
         >
           <IconSound muted={muted} />
         </IconBtn>
-        {(target || watchingNow) && (
+        {(target || (watchingNow && phase !== 'raid')) && (
           <IconBtn title={homeLabel()} onClick={() => session.actions.home()}>
             <IconHome />
           </IconBtn>
@@ -744,9 +756,7 @@ function Tray() {
     return () => window.removeEventListener('resize', stop);
   }, []);
   const placing = useObs(session.placingHouse);
-  const steps = buildSteps(session.day, c);
   const coach = useObs(session.coach);
-  const nudgeWire = !coach && session.mode === 'demo' && steps.trap && !steps.wired && tool !== 'wire';
   // One name tag above the hotbar: the slot under the pointer, else the active one.
   const [hover, setHover] = useState<string | null>(null);
   const tipId = hover ?? (tool !== 'select' || session.mode === 'sandbox' ? tool : null);
@@ -833,7 +843,7 @@ function Tray() {
   const btn = (id: string) => {
     const sl = slot(id);
     return (
-      <ToolBtn key={id} id={id} keyHint={slotKey(order.indexOf(id))} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={(nudgeWire && id === 'wire') || coach?.step.slot === id} {...sl}>
+      <ToolBtn key={id} id={id} keyHint={slotKey(order.indexOf(id))} cur={tool} onPick={pick} onHover={setHover} dnd={dnd} nudge={coach?.step.slot === id} {...sl}>
         {sl.icon}
       </ToolBtn>
     );
@@ -2310,7 +2320,6 @@ function TryLine(p: { r: RaidResult; target: SavedRun }) {
       {b?.first && b.beaten && st?.best && st.best.by === session.init?.userName && <span class="gold">New record</span>}
       {st && undefeated(st) && <span class="gold">{who(target.by)} stays undefeated</span>}
       {st && <span>{challengeLine(st)}</span>}
-      {b && target.by !== HOUSE && target.by !== session.init?.userName && <span>{b.first ? 'Your first try: it counts' : 'Only your first try counted'}</span>}
     </p>
   );
 }
@@ -2404,6 +2413,11 @@ function WonActions(p: { r: RaidResult }) {
     return () => clearTimeout(t);
   }, []);
   useEffect(() => () => setVoting(false), []);
+  const waiting = useObs(session.duels)?.open.length ?? 0;
+  // (what's waiting, now they've held the night)
+  useEffect(() => {
+    if (session.init?.userName && !session.trial) void loadDuels();
+  }, []);
   const canShare = !!session.init?.userName && !!p.r.run;
   return (
     <div class="bf-actions">
@@ -2423,9 +2437,10 @@ function WonActions(p: { r: RaidResult }) {
       <button class="bf-round" title="Leaderboard" aria-label="Leaderboard" onClick={() => session.boardOpen.set(true)}>
         <IconTrophy />
       </button>
-      {(canShare || shared) && (
-        <button class="bf-round" title="Watch other builds" aria-label="Watch other builds" onClick={() => session.watchList.set(true)}>
-          <IconPlay />
+      {session.init?.userName && (
+        <button class="bf-round duel" title="Challenge a player" aria-label="Challenge a player" onClick={() => session.streetOpen.set(true)}>
+          <IconDuel />
+          {!!waiting && <i>{waiting}</i>}
         </button>
       )}
       <button class="bf-round" title="Parts" aria-label="Parts" onClick={() => session.partsOpen.set(true)}>
@@ -2881,34 +2896,6 @@ function WatchBuilds() {
         )}
         <p class="reel-foot">{list?.locked ? "Win tonight to see tonight's builds" : items.length > 1 ? `${at + 1} of ${items.length}` : ''}</p>
       </div>
-    </div>
-  );
-}
-
-/** The Fight button's saw, for a challenge. */
-function SawButton(p: { label: string; sub?: string; disabled?: boolean; onClick(): void }) {
-  return (
-    <button class="fight-saw" disabled={p.disabled} onClick={p.onClick}>
-      <img class="fs-saw" src={icon('saw_blade')} alt="" />
-      <span class="fs-text">
-        <b>{p.label}</b>
-        {p.sub && <small>{p.sub}</small>}
-      </span>
-    </button>
-  );
-}
-
-/** From their build, or from nothing. */
-function HowToBeat(p: { improve: boolean; onPick(improve: boolean): void }) {
-  return (
-    <div class={`how ${p.improve ? '' : 'empty'}`} role="group" aria-label="How to try it">
-      <i class="how-pill" aria-hidden="true" />
-      <button aria-pressed={p.improve} onClick={() => p.onPick(true)}>
-        Improve theirs
-      </button>
-      <button aria-pressed={!p.improve} onClick={() => p.onPick(false)}>
-        Empty field
-      </button>
     </div>
   );
 }

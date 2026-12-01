@@ -51,7 +51,7 @@ export function shareText(s: ShareRequest): string {
       ? `Won Night ${s.night} (${name}): ${s.killed}/${s.spawned} zombies down in ${s.seconds.toFixed(1)}s${s.veteran ? ', with the veteran build' : ''}.`
       : `Lost Night ${s.night} (${name}) after ${s.seconds.toFixed(1)}s: ${s.killed}/${s.spawned} zombies down.`;
   const list = NAMES.filter(([t]) => s.built[t]).map(([t, one, many]) => `${s.built[t]} ${s.built[t] === 1 ? one : many}`);
-  const watch = 'Think you can hold it with less? Beat it in the game, under Watch builds.';
+  const watch = 'Think you can hold it with less? Challenge me in the game.';
   return list.length ? `${head}\n\nMy build: ${list.join(', ')}. ${watch}` : `${head}\n\n${watch}`;
 }
 

@@ -22,6 +22,7 @@ import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import { DEPTH } from './layers';
+import { LinkLayer } from './links';
 import { drawReach, reachColour, reaches } from './reach';
 
 const SIDE_DX = [1, 0, -1, 0];
@@ -73,8 +74,11 @@ export interface GuideInput {
 export class GuideLayer {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly under: Phaser.GameObjects.Graphics;
+  /** What powers what. */
+  private readonly glow: Phaser.GameObjects.Graphics;
   private readonly labels: Phaser.GameObjects.Text[] = [];
   private used = 0;
+  private readonly links: LinkLayer;
   private paths: { key: string; lines: { x: number; y: number }[][] } | null = null;
 
   constructor(
@@ -83,12 +87,16 @@ export class GuideLayer {
   ) {
     this.under = scene.add.graphics().setDepth(DEPTH.wires + 6_000);
     this.g = scene.add.graphics().setDepth(DEPTH.ghost + 10);
+    this.glow = scene.add.graphics().setDepth(DEPTH.wires + 5_900);
+    this.links = new LinkLayer(day);
   }
 
   draw(o: GuideInput): void {
     this.g.clear();
     this.under.clear();
+    this.glow.clear();
     this.used = 0;
+    if (o.building) this.links.draw(this.glow, o.c, o.sel ?? o.hover, o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
     if (o.building && o.preview) {
@@ -99,8 +107,7 @@ export class GuideLayer {
       const selPart = sel ? o.parts.find((p) => p.x === sel.x && p.y === sel.y) : undefined;
       if (selPart) {
         this.drawPartGuide(selPart.type, selPart.x, selPart.y, selPart.rot, o.time);
-        this.drawTrace(o, selPart);
-        this.drawPlateLink(o, selPart);
+        if (o.strengths) this.drawTrace(o, selPart);
       } else if (sel && o.c.wires.some((w) => w.x === sel.x && w.y === sel.y)) {
         this.drawTraceFrom(o, key(sel.x, sel.y));
       }
@@ -172,29 +179,6 @@ export class GuideLayer {
     head(2.5, 0x0d1116, 0.45);
     g.lineStyle(5, col, a).lineBetween(x1, y1, shaftEnd.x, shaftEnd.y);
     head(0, col, a);
-  }
-
-  /** A pressure plate runs one trap: which one, for the plate or the trap that's selected. */
-  private drawPlateLink(o: GuideInput, sel: PlacedPart): void {
-    for (const [plate, trap] of Object.entries(o.preview?.plateTrap ?? {})) {
-      if (Number(plate) !== sel.id && trap !== sel.id) continue;
-      const p = o.parts.find((q) => q.id === Number(plate));
-      const t = o.parts.find((q) => q.id === trap);
-      if (!p || !t) continue;
-      const a = tileToWorld(p.x, p.y);
-      const b = tileToWorld(t.x, t.y);
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      const off = (o.time * 34) % 20;
-      for (let d = off - 20; d < len; d += 20) {
-        const t0 = Math.max(0, d) / len;
-        const t1 = Math.min(len, d + 11) / len;
-        if (t1 <= t0) continue;
-        const l = [a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0, a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1] as const;
-        this.g.lineStyle(8, 0x0d1116, 0.5).lineBetween(...l);
-        this.g.lineStyle(4.5, 0xffd34d, 1).lineBetween(...l);
-      }
-      for (const q of [a, b]) this.g.lineStyle(4, 0xffd34d, 1).strokeCircle(q.x, q.y, TILE * 0.5);
-    }
   }
 
   // ---- power trace and strength numbers ---------------------------------------------

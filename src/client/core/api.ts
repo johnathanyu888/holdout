@@ -6,7 +6,7 @@ import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
 import { isImproved, targetOf } from '@shared/challenge';
 import { levelOf } from '@shared/unlocks';
-import type { ApiMode, BeatResponse, Beaten, Board, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
+import type { ApiMode, BeatResponse, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
@@ -27,6 +27,12 @@ export interface ApiClient {
   opened(n: number): Promise<void>;
   /** The player's seen the streak they lost go. */
   mourned(): Promise<void>;
+  /** The houses to challenge (or whoever the search finds). */
+  street(q: string): Promise<Street>;
+  sendDuel(to: string): Promise<DuelResponse>;
+  /** What's waiting for the player, and what's been decided (null: not known). */
+  duels(): Promise<Duels | null>;
+  seenDuels(ids: string[]): Promise<void>;
   /** Votes for who leads tomorrow (null: it didn't take). */
   vote(choice: number): Promise<VoteInfo | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
@@ -93,6 +99,35 @@ class RedditApi implements ApiClient {
     } catch {
       return { ok: false, night: 0, tonight: [], stars: [], mine: { tonight: null, stars: null } };
     }
+  }
+
+  async street(q: string): Promise<Street> {
+    try {
+      return (await (await fetch(`/api/street?q=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } })).json()) as Street;
+    } catch {
+      return { ok: false, rows: [] };
+    }
+  }
+
+  async sendDuel(to: string): Promise<DuelResponse> {
+    try {
+      return (await (await postJson('/api/duel', { to })).json()) as DuelResponse;
+    } catch {
+      return { ok: false, reason: LOST };
+    }
+  }
+
+  async duels(): Promise<Duels | null> {
+    try {
+      const res = await fetch('/api/duels', { headers: { accept: 'application/json' } });
+      return res.ok ? ((await res.json()) as Duels) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async seenDuels(ids: string[]): Promise<void> {
+    await postJson('/api/duels/seen', { ids }).catch(() => {});
   }
 
   async mourned(): Promise<void> {
@@ -235,6 +270,45 @@ class MockApi implements ApiClient {
   }
   private tries = new Map<string, { won: boolean; size: number; score: number; done: boolean }>();
 
+  // (a made-up street, and one challenge waiting)
+  private record: Duels = { open: [], news: [], won: 4, lost: 1, streak: 4 };
+  private asked = false;
+  private sent = new Map<string, 'open' | 'won' | 'lost'>();
+  async street(q: string): Promise<Street> {
+    const all = ['wire_wren', 'night_owl', 'boltz', 'saw_smith', 'grim_pete', 'lever_lou', 'spike_lee', 'mossy', 'tess_la', 'barbwire_bob', 'lumen', 'old_gus'];
+    const rows = all.map((name, i) => ({ name, held: ![2, 4, 7, 10].includes(i), size: 36 + ((i * 7) % 19), ...(this.sent.has(name) ? { sent: this.sent.get(name) as 'open' } : {}) }));
+    const find = q.trim().toLowerCase().replace(/^u\//, '');
+    return { ok: true, rows: rows.filter((r) => r.name.startsWith(find)).sort((a, b) => Number(b.held) - Number(a.held)) };
+  }
+
+  async sendDuel(to: string): Promise<DuelResponse> {
+    this.sent.set(to, 'open');
+    // (a moment later, they've had a go at it)
+    setTimeout(() => {
+      this.sent.set(to, 'won');
+      this.record = { ...this.record, won: this.record.won + 1, streak: this.record.streak + 1, news: [{ id: `n${Math.random()}`, who: to, won: true, streak: this.record.streak + 1 }] };
+    }, 6000);
+    return { ok: true };
+  }
+
+  async duels(): Promise<Duels | null> {
+    if (!this.asked) {
+      this.asked = true;
+      const { houseRun } = await import('./houseRun');
+      const s = houseRun(nightNumber(Date.now()) + 1);
+      if (s) {
+        const saved: SavedRun = { ...structuredClone(s.saved), id: 'mockduel01', by: 'night_owl' };
+        this.saved = [...this.saved, saved];
+        this.record = { ...this.record, open: [{ id: saved.id, by: saved.by, size: saved.result.size }] };
+      }
+    }
+    return { ...this.record };
+  }
+
+  async seenDuels(): Promise<void> {
+    this.record = { ...this.record, news: [] };
+  }
+
   async mourned(): Promise<void> {
     this.me = { ...this.me, lost: 0 };
     this.keep();
@@ -253,7 +327,13 @@ class MockApi implements ApiClient {
     const was = this.tries.get(id);
     const first = !was || (!was.done && stage === 'end');
     if (first) this.tries.set(id, { won, size: r.size, score: scoreFor(r, run.left), done: stage === 'end' });
-    return { ok: true, beaten: won, first, stats: this.standing(saved) };
+    let duel: BeatResponse['duel'];
+    if (stage === 'end' && first && this.record.open.some((x) => x.id === id)) {
+      const streak = won ? this.record.streak + 1 : 0;
+      this.record = { ...this.record, open: this.record.open.filter((x) => x.id !== id), won: this.record.won + (won ? 1 : 0), lost: this.record.lost + (won ? 0 : 1), streak };
+      duel = { won, streak };
+    }
+    return { ok: true, beaten: won, first, stats: this.standing(saved), ...(duel ? { duel } : {}) };
   }
 
   private votes: VoteInfo = { night: nightNumber(Date.now()) + 1, leads: leadsFor(nightNumber(Date.now()) + 1), counts: [14, 22, 9], mine: null };
