@@ -1,8 +1,9 @@
 // "Share my result": the comment's text. It starts as a line made from the result, and
 // the player can edit it before it's posted (as them). The server tidies their words
-// (cleanShareText), and makes the line itself from checked numbers if there are none.
+// (cleanShareText), and makes the line itself from the raid (played again there) if there are none.
 
 import { dayForNight } from './demo/days';
+import type { Run, RunResult } from './run';
 
 export interface ShareRequest {
   night: number;
@@ -32,34 +33,13 @@ const NAMES: [string, string, string][] = [
   ['wall', 'wall', 'walls'],
 ];
 
-const int = (v: unknown, max: number): number => {
-  const n = Math.floor(Number(v));
-  return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
-};
-
-/** A request from outside, checked and clamped; null if it isn't one. */
-export function cleanShare(raw: unknown): ShareRequest | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (r.outcome !== 'won' && r.outcome !== 'lost') return null;
-  const night = int(r.night, 100_000);
-  const spawned = int(r.spawned, 200);
-  if (night < 1 || spawned < 1) return null;
-  const src = typeof r.built === 'object' && r.built !== null ? (r.built as Record<string, unknown>) : {};
+/** A run and how it went, for the line. */
+export function shareOf(run: Run, r: Pick<RunResult, 'outcome' | 'killed' | 'spawned' | 'seconds'>): ShareRequest {
   const built: Record<string, number> = {};
-  for (const [type] of NAMES) {
-    const n = int(src[type], 256);
-    if (n) built[type] = n;
-  }
-  const secs = Number(r.seconds);
-  return {
-    night,
-    outcome: r.outcome,
-    spawned,
-    killed: Math.min(int(r.killed, 200), spawned),
-    seconds: Number.isFinite(secs) ? Math.max(0, Math.min(600, secs)) : 0,
-    built,
-  };
+  for (const p of run.build.parts) built[p.type] = (built[p.type] ?? 0) + 1;
+  if (run.build.wires.length) built.wire = run.build.wires.length;
+  if (run.build.walls.length) built.wall = run.build.walls.length;
+  return { night: run.night, outcome: r.outcome, killed: r.killed, spawned: r.spawned, seconds: r.seconds, built };
 }
 
 export function shareText(s: ShareRequest): string {
@@ -69,7 +49,8 @@ export function shareText(s: ShareRequest): string {
       ? `Held out on Night ${s.night} (${name}): ${s.killed}/${s.spawned} zombies down in ${s.seconds.toFixed(1)}s.`
       : `Overrun on Night ${s.night} (${name}) after ${s.seconds.toFixed(1)}s: ${s.killed}/${s.spawned} zombies down.`;
   const list = NAMES.filter(([t]) => s.built[t]).map(([t, one, many]) => `${s.built[t]} ${s.built[t] === 1 ? one : many}`);
-  return list.length ? `${head}\n\nMy build: ${list.join(', ')}.` : head;
+  const watch = 'Watch it in the game, under Watch builds.';
+  return list.length ? `${head}\n\nMy build: ${list.join(', ')}. ${watch}` : `${head}\n\n${watch}`;
 }
 
 /** The longest comment a player can share. */

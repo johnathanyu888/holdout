@@ -1,0 +1,265 @@
+// Runs (replays), scoring, first tries, the midnight results and the loss tip.
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import { draftedKit, withBattery } from '@shared/build/draft';
+import { generateDefence } from '@shared/build/generate';
+import { FIRST_NIGHT, dayForNight } from '@shared/demo/days';
+import { bestTitle, reportText, reportTitle } from '@shared/report';
+import { type Run, cleanRun, dayForRun, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
+import { createSim, snapshot, step } from '@shared/sim';
+import { type Contraption, emptyContraption } from '@shared/types/build';
+import { LossWatch } from '@shared/why';
+import { RaidRunner } from '../src/client/core/raid';
+import { type Store, getRun, giveBack, maySee, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+
+const DAY = 86_400_000;
+const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
+
+/** Redis, in memory. */
+function fakeDb(): Store {
+  const s = new Map<string, string>();
+  const h = new Map<string, Map<string, string>>();
+  const z = new Map<string, Map<string, number>>();
+  const of = <T>(m: Map<string, Map<string, T>>, k: string) => m.get(k) ?? m.set(k, new Map()).get(k)!;
+  return {
+    get: async (k) => s.get(k),
+    set: async (k, v) => s.set(k, v),
+    del: async (...ks) => ks.forEach((k) => s.delete(k)),
+    incrBy: async (k, n) => (s.set(k, String(Number(s.get(k) ?? 0) + n)), Number(s.get(k))),
+    expire: async () => {},
+    hGet: async (k, f) => of(h, k).get(f),
+    hSet: async (k, fs) => (Object.entries(fs).forEach(([f, v]) => of(h, k).set(f, v)), 1),
+    hSetNX: async (k, f, v) => (of(h, k).has(f) ? 0 : (of(h, k).set(f, v), 1)),
+    hDel: async (k, fs) => (fs.forEach((f) => of(h, k).delete(f)), fs.length),
+    hGetAll: async (k) => Object.fromEntries(of(h, k)),
+    // (two pages, with a repeat, as a scan can)
+    hScan: async (k, cursor) => {
+      const all = [...of(h, k)].map(([field, value]) => ({ field, value }));
+      return cursor === 0 ? { cursor: 7, fieldValues: all.slice(0, 2) } : { cursor: 0, fieldValues: all.slice(1) };
+    },
+    zAdd: async (k, ...ms) => (ms.forEach((m) => of(z, k).set(m.member, m.score)), ms.length),
+    zRange: async (k, a, b, o) => {
+      const l = [...of(z, k)].map(([member, score]) => ({ member, score })).sort((p, q) => p.score - q.score || (p.member < q.member ? -1 : 1));
+      if (o?.reverse) l.reverse();
+      return l.slice(a, b + 1);
+    },
+    zRem: async (k, ms) => (ms.forEach((m) => of(z, k).delete(m)), ms.length),
+  };
+}
+
+const PICKS: Run['picks'] = [0, 0, 0, 0, 0, 0, 0];
+const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 1, night, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
+const NIGHT = 2;
+/** A build that holds night 2. */
+let good: Contraption;
+const bad = (x = 8): Contraption => ({ ...emptyContraption(), house: { x, y: 8 }, parts: [{ id: 1, type: 'saw_blade', x: 5, y: 12, rot: 0 }], nextId: 2 });
+
+beforeAll(() => {
+  const d = dayForNight(NIGHT);
+  const k = draftedKit(d.draft!, PICKS);
+  const day = { ...d, kit: withBattery(k.kit), materials: k.materials };
+  const gen = generateDefence(day, emptyContraption(), d.spawns.zombies.reduce((a, g) => a + g.count, 0), { exact: true, firstWin: true, wired: true });
+  let r = gen.next();
+  while (!r.done) r = gen.next();
+  good = r.value.c;
+}, 60_000);
+
+describe('a run', { timeout: 60_000 }, () => {
+  it('plays the same every time, and the same as the raid it was taken from', () => {
+    const r = cleanRun(run(NIGHT, good))!;
+    const a = playRun(r);
+    expect(a.outcome).toBe('won');
+    expect(playRun(r)).toEqual(a);
+    // a raid with spells and a switch, recorded, then played again from the recording
+    const raid = new RaidRunner(dayForRun(r), r.build);
+    for (let i = 0; i < 4000 && !raid.done; i++) {
+      if (raid.sim.tick === 60) raid.sim.commands.push({ kind: 'lightning', x: 6.3, y: 7.1 });
+      if (raid.sim.tick === 95) raid.sim.commands.push({ kind: 'freeze', x: 4.5, y: 9.5 }, { kind: 'overcharge', partId: r.build.parts.find((p) => p.type === 'saw_blade')!.id });
+      if (raid.sim.tick === 120) raid.sim.activate.push(r.build.parts.find((p) => p.type === 'latch')!.id);
+      raid.update(100);
+    }
+    expect(raid.inputs.length).toBeGreaterThanOrEqual(3);
+    const back = cleanRun(JSON.parse(JSON.stringify(run(NIGHT, good, { inputs: raid.inputs }))))!;
+    const p = playRun(back);
+    expect([p.outcome, p.killed, p.seconds]).toEqual([raid.sim.outcome, raid.sim.stats.killed, raid.sim.tick / 10]);
+    // and watched in the game
+    const seen = new RaidRunner(dayForRun(back), back.build, undefined, back.inputs);
+    for (let i = 0; i < 4000 && !seen.done; i++) seen.update(100);
+    expect([seen.sim.outcome, seen.sim.tick, seen.sim.stats.killed]).toEqual([raid.sim.outcome, raid.sim.tick, raid.sim.stats.killed]);
+  });
+
+  it("isn't taken if it couldn't have been built", () => {
+    expect(cleanRun(run(NIGHT, good))).not.toBeNull();
+    const no = (r: unknown) => expect(cleanRun(r)).toBeNull();
+    for (const x of [null, 'x', {}, { ...run(NIGHT, good), v: 9 }, { ...run(NIGHT, good), night: 0 }]) no(x);
+    no(run(NIGHT, good, { picks: [0, 0] }));
+    no(run(NIGHT, { ...good, house: null }));
+    // more than the kit holds, more stone than there is, off the lawn, a part that doesn't exist
+    no(run(NIGHT, { ...bad(), parts: Array.from({ length: 60 }, (_, i) => ({ id: i + 1, type: 'saw_blade', x: 1 + (i % 14), y: 1 + Math.floor(i / 14), rot: 0 as const })) }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 3, y: 3, rot: 0, config: { ammo: 150 } }] }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 3, y: 3, rot: 0, config: { ammo: -5 } }] }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'saw_blade', x: 99, y: 3, rot: 0 }] }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'nuke', x: 3, y: 3, rot: 0 }] }));
+    // more clearing and repairing than there's time for
+    const d = dayForNight(NIGHT);
+    no(run(NIGHT, bad(), { cleared: (d.obstacles ?? []).map((_, i) => i), repaired: (d.fixtures ?? []).map((_, i) => i) }));
+    no(run(NIGHT, bad(), { inputs: [{ t: 5, do: [{ kind: 'nuke', x: 1, y: 1 } as never] }] }));
+    // settings that make no sense are put right, and time left can't be more than there was
+    const c = cleanRun(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'battery', x: 3, y: 3, rot: 0, config: { charge: 99999 } }] }, { left: 9999 }))!;
+    expect(c.build.parts[0]!.config).toBeUndefined();
+    expect(c.left).toBe(d.buildSeconds);
+  });
+});
+
+describe('stars and points', () => {
+  it('three for beating the veteran, two for a small build, one for holding, none for losing', () => {
+    const par = parSize(NIGHT, PICKS);
+    expect(par).toBeGreaterThan(20);
+    expect(starsFor(NIGHT, PICKS, 'won', par - 1)).toBe(3);
+    expect(starsFor(NIGHT, PICKS, 'won', par)).toBe(2);
+    expect(starsFor(NIGHT, PICKS, 'won', twoStarSize(par))).toBe(2);
+    expect(starsFor(NIGHT, PICKS, 'won', twoStarSize(par) + 1)).toBe(1);
+    expect(starsFor(NIGHT, PICKS, 'lost', 1)).toBe(0);
+  });
+  it('the veteran is the par it says it is', () => {
+    expect(good.parts.length + good.wires.length + good.walls.length).toBe(parSize(NIGHT, PICKS));
+  });
+  it('more points for smaller, faster and sooner; none for a loss', () => {
+    const s = (size: number, seconds: number, left: number) => scoreFor({ outcome: 'won', size, seconds }, left);
+    expect(s(30, 50, 60)).toBeGreaterThan(s(31, 50, 60));
+    expect(s(30, 49, 60)).toBeGreaterThan(s(30, 50, 60));
+    expect(s(30, 50, 80)).toBeGreaterThan(s(30, 50, 60));
+    expect(scoreFor({ outcome: 'lost', size: 5, seconds: 5 }, 240)).toBe(0);
+  });
+});
+
+describe('a night for everyone', { timeout: 60_000 }, () => {
+  const who = (n: string) => ({ id: `t2_${n}`, name: n });
+  const send = (db: Store, n: string, r: Run, stage: 'start' | 'end', over: object = {}, t = at(r.night)) => recordRun(db, who(n), { run: r, stage, veteran: false, peeked: false, ...over }, t);
+  const play = async (db: Store, n: string, r: Run, over: object = {}, t = at(r.night)) => {
+    await send(db, n, { ...r, inputs: [] }, 'start', over, t);
+    return send(db, n, r, 'end', over, t);
+  };
+
+  it('counts only the first try, and only once', async () => {
+    const db = fakeDb();
+    expect((await play(db, 'ann', run(NIGHT, bad())))!.first).toBe(true);
+    // held the second time: stars and the streak, but the first try stands
+    const again = (await play(db, 'ann', run(NIGHT, good)))!;
+    expect(again.first).toBe(false);
+    expect(again.me).toMatchObject({ streak: 1, tried: true });
+    expect(again.me!.tonight).toBeGreaterThan(0);
+    const rep = await nightReport(db, NIGHT, true);
+    expect(rep).toMatchObject({ held: 0, overrun: 1, best: null });
+    expect(rep.deadliest?.n).toBe(1);
+  });
+
+  it('a raid left half way still counts, as it would have gone', async () => {
+    const db = fakeDb();
+    await send(db, 'bob', run(NIGHT, bad()), 'start');
+    await play(db, 'bob', run(NIGHT, good));
+    expect(await nightReport(db, NIGHT, false)).toMatchObject({ held: 0, overrun: 1, best: null });
+  });
+
+  it("the veteran's build counts for nothing, and spends the first try", async () => {
+    const db = fakeDb();
+    const r = (await play(db, 'cat', run(NIGHT, good), { veteran: true }))!;
+    expect(r.first).toBe(false);
+    expect(r.me).toMatchObject({ streak: 0, tonight: 0, tried: true });
+    await play(db, 'cat', run(NIGHT, good));
+    // (and one who's only looked at it)
+    await play(db, 'dan', run(NIGHT, good), { peeked: true });
+    expect(await nightReport(db, NIGHT, false)).toMatchObject({ held: 0, overrun: 0, best: null });
+  });
+
+  it('a claim is played again: what really happens is what counts', async () => {
+    const db = fakeDb();
+    const r = (await send(db, 'eve', { ...run(NIGHT, bad()), outcome: 'won', killed: 999 } as Run, 'end'))!;
+    expect(r.me!.tonight).toBe(0);
+    expect((await nightReport(db, NIGHT, false)).held).toBe(0);
+    // another night's, a nonsense one
+    expect(await send(db, 'eve', run(NIGHT + 3, bad()), 'end', {}, at(NIGHT))).toBeNull();
+    expect(await recordRun(db, who('eve'), { run: 'x', stage: 'end' }, at(NIGHT))).toBeNull();
+    // a raid begun just before midnight
+    expect(await send(db, 'fay', run(NIGHT, bad()), 'end', {}, at(NIGHT + 1, 0) + 60_000)).not.toBeNull();
+    expect(await send(db, 'fay', run(NIGHT, bad()), 'end', {}, at(NIGHT + 1, 2))).toBeNull();
+  });
+
+  it('adds everyone up, and the Build of the Day is the best first try', async () => {
+    const db = fakeDb();
+    for (const n of ['a', 'b', 'c', 'd']) await play(db, n, run(NIGHT, bad(n === 'd' ? 9 : 8)));
+    await play(db, 'slow', run(NIGHT, good, { left: 5 }));
+    await play(db, 'quick', run(NIGHT, good, { left: 180 }));
+    for (let i = 0; i < 8; i++) await play(db, `more${i}`, run(NIGHT, good, { left: 20 + i }));
+    const rep = await nightReport(db, NIGHT, true);
+    expect(rep).toMatchObject({ held: 10, overrun: 4 });
+    expect(rep.best).toMatchObject({ by: 'quick', size: good.parts.length + good.wires.length + good.walls.length });
+    expect(rep.killed).toBeGreaterThan(0);
+    // (asked again, it's the same: the same saved build)
+    expect(await nightReport(db, NIGHT, true)).toEqual(rep);
+    const s = (await getRun(db, rep.best!.runId))!;
+    expect(s.by).toBe('quick');
+    expect(playRun(s.run).outcome).toBe('won');
+    expect(reportTitle(rep)).toMatch(/^Night 2, .+: 10 held, 4 overrun\. Deadliest zombie: the /);
+    expect(reportText({ ...rep, held: 1234567 })).toContain('1,234,567 held');
+    expect(bestTitle(rep)).toContain('u/quick held with');
+    // and it's there to watch the next night
+    expect((await watchList(db, NIGHT + 1))[0]).toMatchObject({ by: 'quick', best: true, outcome: 'won' });
+  });
+
+  it('keeps a streak over nights held, and ends it on a missed one', async () => {
+    const db = fakeDb();
+    const builds: Record<number, Contraption> = { [NIGHT]: good };
+    const n2 = (await play(db, 'gus', run(NIGHT, builds[NIGHT]!)))!.me!;
+    expect(n2.streak).toBe(1);
+    expect((await standing(db, 't2_gus', at(NIGHT + 1))).streak).toBe(1); // still good till tomorrow's over
+    expect((await standing(db, 't2_gus', at(NIGHT + 2))).streak).toBe(0);
+    // the same night of the week, a week on (the same build holds it): a new streak, more stars
+    const later = (await play(db, 'gus', run(NIGHT + 7, good)))!.me!;
+    expect(later.streak).toBe(1);
+    expect(later.stars).toBe(n2.stars * 2);
+  });
+
+  it('shared builds can be watched, once your own first try is spent', async () => {
+    const db = fakeDb();
+    const now = at(NIGHT);
+    const s = await shareRun(db, who('hal'), cleanRun(run(NIGHT, good))!, now);
+    expect(await maySee(db, 't2_ivy', NIGHT, now)).toBe(false);
+    expect(await maySee(db, null, NIGHT, now)).toBe(false);
+    await play(db, 'ivy', run(NIGHT, bad()));
+    expect(await maySee(db, 't2_ivy', NIGHT, now)).toBe(true);
+    expect(await maySee(db, null, NIGHT, at(NIGHT + 1))).toBe(true);
+    expect(await watchList(db, NIGHT)).toMatchObject([{ id: s.id, by: 'hal', outcome: 'won' }]);
+    await unshareRun(db, s);
+    expect(await watchList(db, NIGHT)).toEqual([]);
+    expect(await getRun(db, 'first:2')).toBeNull();
+  });
+
+  it('each midnight post is made once, unless it failed', async () => {
+    const db = fakeDb();
+    expect(await takeOnce(db, '2:report')).toBe(true);
+    expect(await takeOnce(db, '2:report')).toBe(false);
+    await giveBack(db, '2:report');
+    expect(await takeOnce(db, '2:report')).toBe(true);
+  });
+});
+
+describe('what went wrong', { timeout: 60_000 }, () => {
+  const why = (c: Contraption) => {
+    const day = dayForRun(run(NIGHT, c));
+    const st = createSim(day, c);
+    const w = new LossWatch(day, c);
+    while (st.outcome === 'running') w.note(step(st));
+    expect(st.outcome).toBe('lost');
+    expect(snapshot(st)).toBeTruthy();
+    return w.why(st);
+  };
+  it('is one short line', () => {
+    expect(why({ ...emptyContraption(), house: { x: 8, y: 8 } })).toBe('You had no traps.');
+    expect(why(bad())).toBe('None of your traps had power.');
+    const far: Contraption = { ...bad(), parts: [{ id: 1, type: 'saw_blade', x: 1, y: 14, rot: 0 }, { id: 2, type: 'latch', x: 1, y: 13, rot: 0, config: { on: 1 } }], nextId: 3 };
+    const line = why(far);
+    expect(line).toMatch(/never met a trap|wore out|health left/);
+    expect(line.length).toBeLessThan(48);
+  });
+});

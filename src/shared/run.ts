@@ -1,0 +1,234 @@
+// A run: everything needed to play someone's raid again exactly (the night, the kit they
+// drafted, what they built, and what they did during the raid). The sim is deterministic,
+// so this is all a replay is, and the server checks a result by playing it.
+
+import { type Pick, draftedKit, withBattery } from './build/draft';
+import { buildSize } from './build/generate';
+import { obstacleYield } from './build/rocks';
+import { validate } from './build/rules';
+import { WEEK, dayForNight } from './demo/days';
+import { PAR } from './demo/par';
+import { GRID } from './grid';
+import { type RaidCommand, type SimState, createSim, hasPartDef, step } from './sim';
+import { ballChain } from './sim/parts/wrecking_ball';
+import type { Contraption, PlacedPart, Rot } from './types/build';
+import type { DayConfig } from './types/day';
+
+export const RUN_VERSION = 1;
+
+/** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
+export interface RunInput {
+  t: number;
+  on?: number[];
+  do?: RaidCommand[];
+}
+
+export interface Run {
+  v: number;
+  night: number;
+  picks: Pick[];
+  /** Map machines repaired, and rocks and trees cleared (indices into the night's own lists). */
+  repaired: number[];
+  cleared: number[];
+  build: Contraption;
+  inputs: RunInput[];
+  /** Seconds left on the build clock when the raid began. */
+  left: number;
+}
+
+export interface RunResult {
+  outcome: 'won' | 'lost';
+  killed: number;
+  spawned: number;
+  /** How long the raid took. */
+  seconds: number;
+  /** Parts, wire tiles and walls. */
+  size: number;
+  /** The kind that got in, if one did. */
+  breach: string | null;
+}
+
+/** The player's copy of a night: the kit their picks gave, what they repaired, and what they cleared. */
+export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[]): DayConfig {
+  const day: DayConfig = structuredClone(base);
+  const k = base.draft ? draftedKit(base.draft, picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
+  (base.obstacles ?? []).forEach((o, i) => {
+    if (!cleared.includes(i)) return;
+    const y = obstacleYield(o);
+    k.materials[y.material] += y.n;
+  });
+  day.kit = withBattery(k.kit);
+  day.materials = k.materials;
+  day.obstacles = (day.obstacles ?? []).filter((_, i) => !cleared.includes(i));
+  (day.fixtures ?? []).forEach((f, i) => (f.broken = f.broken && !repaired.includes(i)));
+  return day;
+}
+
+export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night), r.picks, r.repaired, r.cleared);
+
+// ---- what comes from outside, checked ---------------------------------------------
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const int = (v: unknown, min: number, max: number): number | null => (Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? (v as number) : null);
+const tile = (v: unknown): { x: number; y: number } | null => {
+  if (!isObj(v)) return null;
+  const x = int(v.x, 0, GRID - 1);
+  const y = int(v.y, 0, GRID - 1);
+  return x === null || y === null ? null : { x, y };
+};
+/** Every one of a list, or null if it's too long or any isn't right. */
+function all<T>(v: unknown, max: number, one: (x: unknown) => T | null): T[] | null {
+  if (!Array.isArray(v) || v.length > max) return null;
+  const out: T[] = [];
+  for (const x of v) {
+    const t = one(x);
+    if (t === null) return null;
+    out.push(t);
+  }
+  return out;
+}
+
+/** The settings a player can give a part, and nothing else (null: they make no sense). */
+function cleanConfig(type: string, raw: unknown): Record<string, number> | undefined | null {
+  const c = isObj(raw) ? raw : {};
+  if (type === 'mortar') {
+    const ammo = int(c.ammo ?? 0, 0, 200);
+    return ammo === null ? null : { ammo };
+  }
+  if (type === 'latch') return { on: Number(c.on) > 0 ? 1 : 0 };
+  if (type === 'delay') {
+    const delay = Number(c.delay ?? 5);
+    return { delay: [5, 10, 20].includes(delay) ? delay : 5, blink: Number(c.blink) > 0 ? 1 : 0 };
+  }
+  if (type === 'wrecking_ball') return { chain: ballChain({ chain: Number(c.chain ?? Number.NaN) }).reach };
+  return undefined;
+}
+
+function cleanPart(raw: unknown): PlacedPart | null {
+  const t = tile(raw);
+  if (!t || !isObj(raw)) return null;
+  const id = int(raw.id, 1, 90_000);
+  const rot = int(raw.rot, 0, 3);
+  if (id === null || rot === null || typeof raw.type !== 'string' || !hasPartDef(raw.type)) return null;
+  const config = cleanConfig(raw.type, raw.config);
+  if (config === null) return null;
+  return { id, type: raw.type, ...t, rot: rot as Rot, ...(config ? { config } : {}) };
+}
+
+function cleanBuild(raw: unknown): Contraption | null {
+  if (!isObj(raw)) return null;
+  const house = tile(raw.house);
+  const parts = all(raw.parts, 200, cleanPart);
+  const wires = all(raw.wires, 256, tile);
+  const walls = all(raw.walls, 256, (w) => {
+    const t = tile(w);
+    const m = isObj(w) ? w.material : null;
+    return t && (m === 'wood' || m === 'stone') ? { ...t, material: m as 'wood' | 'stone' } : null;
+  });
+  if (!house || !parts || !wires || !walls) return null;
+  return { house, parts, wires, walls, nextId: parts.reduce((n, p) => Math.max(n, p.id + 1), 1) };
+}
+
+function cleanInput(raw: unknown): RunInput | null {
+  if (!isObj(raw)) return null;
+  const t = int(raw.t, 0, 20_000);
+  if (t === null) return null;
+  const on = all(raw.on ?? [], 20, (v) => int(v, 1, 200_000));
+  const cmds = all<RaidCommand>(raw.do ?? [], 8, (v) => {
+    if (!isObj(v)) return null;
+    if (v.kind === 'overcharge') {
+      const partId = int(v.partId, 1, 200_000);
+      return partId === null ? null : { kind: 'overcharge', partId };
+    }
+    const { x, y } = v;
+    if (v.kind !== 'lightning' && v.kind !== 'freeze') return null;
+    if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && y >= 0 && x <= GRID && y <= GRID)) return null;
+    return { kind: v.kind, x, y };
+  });
+  if (!on || !cmds) return null;
+  return { t, ...(on.length ? { on } : {}), ...(cmds.length ? { do: cmds } : {}) };
+}
+
+/** A run from outside, checked all through (that it could really have been built, too); null if it couldn't. */
+export function cleanRun(raw: unknown): Run | null {
+  if (!isObj(raw) || raw.v !== RUN_VERSION) return null;
+  const night = int(raw.night, 1, 100_000);
+  if (night === null) return null;
+  const base = dayForNight(night);
+  const rounds = base.draft?.rounds.length ?? 0;
+  const picks = all(raw.picks, rounds, (v) => int(v, 0, 1) as Pick | null);
+  const repaired = all(raw.repaired, 20, (v) => int(v, 0, (base.fixtures?.length ?? 0) - 1));
+  const cleared = all(raw.cleared, 60, (v) => int(v, 0, (base.obstacles?.length ?? 0) - 1));
+  const build = cleanBuild(raw.build);
+  const inputs = all(raw.inputs, 400, cleanInput);
+  if (!picks || picks.length !== rounds || !repaired || !cleared || !build || !inputs) return null;
+  const run: Run = { v: RUN_VERSION, night, picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
+  // repairs and clearing come off the build clock
+  const spent =
+    run.repaired.reduce((n, i) => n + (base.fixtures?.[i]?.repairSeconds ?? 0), 0) + run.cleared.reduce((n, i) => n + (base.obstacles?.[i]?.clearSeconds ?? 0), 0);
+  if (spent > base.buildSeconds) return null;
+  if (validate(dayForRun(run), build).length) return null;
+  run.left = Math.max(0, Math.min(base.buildSeconds - spent, Math.floor(Number(raw.left)) || 0));
+  return run;
+}
+
+// ---- playing it -------------------------------------------------------------------
+
+/** Hands the sim what the player did before this step. */
+export function feed(st: SimState, inputs: readonly RunInput[]): void {
+  for (const i of inputs) {
+    if (i.t !== st.tick) continue;
+    if (i.on) st.activate.push(...i.on);
+    if (i.do) st.commands.push(...i.do);
+  }
+}
+
+/** Plays a run to its end. */
+export function playRun(run: Run): RunResult {
+  const day = dayForRun(run);
+  const st = createSim(day, run.build);
+  let breach: string | null = null;
+  while (st.outcome === 'running') {
+    feed(st, run.inputs);
+    for (const e of step(st)) if (e.type === 'breach') breach = st.zombies.find((z) => z.id === e.id)?.type ?? null;
+  }
+  return {
+    outcome: st.outcome === 'won' ? 'won' : 'lost',
+    killed: st.stats.killed,
+    spawned: st.stats.spawned,
+    seconds: st.tick / 10,
+    size: buildSize(run.build),
+    breach,
+  };
+}
+
+/** A short name for what was built (to tell whether two runs are the same build). */
+export function buildHash(run: Run): string {
+  const s = JSON.stringify([run.night, run.picks, run.repaired, run.cleared, run.build]);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+// ---- how well ---------------------------------------------------------------------
+
+/** How big the veteran's build is with this kit: what three stars have to beat. */
+export function parSize(night: number, picks: readonly Pick[]): number {
+  const mask = picks.reduce((n: number, p, i) => n | (p << i), 0);
+  return PAR[(Math.max(1, night) - 1) % WEEK.length]?.[mask] ?? 60;
+}
+/** Two stars: no bigger than this. */
+export const twoStarSize = (par: number): number => Math.round(par * 1.25);
+
+/** 0 lost; 1 held; 2 held with a small build; 3 with one smaller than the veteran's. */
+export function starsFor(night: number, picks: readonly Pick[], outcome: 'won' | 'lost', size: number): 0 | 1 | 2 | 3 {
+  if (outcome !== 'won') return 0;
+  const par = parSize(night, picks);
+  return size < par ? 3 : size <= twoStarSize(par) ? 2 : 1;
+}
+
+/** Points for a night held (Build of the Day goes to the most): a small build, a short raid, time to spare. */
+export function scoreFor(r: { outcome: 'won' | 'lost'; size: number; seconds: number }, left: number): number {
+  if (r.outcome !== 'won') return 0;
+  return Math.max(1, Math.round(2000 - 12 * r.size - 8 * r.seconds + left / 2));
+}

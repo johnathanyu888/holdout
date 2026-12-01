@@ -10,6 +10,9 @@
       },
       "game": {
         "entry": "index.html"
+      },
+      "watch": {
+        "entry": "watch.html"
       }
     }
   },
@@ -32,8 +35,23 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
+      },
+      {
+        "label": "Holdout: try the midnight posts",
+        "description": "Post tonight's community result and Build of the Day so far",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/try-midnight"
       }
     ]
+  },
+  "scheduler": {
+    "tasks": {
+      "midnight": {
+        "endpoint": "/internal/scheduler/midnight",
+        "cron": "0,10,20,30 0 * * *"
+      }
+    }
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

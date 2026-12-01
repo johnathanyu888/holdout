@@ -7,6 +7,8 @@
 // Keeps a snapshot every second so the replay can scrub.
 
 import { createSim, type SimEvent, type SimOptions, type SimState, snapshot, step } from '@shared/sim';
+import { type RunInput, feed } from '@shared/run';
+import { LossWatch } from '@shared/why';
 import type { Contraption } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 
@@ -20,10 +22,25 @@ export class RaidRunner {
   paused = false;
   private acc = 0;
   readonly snapshots: SimState[] = [];
+  /** What the player's done so far (a replay of this raid is its build and these). */
+  readonly inputs: RunInput[] = [];
+  private readonly loss: LossWatch;
 
-  constructor(day: DayConfig, c: Contraption, opts?: SimOptions) {
+  /** `script`: someone's raid to play again, instead of the player's own. */
+  constructor(
+    day: DayConfig,
+    c: Contraption,
+    opts?: SimOptions,
+    private readonly script?: readonly RunInput[],
+  ) {
     this.sim = createSim(day, c, opts);
+    this.loss = new LossWatch(day, c);
     this.snapshots.push(snapshot(this.sim));
+  }
+
+  /** Why it was lost, in a line. */
+  why(): string {
+    return this.loss.why(this.sim);
   }
 
   get done(): boolean {
@@ -35,13 +52,22 @@ export class RaidRunner {
     return this.done ? 1 : this.acc / STEP_MS;
   }
 
+  private record(): void {
+    const { tick, activate, commands } = this.sim;
+    if (activate.length || commands.length) this.inputs.push({ t: tick, ...(activate.length ? { on: [...activate] } : {}), ...(commands.length ? { do: commands.map((c) => ({ ...c })) } : {}) });
+  }
+
   /** Advance by a frame's worth of time; returns the events of every step taken. */
   update(dtMs: number): SimEvent[] {
     if (this.paused || this.done) return [];
     this.acc += Math.min(dtMs, MAX_FRAME_MS) * this.speed;
     const events: SimEvent[] = [];
     while (this.acc >= STEP_MS && !this.done) {
-      events.push(...step(this.sim));
+      if (this.script) feed(this.sim, this.script);
+      else this.record();
+      const now = step(this.sim);
+      this.loss.note(now);
+      events.push(...now);
       this.acc -= STEP_MS;
       if (this.sim.tick % SNAPSHOT_EVERY === 0) this.snapshots.push(snapshot(this.sim));
     }

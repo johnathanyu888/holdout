@@ -12,6 +12,7 @@
 // State: charge (steps), and while a shell is in the air: flight (steps left),
 // tx, ty (where it lands, tile units). The view draws the arc from these.
 
+import { dist } from '../../grid';
 import { registerPart } from '../core/registry';
 import type { Zombie } from '../core/types';
 
@@ -30,10 +31,10 @@ function bestTarget(list: Zombie[], cx: number, cy: number): Zombie | null {
   let best: Zombie | null = null;
   let bestN = 0;
   for (const z of list) {
-    const d = Math.hypot(z.x - cx, z.y - cy);
+    const d = dist(z.x - cx, z.y - cy);
     if (d > MORTAR_RANGE) continue;
     let n = 0;
-    for (const o of list) if (Math.hypot(o.x - z.x, o.y - z.y) <= MORTAR_BLAST) n++;
+    for (const o of list) if (dist(o.x - z.x, o.y - z.y) <= MORTAR_BLAST) n++;
     if (n > bestN || (n === bestN && best && z.id < best.id)) {
       best = z;
       bestN = n;
@@ -64,7 +65,7 @@ registerPart({
         ctx.emit({ type: 'blast', partId: p.id, x, y, r: MORTAR_BLAST });
         const live = ctx.state.zombies.filter((z) => !z.dead && !z.ext.enter);
         for (const z of live) {
-          const d = Math.hypot(z.x - x, z.y - y);
+          const d = dist(z.x - x, z.y - y);
           if (d > MORTAR_BLAST) continue;
           const f = d <= CORE ? 1 : 1 - 0.6 * ((d - CORE) / (MORTAR_BLAST - CORE));
           z.ext.dazed = (z.ext.stun ?? 0) > 0 ? 1 : 0; // already stunned: a critical hit

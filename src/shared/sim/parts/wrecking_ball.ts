@@ -4,7 +4,7 @@
 // The player sets the chain's length (config.chain, tiles): a longer one reaches
 // further, but hits softer and takes longer to wind up again. Brutes don't budge. It's solid.
 
-import { GRID, key } from '../../grid';
+import { GRID, dist, key } from '../../grid';
 import { registerPart, zombieDef } from '../core/registry';
 
 /** The chain's lengths (tiles it reaches), and what each does: the hit, and the wind-up (steps). */
@@ -43,7 +43,7 @@ registerPart({
     const cy = p.y + 0.5;
     const st = ctx.state;
     const chain = ballChain({ chain: p.s.chain ?? BALL_CHAIN });
-    const near = () => st.zombies.filter((z) => !z.dead && !z.ext.enter && Math.hypot(z.x - cx, z.y - cy) <= chain.reach);
+    const near = () => st.zombies.filter((z) => !z.dead && !z.ext.enter && dist(z.x - cx, z.y - cy) <= chain.reach);
     if (powered && !p.s.cool && !p.s.swing && near().length) {
       p.s.swing = BALL_SWING;
       p.s.cool = chain.cooldown;
@@ -57,7 +57,7 @@ registerPart({
           ctx.damage(z, chain.damage, p.id);
           if (z.dead || zombieDef(z.type).heavy || (z.ext.phased ?? 0) > 0) continue;
           z.ext.stun = Math.max(z.ext.stun ?? 0, STUN);
-          const d = Math.hypot(z.x - cx, z.y - cy) || 1;
+          const d = dist(z.x - cx, z.y - cy) || 1;
           const nx = Math.max(0.3, Math.min(GRID - 0.3, z.x + (z.x - cx) / d));
           const ny = Math.max(0.3, Math.min(GRID - 0.3, z.y + (z.y - cy) / d));
           if ((st.wallHp[key(Math.floor(nx), Math.floor(ny))] ?? 0) > 0) continue;

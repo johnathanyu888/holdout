@@ -1,0 +1,256 @@
+// What the server remembers of each night: everyone's first try, the best builds, the
+// builds shared to watch, and each player's stars and streak. Every result is played
+// again here before it counts. Storage is Redis (a small slice of it, so tests can
+// stand in for it); anything about one night goes after a while.
+
+import { nightNumber } from '../shared/demo/days';
+import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
+import type { BestBuild, NightReport, RunResponse, SavedRun, Standing, WatchItem } from '../shared/types/api';
+
+/** The part of Redis this uses. */
+export interface Store {
+  get(key: string): Promise<string | undefined>;
+  set(key: string, value: string, o?: { expiration?: Date }): Promise<unknown>;
+  del(...keys: string[]): Promise<void>;
+  incrBy(key: string, n: number): Promise<number>;
+  expire(key: string, seconds: number): Promise<void>;
+  hGet(key: string, field: string): Promise<string | undefined>;
+  hSet(key: string, fields: Record<string, string>): Promise<number>;
+  hSetNX(key: string, field: string, value: string): Promise<number>;
+  hDel(key: string, fields: string[]): Promise<number>;
+  hGetAll(key: string): Promise<Record<string, string>>;
+  hScan(key: string, cursor: number, pattern?: string, count?: number): Promise<{ cursor: number; fieldValues: { field: string; value: string }[] }>;
+  zAdd(key: string, ...members: { member: string; score: number }[]): Promise<number>;
+  zRange(key: string, start: number, stop: number, o?: { by: 'rank'; reverse?: boolean }): Promise<{ member: string; score: number }[]>;
+  zRem(key: string, members: string[]): Promise<number>;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+}
+
+const DAYS = 86_400;
+/** How long a night's own records are kept, and the builds there are to watch (s). */
+const KEEP_NIGHT = 10 * DAYS;
+const KEEP_RUN = 60 * DAYS;
+/** How long after midnight a raid begun before it still counts for its night (ms). */
+const LATE_MS = 10 * 60_000;
+/** Builds kept in the running for Build of the Day. */
+const TOP = 5;
+/** Raids a player can send in a day. */
+const MAX_RUNS = 300;
+const LISTED = 24;
+
+/** A first try, as it's kept: o 1 held, 0 overrun; k killed; b what got in; p still going (counted as it would go with no help); v the veteran's (not counted). */
+interface First {
+  o: 0 | 1;
+  k: number;
+  b: string | null;
+  h: string;
+  p?: 1;
+  v?: 1;
+}
+
+const firstKey = (n: number) => `first:${n}`;
+const bestKey = (n: number) => `best:${n}`;
+const bestRunKey = (n: number) => `bestrun:${n}`;
+const sharedKey = (n: number) => `shared:${n}`;
+const userKey = (id: string) => `user:${id}`;
+const runKey = (id: string) => `run:${id}`;
+
+/** Is this the night it is now (or was, a few minutes ago)? */
+export function nightIsOn(night: number, now: number): boolean {
+  return night === nightNumber(now) || night === nightNumber(now - LATE_MS);
+}
+
+export async function standing(db: Store, userId: string, now: number): Promise<Standing> {
+  const night = nightNumber(now);
+  const [u, first] = await Promise.all([db.hGetAll(userKey(userId)), db.hGet(firstKey(night), userId)]);
+  const last = Number(u.last ?? 0);
+  return {
+    streak: last >= night - 1 ? Number(u.streak ?? 0) : 0,
+    stars: Number(u.stars ?? 0),
+    tonight: Number(u[`s${night}`] ?? 0),
+    tried: first !== undefined,
+  };
+}
+
+/** A night held: its stars (the most of any try), and the streak. */
+async function held(db: Store, userId: string, night: number, stars: number): Promise<void> {
+  const key = userKey(userId);
+  const u = await db.hGetAll(key);
+  const before = Number(u[`s${night}`] ?? 0);
+  const set: Record<string, string> = {};
+  if (stars > before) {
+    set[`s${night}`] = String(stars);
+    set.stars = String(Number(u.stars ?? 0) + stars - before);
+  }
+  const last = Number(u.last ?? 0);
+  if (night > last) {
+    set.streak = String(last === night - 1 ? Number(u.streak ?? 0) + 1 : 1);
+    set.last = String(night);
+  }
+  if (Object.keys(set).length) await db.hSet(key, set);
+  // (the older nights' own stars are in the total)
+  const old = Object.keys(u).filter((f) => /^s\d+$/.test(f) && Number(f.slice(1)) < night - 14);
+  if (old.length) await db.hDel(key, old);
+}
+
+/** Keeps a build in the running for Build of the Day, if it's one of the best. */
+async function enter(db: Store, who: Player, run: Run, score: number, size: number): Promise<void> {
+  // (of two with the same score, the smaller)
+  await db.hSet(bestRunKey(run.night), { [who.id]: JSON.stringify({ by: who.name, run }) });
+  await db.zAdd(bestKey(run.night), { member: who.id, score: score + (999 - Math.min(999, size)) / 1000 });
+  const below = await db.zRange(bestKey(run.night), TOP, TOP + 50, { by: 'rank', reverse: true });
+  if (below.length) {
+    await db.zRem(bestKey(run.night), below.map((m) => m.member));
+    await db.hDel(bestRunKey(run.night), below.map((m) => m.member));
+  }
+  await db.expire(bestKey(run.night), KEEP_NIGHT);
+  await db.expire(bestRunKey(run.night), KEEP_NIGHT);
+}
+
+/**
+ * A raid began, or ended. The first one a player begins in a night is their first try: it's
+ * written down as it begins (with how it would go with no help), so leaving half way
+ * doesn't undo it, and settled when that same build's raid ends.
+ */
+export async function recordRun(db: Store, who: Player, raw: unknown, now: number): Promise<RunResponse | null> {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const req = raw as { run?: unknown; stage?: unknown; veteran?: unknown; peeked?: unknown };
+  const run = cleanRun(req.run);
+  if (!run || (req.stage !== 'start' && req.stage !== 'end') || !nightIsOn(run.night, now)) return null;
+  const count = `runs:${nightNumber(now)}:${who.id}`;
+  if ((await db.incrBy(count, 1)) > MAX_RUNS) return null;
+  await db.expire(count, 2 * DAYS);
+
+  const ended = req.stage === 'end';
+  if (!ended) run.inputs = [];
+  const veteran = req.veteran === true;
+  const counts = !veteran && req.peeked !== true;
+  const r = playRun(run);
+  const key = firstKey(run.night);
+  const entry: First = { o: r.outcome === 'won' ? 1 : 0, k: r.killed, b: r.breach, h: buildHash(run), ...(ended ? {} : { p: 1 as const }), ...(counts ? {} : { v: 1 as const }) };
+  let first = (await db.hSetNX(key, who.id, JSON.stringify(entry))) === 1;
+  if (first) await db.expire(key, KEEP_NIGHT);
+  else if (ended) {
+    const was = JSON.parse((await db.hGet(key, who.id)) ?? 'null') as First | null;
+    if (was?.p && was.h === entry.h) {
+      first = true;
+      if (was.v) entry.v = 1;
+      await db.hSet(key, { [who.id]: JSON.stringify(entry) });
+    }
+  }
+  const settled = first && ended && !entry.v;
+  if (settled && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left), r.size);
+  if (ended && r.outcome === 'won' && !veteran) await held(db, who.id, run.night, starsFor(run.night, run.picks, r.outcome, r.size));
+  return { ok: true, first: settled, me: await standing(db, who.id, now) };
+}
+
+// ---- builds to watch ---------------------------------------------------------------
+
+const newId = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+
+async function save(db: Store, by: string, run: Run, veteran = false): Promise<SavedRun> {
+  const saved: SavedRun = { id: newId(), by, run, result: playRun(run), ...(veteran ? { veteran } : {}) };
+  await db.set(runKey(saved.id), JSON.stringify(saved), { expiration: new Date(Date.now() + KEEP_RUN * 1000) });
+  return saved;
+}
+
+/** Saves a run its player is sharing, and lists it with its night's. */
+export async function shareRun(db: Store, who: Player, run: Run, now: number, veteran = false): Promise<SavedRun> {
+  const saved = await save(db, who.name, run, veteran);
+  await db.zAdd(sharedKey(run.night), { member: saved.id, score: now });
+  await db.expire(sharedKey(run.night), KEEP_NIGHT);
+  return saved;
+}
+
+/** Sharing it failed after all: it's not listed. */
+export async function unshareRun(db: Store, s: SavedRun): Promise<void> {
+  await db.zRem(sharedKey(s.run.night), [s.id]);
+  await db.del(runKey(s.id));
+}
+
+export async function getRun(db: Store, id: string): Promise<SavedRun | null> {
+  if (!/^[a-z0-9]{6,16}$/.test(id)) return null;
+  const raw = await db.get(runKey(id));
+  return raw ? (JSON.parse(raw) as SavedRun) : null;
+}
+
+/** Can they see this night's builds? Tonight's only once their own first try's spent. */
+export async function maySee(db: Store, userId: string | null, night: number, now: number): Promise<boolean> {
+  if (night < nightNumber(now)) return true;
+  return !!userId && (await db.hGet(firstKey(night), userId)) !== undefined;
+}
+
+const item = (s: SavedRun, best = false): WatchItem => ({
+  id: s.id,
+  by: s.by,
+  night: s.run.night,
+  outcome: s.result.outcome,
+  killed: s.result.killed,
+  spawned: s.result.spawned,
+  size: s.result.size,
+  seconds: s.result.seconds,
+  stars: s.veteran ? 0 : starsFor(s.run.night, s.run.picks, s.result.outcome, s.result.size),
+  ...(best ? { best: true } : {}),
+});
+
+/** A night's shared builds (newest first), with the Build of the Day of the night before. */
+export async function watchList(db: Store, night: number): Promise<WatchItem[]> {
+  const out: WatchItem[] = [];
+  const last = await db.get(`report:${night - 1}`);
+  const best = last ? (JSON.parse(last) as NightReport).best : null;
+  if (best) {
+    const s = await getRun(db, best.runId);
+    if (s) out.push(item(s, true));
+  }
+  const ids = await db.zRange(sharedKey(night), 0, LISTED - 1, { by: 'rank', reverse: true });
+  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(item(s));
+  return out;
+}
+
+// ---- the night's end ---------------------------------------------------------------
+
+/** How a night went, from everyone's first try. `keep`: it's over (its best build is saved to watch). */
+export async function nightReport(db: Store, night: number, keep: boolean): Promise<NightReport> {
+  const done = keep ? await db.get(`report:${night}`) : undefined;
+  if (done) return JSON.parse(done) as NightReport;
+  const rep: NightReport = { night, held: 0, overrun: 0, killed: 0, deadliest: null, best: null };
+  const by = new Map<string, number>();
+  const seen = new Set<string>(); // (a scan can give the same field twice)
+  let cursor = 0;
+  do {
+    const page = await db.hScan(firstKey(night), cursor, undefined, 500);
+    cursor = Number(page.cursor);
+    for (const { field, value } of page.fieldValues) {
+      if (seen.has(field)) continue;
+      seen.add(field);
+      const f = JSON.parse(value) as First;
+      if (f.v) continue;
+      if (f.o) rep.held++;
+      else rep.overrun++;
+      rep.killed += f.k;
+      if (!f.o && f.b) by.set(f.b, (by.get(f.b) ?? 0) + 1);
+    }
+  } while (cursor !== 0);
+  for (const [type, n] of by) if (!rep.deadliest || n > rep.deadliest.n || (n === rep.deadliest.n && type < rep.deadliest.type)) rep.deadliest = { type, n };
+  const top = (await db.zRange(bestKey(night), 0, 0, { by: 'rank', reverse: true }))[0];
+  const raw = top ? await db.hGet(bestRunKey(night), top.member) : undefined;
+  if (raw) {
+    const { by: name, run } = JSON.parse(raw) as { by: string; run: Run };
+    const s = await save(db, name, run);
+    rep.best = { runId: s.id, by: name, score: scoreFor(s.result, run.left), size: s.result.size, seconds: s.result.seconds } satisfies BestBuild;
+  }
+  if (keep) await db.set(`report:${night}`, JSON.stringify(rep), { expiration: new Date(Date.now() + KEEP_RUN * 1000) });
+  return rep;
+}
+
+/** Takes a once-only job (posting a night's results): false if it's been taken. `drop` gives it back. */
+export async function takeOnce(db: Store, job: string): Promise<boolean> {
+  return (await db.hSetNX('posted', job, '1')) === 1;
+}
+export async function giveBack(db: Store, job: string): Promise<void> {
+  await db.hDel('posted', [job]);
+}

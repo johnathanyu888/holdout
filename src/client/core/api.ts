@@ -2,15 +2,32 @@
 // answers locally (in memory + localStorage) so the game runs in a plain browser
 // tab with `npm run dev`, with no Reddit needed.
 
-import type { ShareRequest } from '@shared/share';
-import type { ApiMode, InitResponse, ShareResponse } from '@shared/types/api';
+import { nightNumber } from '@shared/demo/days';
+import { type Run, playRun, starsFor } from '@shared/run';
+import type { ApiMode, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, WatchItem, WatchList } from '@shared/types/api';
+
+export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
 export interface ApiClient {
   readonly mode: ApiMode;
   init(): Promise<InitResponse>;
-  /** Posts the player's result as a comment on this post, in their own words. */
-  share(r: ShareRequest, text: string): Promise<ShareResponse>;
+  /** Tells the server a raid began, or ended (null: it couldn't be told). */
+  run(r: RunRequest): Promise<RunResponse | null>;
+  /** Posts the player's result as a comment on this post, in their own words, and saves the raid to watch. */
+  share(run: Run, text: string, veteran: boolean): Promise<ShareResponse>;
+  /** The builds there are to watch. */
+  watchList(): Promise<WatchList>;
+  getRun(id: string): Promise<GotRun>;
+  /** A link to a saved run (the phone's share sheet, or the clipboard). */
+  sendLink(id: string, title: string): Promise<void>;
+  /** The saved run this visit was opened to watch, if any. */
+  opened(init: InitResponse | null): Promise<string | null>;
 }
+
+/** This page was opened by a Watch button (the post's other entrypoint). */
+const watching = () => document.documentElement.dataset.open === 'watch';
+
+const LOST = "Couldn't reach Reddit. Try again in a moment.";
 
 class RedditApi implements ApiClient {
   readonly mode = 'reddit' as const;
@@ -19,29 +36,116 @@ class RedditApi implements ApiClient {
     return getJson<InitResponse>('/api/init');
   }
 
-  async share(r: ShareRequest, text: string): Promise<ShareResponse> {
+  async run(r: RunRequest): Promise<RunResponse | null> {
+    for (let tries = 0; tries < 2; tries++) {
+      try {
+        const res = await postJson('/api/run', r);
+        if (res.ok) return (await res.json()) as RunResponse;
+        if (res.status < 500) return null; // signed out, or it doesn't count
+      } catch {
+        // offline for a moment
+      }
+      await new Promise((ok) => setTimeout(ok, 1200));
+    }
+    return null;
+  }
+
+  async share(run: Run, text: string, veteran: boolean): Promise<ShareResponse> {
     try {
-      const res = await fetch('/api/share', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ ...r, text }),
-      });
-      return (await res.json()) as ShareResponse;
+      return (await (await postJson('/api/share', { run, text, veteran })).json()) as ShareResponse;
     } catch {
-      return { ok: false, reason: "Couldn't reach Reddit. Try again in a moment." };
+      return { ok: false, reason: LOST };
+    }
+  }
+
+  async watchList(): Promise<WatchList> {
+    try {
+      return (await (await fetch('/api/watch', { headers: { accept: 'application/json' } })).json()) as WatchList;
+    } catch {
+      return { ok: false, reason: LOST, items: [] };
+    }
+  }
+
+  async getRun(id: string): Promise<GotRun> {
+    try {
+      return (await (await fetch(`/api/watch/${encodeURIComponent(id)}`, { headers: { accept: 'application/json' } })).json()) as GotRun;
+    } catch {
+      return { ok: false, reason: LOST };
+    }
+  }
+
+  async sendLink(id: string, title: string): Promise<void> {
+    const { showShareSheet } = await import('@devvit/web/client');
+    await showShareSheet({ data: id, title, text: title });
+  }
+
+  async opened(init: InitResponse | null): Promise<string | null> {
+    if (watching()) return init?.post?.report.best?.runId ?? null;
+    try {
+      const { getShareData } = await import('@devvit/web/client');
+      const id = getShareData();
+      return id && /^[a-z0-9]{6,16}$/.test(id) ? id : null;
+    } catch {
+      return null;
     }
   }
 }
 
+/** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
+  private me: Standing = local.load<Standing>('me') ?? { streak: 0, stars: 0, tonight: 0, tried: false };
+  private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
-    return { userName: 'mock-user', postId: null };
+    return { userName: 'mock-user', postId: null, me: this.me, post: null };
   }
 
-  async share(): Promise<ShareResponse> {
-    return { ok: true };
+  async run(r: RunRequest): Promise<RunResponse | null> {
+    if (r.run.night !== nightNumber(Date.now())) return null;
+    const first = r.stage === 'end' && !this.me.tried && !r.veteran && !r.peeked;
+    const res = playRun(r.run);
+    if (r.stage === 'end') {
+      const stars = r.veteran ? 0 : starsFor(r.run.night, r.run.picks, res.outcome, res.size);
+      const gain = Math.max(0, stars - this.me.tonight);
+      this.me = { streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true };
+    }
+    return { ok: true, first, me: this.me };
+  }
+
+  async share(run: Run): Promise<ShareResponse> {
+    const saved: SavedRun = { id: `mock${Math.random().toString(36).slice(2, 10)}`, by: 'mock-user', run, result: playRun(run) };
+    this.saved = [saved, ...this.saved].slice(0, 10);
+    local.save('saved-runs', this.saved);
+    return { ok: true, id: saved.id };
+  }
+
+  async watchList(): Promise<WatchList> {
+    const items: WatchItem[] = this.saved.map((s) => ({
+      id: s.id,
+      by: s.by,
+      night: s.run.night,
+      outcome: s.result.outcome,
+      killed: s.result.killed,
+      spawned: s.result.spawned,
+      size: s.result.size,
+      seconds: s.result.seconds,
+      stars: starsFor(s.run.night, s.run.picks, s.result.outcome, s.result.size),
+    }));
+    return { ok: true, items };
+  }
+
+  async getRun(id: string): Promise<GotRun> {
+    const saved = this.saved.find((s) => s.id === id);
+    return saved ? { ok: true, saved } : { ok: false, reason: 'That build is gone.' };
+  }
+
+  async sendLink(id: string): Promise<void> {
+    console.info('share sheet for', id);
+  }
+
+  async opened(): Promise<string | null> {
+    return new URLSearchParams(location.search).get('watch');
   }
 }
 
@@ -49,6 +153,10 @@ async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new Error(`${url} -> ${res.status}`);
   return (await res.json()) as T;
+}
+
+function postJson(url: string, body: unknown): Promise<Response> {
+  return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
 }
 
 /**

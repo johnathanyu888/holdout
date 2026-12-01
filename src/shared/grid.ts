@@ -89,3 +89,11 @@ export function edgeTiles(): Tile[] {
 export function edgeDistance(x: number, y: number): number {
   return Math.min(x, y, GRID - 1 - x, GRID - 1 - y);
 }
+
+/**
+ * The length of (x, y). Math.hypot isn't the same to the last bit in every browser;
+ * this is, so a raid plays out the same wherever it's run (and replays match).
+ */
+export function dist(x: number, y: number): number {
+  return Math.sqrt(x * x + y * y);
+}

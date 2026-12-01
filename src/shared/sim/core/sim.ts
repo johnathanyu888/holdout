@@ -10,7 +10,7 @@
 //  5. move    zombies follow the flow field, separate, collide, breach
 //  6. cleanup remove the dead, refresh the field, decide the outcome, tick++
 
-import { GRID, TILE_COUNT, key } from '../../grid';
+import { GRID, TILE_COUNT, dist, key } from '../../grid';
 import { workingFixtures } from '../../build/fixtures';
 import type { Contraption, WallMaterial } from '../../types/build';
 import type { DayConfig } from '../../types/day';
@@ -378,12 +378,12 @@ export function step(st: SimState): SimEvent[] {
     if (cmd.kind === 'lightning') {
       const r = SPELLS.lightning.radius;
       events.push({ type: 'spell', kind: 'lightning', x: cmd.x, y: cmd.y, r });
-      for (const z of live) if (Math.hypot(z.x - cmd.x, z.y - cmd.y) <= r) ctx.damage(z, SPELLS.lightning.damage, 0);
+      for (const z of live) if (dist(z.x - cmd.x, z.y - cmd.y) <= r) ctx.damage(z, SPELLS.lightning.damage, 0);
     } else {
       const r = SPELLS.freeze.radius;
       events.push({ type: 'spell', kind: 'freeze', x: cmd.x, y: cmd.y, r });
       for (const z of live) {
-        const d = Math.hypot(z.x - cmd.x, z.y - cmd.y);
+        const d = dist(z.x - cmd.x, z.y - cmd.y);
         if (d <= r) z.ext.freeze = SPELLS.freeze.steps;
         else if (d <= SPELLS.freeze.chillRadius) z.ext.chill = SPELLS.freeze.steps;
       }
@@ -616,7 +616,7 @@ function screams(st: SimState, events: SimEvent[]): void {
     if (!sc || z.ext.enter) continue;
     z.ext.scream = (z.ext.scream ?? 0) + 1;
     if ((z.ext.scream ?? 0) < sc.every) continue;
-    const near = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && Math.hypot(o.x - z.x, o.y - z.y) <= sc.range);
+    const near = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && dist(o.x - z.x, o.y - z.y) <= sc.range);
     if (!near.length) continue;
     z.ext.scream = 0;
     z.ext.stun = Math.max(z.ext.stun ?? 0, sc.pause);
@@ -665,7 +665,7 @@ function abilities(st: SimState, ctx: SimCtx, events: SimEvent[]): void {
 
     if (def.heal) {
       const h = def.heal;
-      const hurt = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && o.hp < o.maxHp && Math.hypot(o.x - z.x, o.y - z.y) <= h.range);
+      const hurt = st.zombies.filter((o) => o !== z && !o.dead && !o.ext.enter && o.hp < o.maxHp && dist(o.x - z.x, o.y - z.y) <= h.range);
       if (due(z, h.every) && hurt.length) {
         z.ext.cd = 0;
         for (const o of hurt) o.hp = Math.min(o.maxHp, o.hp + h.amount);
@@ -704,7 +704,7 @@ function abilities(st: SimState, ctx: SimCtx, events: SimEvent[]): void {
 
     if (def.smash && due(z, def.smash.every) && !(z.ext.stun ?? 0)) {
       const sm = def.smash;
-      const near = (x: number, y: number) => Math.hypot(x + 0.5 - z.x, y + 0.5 - z.y) <= sm.range;
+      const near = (x: number, y: number) => dist(x + 0.5 - z.x, y + 0.5 - z.y) <= sm.range;
       const traps = st.parts.filter((p) => near(p.x, p.y) && !p.s.worn && hasPartDef(p.type) && partDef(p.type).kind === 'action');
       const walls: number[] = [];
       for (let k = 0; k < TILE_COUNT; k++) if (st.wallMat[k] && (st.wallHp[k] ?? 0) > 0 && near(k % GRID, Math.floor(k / GRID))) walls.push(k);
@@ -804,7 +804,7 @@ function burstAcid(st: SimState, ctx: SimCtx, x: number, y: number, a: { range: 
 
 /** Everything the acid is on loses some of its durability. */
 function corrode(st: SimState, ctx: SimCtx, a: Acid, events: SimEvent[]): void {
-  const near = (tx: number, ty: number) => Math.hypot(tx + 0.5 - a.x, ty + 0.5 - a.y) <= a.r;
+  const near = (tx: number, ty: number) => dist(tx + 0.5 - a.x, ty + 0.5 - a.y) <= a.r;
   for (const p of st.parts) {
     const dur = hasPartDef(p.type) ? partDef(p.type).durability : undefined;
     if (!dur || p.s.worn || !near(p.x, p.y)) continue;
@@ -879,7 +879,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
       const on = nextTile(st.field, st.wallHp, Math.floor(ex), Math.floor(ey));
       const ax = on ? ex + (on[0] + 0.5 - ex) * 0.45 : ex;
       const ay = on ? ey + (on[1] + 0.5 - ey) * 0.45 : ey;
-      const left = Math.hypot(ex - z.x, ey - z.y);
+      const left = dist(ex - z.x, ey - z.y);
       if (left <= 0.55) z.ext.enter = 0;
       steer(z, ax, ay, pace(z), 0.25);
       continue;

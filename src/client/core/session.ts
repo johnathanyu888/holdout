@@ -7,10 +7,11 @@ import { covers, obstacleYield } from '@shared/build/rocks';
 import type { SimState } from '@shared/sim';
 import { sfx } from './audio';
 import type { CoachStep } from './coach';
-import { type Pick, draftedKit, withBattery } from '@shared/build/draft';
+import type { Pick } from '@shared/build/draft';
 import { dayForNight, nightNumber } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
-import type { InitResponse } from '@shared/types/api';
+import { RUN_VERSION, type Run, type RunInput, playerDay } from '@shared/run';
+import type { InitResponse, SavedRun, Standing } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import { type ApiClient, createApi, local } from './api';
@@ -39,6 +40,14 @@ export interface RaidResult {
   killed: number;
   spawned: number;
   seconds: number;
+  /** Lost: why, in a line (shown only if it's asked for). */
+  why?: string;
+  /** The raid, to share or watch again. */
+  run?: Run;
+  /** Won: pieces used. */
+  size?: number;
+  /** The veteran's build, or made from it: no stars. */
+  veteran?: boolean;
   /** A picture of the field as the night ended (for the end card), if one was taken. */
   shot?: string;
 }
@@ -69,6 +78,8 @@ export interface Actions {
   backToBuild(): void;
   /** Goes to another night of the week, with its own wave or a chosen one (the demo's night picker). */
   playNight(n: number, next: DayConfig, trial: boolean): void;
+  /** Watches someone's raid (a saved run), on its own night. */
+  watch(saved: SavedRun): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
   restart(keepKit?: boolean): void;
   zoomBy(f: number): void;
@@ -150,20 +161,18 @@ function createSession() {
     local.save(clearedKey, list);
   });
 
+  const clearedIdx = () => (baseDay.obstacles ?? []).flatMap((o, i) => (cleared.value.includes(`${o.x},${o.y}`) ? [i] : []));
+
   // Extra parts handed out on top of the kit (the first circuit's plate and saw).
   const kitBonus = new Obs<Record<string, number>>({});
 
   // The kit: the draft's base plus the picks (or the day's fixed kit), plus what
   // cleared trees and rocks gave (wood and stone), plus any bonus parts.
   const applyKit = () => {
-    const k = baseDay.draft ? draftedKit(baseDay.draft, draftPicks.value) : { kit: { ...baseDay.kit }, materials: { ...baseDay.materials } };
-    for (const o of baseDay.obstacles ?? []) {
-      if (!cleared.value.includes(`${o.x},${o.y}`)) continue;
-      const y = obstacleYield(o);
-      k.materials[y.material] += y.n;
-    }
+    // (the same as the server works it out: see run.ts)
+    const k = playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx());
     for (const [t, n] of Object.entries(kitBonus.value)) k.kit[t] = (k.kit[t] ?? 0) + n;
-    day.kit = withBattery(k.kit); // always at least one battery
+    day.kit = k.kit;
     day.materials = k.materials;
   };
   applyKit();
@@ -174,6 +183,48 @@ function createSession() {
   return {
     api: createApi() as ApiClient,
     init: null as InitResponse | null,
+    /** The player's stars and streak (null: signed out, or not known yet). */
+    me: new Obs<Standing | null>(null),
+    /** Someone's raid being watched (null: the player's own game). */
+    watching: new Obs<SavedRun | null>(null),
+    /** The list of builds to watch is open. */
+    watchList: new Obs(false),
+    /** The last build the veteran made. */
+    veteran: null as Contraption | null,
+    /** The build on the lawn is the veteran's, or made from it. */
+    get isVeteran(): boolean {
+      return !!this.veteran && store.builtOn(this.veteran);
+    },
+    /** The veteran's build has been seen tonight (so the first try doesn't count). */
+    get peeked(): boolean {
+      return local.load<number>('peeked') === this.tonight;
+    },
+    sawVeteran(c: Contraption): void {
+      this.veteran = c;
+      if (!this.trial) local.save('peeked', this.tonight);
+    },
+    /** What's on the lawn, as a run. */
+    runOf(inputs: readonly RunInput[]): Run {
+      return {
+        v: RUN_VERSION,
+        night: this.night,
+        picks: [...draftPicks.value],
+        repaired: [...repaired.value],
+        cleared: clearedIdx(),
+        build: structuredClone(store.current),
+        inputs: structuredClone(inputs) as RunInput[],
+        left: Math.floor(clock.left.value),
+      };
+    },
+    /** Fills the night in with someone's raid, ready to be played again. */
+    loadRun(s: SavedRun): void {
+      this.loadNight(s.run.night, dayForNight(s.run.night), true);
+      this.watching.set(s);
+      draftPicks.set([...s.run.picks]);
+      cleared.set(s.run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])));
+      repaired.set([...s.run.repaired]);
+      store.load(structuredClone(s.run.build));
+    },
     mode,
     /** Tonight's number (1 on the first night). */
     night,
@@ -192,6 +243,7 @@ function createSession() {
     /** Swaps in another night (everything holds the same `day` object, so it's refilled in place) with nothing built. */
     loadNight(n: number, next: DayConfig, trial: boolean): void {
       this.loads++;
+      this.watching.set(null);
       this.night = n;
       this.trial = trial;
       baseDay = next;
@@ -248,6 +300,7 @@ function createSession() {
       backToBuild: noop,
       playNight: noop,
       restart: noop,
+      watch: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,

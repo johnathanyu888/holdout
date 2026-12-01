@@ -8,7 +8,7 @@ import { GRID } from '@shared/grid';
 import { buildSchedule, createSim, hasPartDef, step } from '@shared/sim';
 import { zombieDef } from '@shared/sim/core/registry';
 import { type Contraption, emptyContraption } from '@shared/types/build';
-import { SHARE_MAX, cleanShare, cleanShareText, shareText } from '@shared/share';
+import { SHARE_MAX, type ShareRequest, cleanShareText, shareText } from '@shared/share';
 
 const DAY = 86_400_000;
 
@@ -94,17 +94,10 @@ describe('help without the guide', () => {
 });
 
 describe('sharing a result', () => {
-  const good = { night: 3, outcome: 'won', killed: 26, spawned: 26, seconds: 48.24, built: { saw_blade: 5, mortar: 1, wire: 12 } };
+  const good: ShareRequest = { night: 3, outcome: 'won', killed: 26, spawned: 26, seconds: 48.24, built: { saw_blade: 5, mortar: 1, wire: 12 } };
   it('says the night, the result and the build', () => {
-    expect(shareText(cleanShare(good)!)).toBe('Held out on Night 3 (The Choir): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire.');
-    expect(shareText(cleanShare({ ...good, outcome: 'lost', killed: 4, built: {} })!)).toBe('Overrun on Night 3 (The Choir) after 48.2s: 4/26 zombies down.');
-  });
-  it('takes only checked numbers: no text, no unknown parts, nothing out of range', () => {
-    for (const bad of [null, 'hi', {}, { ...good, outcome: 'x' }, { ...good, night: 'abc' }, { ...good, spawned: 0 }]) expect(cleanShare(bad)).toBeNull();
-    const c = cleanShare({ ...good, killed: 9999, seconds: 'http://x', built: { saw_blade: -2, 'u/someone': 5, wire: '<b>', mortar: 1e9 } })!;
-    expect(c.killed).toBe(26);
-    expect(c.seconds).toBe(0);
-    expect(c.built).toEqual({ mortar: 256 });
+    expect(shareText(good)).toBe('Held out on Night 3 (The Choir): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Watch it in the game, under Watch builds.');
+    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe('Overrun on Night 3 (The Choir) after 48.2s: 4/26 zombies down.\n\nWatch it in the game, under Watch builds.');
   });
 });
 

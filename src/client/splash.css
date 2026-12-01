@@ -125,3 +125,120 @@ footer {
     animation: none;
   }
 }
+
+/* ---- the midnight posts: how the night went, or its Build of the Day, over the footage ---- */
+.news[hidden],
+.play[hidden] {
+  display: none;
+}
+.has-news .trailer {
+  filter: brightness(0.45) saturate(0.8);
+}
+.news {
+  width: min(400px, calc(100% - 32px));
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(9, 13, 20, 0.8);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+}
+.news-eyebrow {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffd34d;
+}
+.news h2 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.figs {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.fig {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  padding: 9px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.fig b {
+  font-size: 25px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.fig span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(238, 242, 245, 0.7);
+}
+.fig.held b {
+  color: #8ff0a4;
+}
+.fig.overrun b {
+  color: #ff8a7a;
+}
+.bar {
+  height: 8px;
+  margin: 10px 0 2px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #b8453a;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: #7fe094;
+}
+.news-line {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 16px;
+}
+.has-news .play {
+  white-space: nowrap;
+  flex: 1 1 150px;
+  max-width: 220px;
+  padding: 12px 14px;
+  font-size: 17px;
+}
+.play.watch {
+  background: #f4f1ea;
+  box-shadow: 0 5px 0 #9a9689, 0 10px 22px rgba(0, 0, 0, 0.4);
+}
+/* (a short post: the numbers first) */
+@media (max-height: 430px) {
+  .has-news header {
+    padding: 10px 16px 14px;
+  }
+  .has-news .logo {
+    --size: 26px;
+  }
+  .has-news .pitch {
+    display: none;
+  }
+  .has-news footer {
+    padding: 10px 0 12px;
+  }
+  .has-news .hello {
+    display: none;
+  }
+  .news {
+    padding: 10px 14px;
+  }
+}

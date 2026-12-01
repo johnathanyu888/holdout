@@ -2,7 +2,7 @@
 
 import Phaser from 'phaser';
 import { ASSET_FILES, TEX, canopyChunks, farChunks, mapChunks } from '../core/assets';
-import { session } from '../core/session';
+import { session, toast } from '../core/session';
 import { LEAF_KEYS } from '../render/ambient';
 import { WOODS_KEY } from '../render/woods';
 
@@ -12,6 +12,7 @@ const PLACE_TEXTURES = [...LEAF_KEYS, WOODS_KEY];
 export class BootScene extends Phaser.Scene {
   /** The place whose pictures are loaded. */
   private loaded: string | null = null;
+  private opened = false;
 
   constructor() {
     super('Boot');
@@ -49,6 +50,19 @@ export class BootScene extends Phaser.Scene {
       session.init ??= await session.api.init();
     } catch (e) {
       console.warn('init failed; continuing offline', e);
+    }
+    session.me.set(session.init?.me ?? null);
+    // opened to watch a build (a Watch button, or a link to one): that, instead of tonight
+    if (!this.opened && session.mode === 'demo') {
+      this.opened = true;
+      const id = await session.api.opened(session.init).catch(() => null);
+      const got = id ? await session.api.getRun(id) : null;
+      if (got?.ok) {
+        session.loadRun(got.saved);
+        this.scene.restart(); // (it's another place, perhaps)
+        return;
+      }
+      if (got) toast(got.reason);
     }
     this.scene.start('World');
   }

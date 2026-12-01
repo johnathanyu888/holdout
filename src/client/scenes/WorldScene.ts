@@ -36,6 +36,8 @@ import { ZombieLayer } from '../render/zombies';
 import { type BuildTool, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
 import { workingFixtures } from '@shared/build/fixtures';
+import { buildSize } from '@shared/build/generate';
+import type { SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
 
@@ -177,6 +179,7 @@ export class WorldScene extends Phaser.Scene {
       backToBuild: () => this.backToBuild(),
       restart: (keepKit) => this.restart(keepKit),
       playNight: (n, next, trial) => this.playNight(n, next, trial),
+      watch: (s) => this.watch(s),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -194,7 +197,7 @@ export class WorldScene extends Phaser.Scene {
       },
       skipOpening: () => this.endOpening(),
       activate: (id) => {
-        if (this.raid && !this.raid.done) this.raid.sim.activate.push(id);
+        if (this.raid && !this.raid.done && !session.watching.value) this.raid.sim.activate.push(id);
       },
       hoverAt: (cx, cy) => {
         this.hover = this.pointerAt(cx, cy);
@@ -265,6 +268,11 @@ export class WorldScene extends Phaser.Scene {
       session.phase.set('build');
       session.clock.stop();
       this.intro();
+    } else if (session.watching.value) {
+      // someone's raid: straight into it
+      this.intro();
+      session.phase.set('build');
+      this.beginRaid();
     } else if (session.loads > 0) {
       // another night, from the picker: no opening again
       this.intro();
@@ -522,7 +530,9 @@ export class WorldScene extends Phaser.Scene {
       raidDay,
       store.current,
       session.mode === 'sandbox' ? { schedule: wave > 0 ? buildSchedule(raidDay.spawns) : [] } : undefined,
+      session.watching.value?.run.inputs,
     );
+    this.tell('start');
     session.raidSim = this.raid.sim;
     this.wiredAtStart = this.wiredNow();
     this.seen.clear();
@@ -558,7 +568,31 @@ export class WorldScene extends Phaser.Scene {
 
   /** Another night: everything here goes, and the world starts again in its place (through the loader). */
   private playNight(n: number, next: DayConfig, trial: boolean): void {
+    this.leave();
+    session.loadNight(n, next, trial);
+    this.scene.start('Boot');
+  }
+
+  /** Someone's raid, on its night. */
+  private watch(s: SavedRun): void {
+    this.leave();
+    session.loadRun(s);
+    this.scene.start('Boot');
+  }
+
+  /** Tells the server a raid of tonight's began or ended (first tries, stars, the streak). */
+  private tell(stage: 'start' | 'end'): void {
+    if (session.mode !== 'demo' || session.trial || session.watching.value || !this.raid) return;
+    const on = session.loads;
+    void session.api
+      .run({ run: session.runOf(this.raid.inputs), stage, veteran: session.isVeteran, peeked: session.peeked })
+      .then((r) => r?.me && session.loads === on && session.me.set(r.me));
+  }
+
+  /** Everything of this night's goes. */
+  private leave(): void {
     this.endRaidVisuals();
+    session.watchList.set(false);
     session.result.set(null);
     session.picking.set(false);
     session.placingHouse.set(false);
@@ -570,8 +604,6 @@ export class WorldScene extends Phaser.Scene {
     session.tutorial.set(null);
     session.coach.set(null);
     session.phase.set('boot');
-    session.loadNight(n, next, trial);
-    this.scene.start('Boot');
   }
 
   /** Start over: an empty night, back to the briefing. */
@@ -777,7 +809,7 @@ export class WorldScene extends Phaser.Scene {
       rot: () => session.rot.value,
       select: (t) => {
         // aiming a spell or Overcharge: this tap casts it
-        if (session.phase.value === 'raid' && session.raidAim.value && t) return this.cast(t);
+        if (session.phase.value === 'raid' && session.raidAim.value && t && !session.watching.value) return this.cast(t);
         // picking the house's tile: nothing else gets selected
         if (session.placingHouse.value) return;
         // the night's over (won or lost): the field is just a picture now
@@ -1249,7 +1281,10 @@ export class WorldScene extends Phaser.Scene {
       spawned: r.sim.stats.spawned,
       seconds: r.sim.tick / 10,
       ...(kept ? { shot: kept } : {}),
+      ...(lost ? { why: r.why() } : {}),
+      ...(session.mode === 'demo' ? { run: session.runOf(session.watching.value?.run.inputs ?? r.inputs), size: buildSize(session.store.current), veteran: session.isVeteran } : {}),
     });
+    this.tell('end');
     session.phase.set('result');
     this.tweens.pauseAll();
     this.time.paused = true;

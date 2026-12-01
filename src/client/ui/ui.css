@@ -8018,3 +8018,281 @@ body {
     font-size: 10px;
   }
 }
+
+/* ---- stars, the streak, and what went wrong (the result card) -------------------------------- */
+.stars-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 16px;
+  text-align: center;
+}
+.stars-box small {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.75);
+}
+.star-row {
+  display: inline-flex;
+  gap: 4px;
+}
+.star-row i {
+  width: 18px;
+  height: 18px;
+  color: rgba(255, 255, 255, 0.16);
+}
+.star-row i.on {
+  color: #ffd34d;
+}
+.star-row svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stars-box .star-row {
+  gap: 7px;
+}
+.stars-box .star-row i {
+  width: 38px;
+  height: 38px;
+}
+.stars-box .star-row i.on {
+  animation: star-in 420ms cubic-bezier(0.2, 1.5, 0.5, 1) both;
+}
+.stars-box .star-row i:nth-child(2) {
+  animation-delay: 160ms;
+}
+.stars-box .star-row i:nth-child(3) {
+  animation-delay: 320ms;
+}
+@keyframes star-in {
+  from { transform: scale(0) rotate(-40deg); }
+}
+.stars-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+.stars-line b {
+  color: #fff;
+}
+.stars-line span {
+  white-space: nowrap;
+}
+#ui .why-btn {
+  display: block;
+  margin: 0 auto 14px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.65);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.why-lost {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 122, 107, 0.14);
+  color: #ffd2cb;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.yard-chips .goal {
+  background: rgba(255, 211, 77, 0.16);
+  color: #ffdf85;
+}
+
+/* ---- builds to watch --------------------------------------------------------------------------- */
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+#ui .share-row > .share-btn {
+  flex: 1 1 100px;
+  width: auto;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.share-row > :not(.share-btn) {
+  flex: 1 1 100%;
+}
+#ui .share-link {
+  display: block;
+  margin: 6px auto 0;
+  border: 0;
+  background: none;
+  color: #ffd98a;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.watch-wrap {
+  z-index: 60;
+  background: rgba(8, 12, 16, 0.72);
+}
+.card.watch-list {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: 20px;
+}
+.watch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.watch-head .stage-title {
+  margin: 0;
+}
+#ui .watch-x {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.watch-note {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.75);
+}
+.watch-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+#ui .watch-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#ui .watch-item:hover {
+  border-color: #ffd34d;
+}
+#ui .watch-item.best {
+  border-color: rgba(255, 211, 77, 0.6);
+  background: rgba(255, 211, 77, 0.1);
+}
+.watch-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.watch-who em {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffd34d;
+}
+.watch-who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch-who small {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.65);
+}
+.watch-go {
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #ffd34d;
+}
+@media (max-height: 760px) {
+  .stars-box {
+    gap: 2px;
+    margin-bottom: 10px;
+  }
+  .stars-box .star-row i {
+    width: 27px;
+    height: 27px;
+  }
+  .why-lost,
+  #ui .why-btn {
+    margin-bottom: 8px;
+  }
+  .card.result > .snapshot {
+    width: min(184px, 100%);
+    margin-bottom: 14px;
+  }
+  .card.result .stats {
+    margin-bottom: 12px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .card.result > .stars-box {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 12px;
+    align-items: center;
+    margin-bottom: 7px;
+    text-align: left;
+  }
+  .stars-box .star-row {
+    grid-row: span 2;
+  }
+  .stars-line {
+    justify-content: flex-start;
+    font-size: 11.5px;
+  }
+  .stars-box small {
+    font-size: 12px;
+  }
+  .card.result .come-back {
+    padding: 6px 10px;
+  }
+  .card.result .come-back b {
+    font-size: 14px;
+  }
+  .card.result .come-back span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .watch-item .star-row i {
+    width: 14px;
+    height: 14px;
+  }
+}

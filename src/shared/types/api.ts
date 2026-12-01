@@ -1,16 +1,108 @@
 // Request/response shapes shared by the client and the Devvit server.
 
+import type { Run, RunResult } from '../run';
+
 export type ApiMode = 'mock' | 'reddit';
+
+/** What the post is, beside tonight's game: last night's results, or its Build of the Day. */
+export interface PostInfo {
+  kind: 'report' | 'best';
+  night: number;
+  report: NightReport;
+}
+
+/** How a night went for everyone, by first tries. */
+export interface NightReport {
+  night: number;
+  held: number;
+  overrun: number;
+  /** Zombies killed, all told. */
+  killed: number;
+  /** The kind that got into the most houses, and how many. */
+  deadliest: { type: string; n: number } | null;
+  best: BestBuild | null;
+}
+
+export interface BestBuild {
+  runId: string;
+  by: string;
+  score: number;
+  size: number;
+  seconds: number;
+}
+
+/** The player, so far. */
+export interface Standing {
+  /** Nights held in a row, up to the last one held (0 once a night's been missed). */
+  streak: number;
+  /** Stars in all, and the most for tonight. */
+  stars: number;
+  tonight: number;
+  /** Tonight's first try is spent. */
+  tried: boolean;
+}
 
 export interface InitResponse {
   /** Reddit username, or null when signed out. */
   userName: string | null;
   /** Post id the game is running in (null in mock mode). */
   postId: string | null;
+  me?: Standing | null;
+  post?: PostInfo | null;
+}
+
+/** POST /api/run: how a raid began (its build), and then how it went. */
+export interface RunRequest {
+  run: Run;
+  stage: 'start' | 'end';
+  /** The build is the veteran's (or was made from it): no stars. */
+  veteran: boolean;
+  /** The veteran's build has been seen tonight: no first try. */
+  peeked: boolean;
+}
+
+export interface RunResponse {
+  ok: boolean;
+  /** This was the first try, and it counts. */
+  first: boolean;
+  me: Standing | null;
+}
+
+/** One of the builds there are to watch. */
+export interface WatchItem {
+  id: string;
+  by: string;
+  outcome: 'won' | 'lost';
+  killed: number;
+  spawned: number;
+  size: number;
+  seconds: number;
+  stars: number;
+  /** A night's Build of the Day. */
+  best?: boolean;
+  night: number;
+}
+
+export interface WatchList {
+  ok: boolean;
+  reason?: string;
+  items: WatchItem[];
+}
+
+/** One saved run, to watch. */
+export interface SavedRun {
+  id: string;
+  by: string;
+  run: Run;
+  result: RunResult;
+  /** The veteran's build, or made from it (no stars). */
+  veteran?: boolean;
 }
 
 /** POST /api/share: posted, or why not (a line for the player). */
 export interface ShareResponse {
   ok: boolean;
   reason?: string;
+  /** The saved run others can watch. */
+  id?: string;
 }
