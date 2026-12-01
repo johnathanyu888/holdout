@@ -9595,23 +9595,6 @@ body {
   }
 }
 
-/* ---- the title's letters are windows onto the map ------------------------------------------------------ */
-.map-intro-words b {
-  color: transparent;
-  background-size: clamp(420px, 110vw, 900px);
-  background-position: 46% 30%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  text-shadow: none;
-  padding-bottom: 0.08em;
-  filter: saturate(1.35) brightness(1.5) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 4px 0 rgba(5, 8, 14, 0.8));
-  max-width: 9em;
-}
-.at-snow .map-intro-words b,
-.map-intro.at-snow b {
-  filter: saturate(1.6) brightness(0.95) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 4px 0 rgba(5, 8, 14, 0.8));
-}
-
 /* ---- come back tomorrow: the week -------------------------------------------------------------------------- */
 .week {
   display: flex;
