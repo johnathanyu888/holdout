@@ -2,7 +2,8 @@
 
 import Phaser from 'phaser';
 import { ASSET_FILES, TEX, canopyChunks, farChunks, mapChunks } from '../core/assets';
-import { session, toast } from '../core/session';
+import { local } from '../core/api';
+import { session, setFlag, toast } from '../core/session';
 import { LEAF_KEYS } from '../render/ambient';
 import { WOODS_KEY } from '../render/woods';
 
@@ -51,7 +52,15 @@ export class BootScene extends Phaser.Scene {
     } catch (e) {
       console.warn('init failed; continuing offline', e);
     }
-    session.me.set(session.init?.me ?? null);
+    if (!this.opened) {
+      // (once: after that it's kept up to date by each raid's answer)
+      session.me.set(session.init?.me ?? null);
+      // (the dev server takes ?fresh to be new again)
+      session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);
+      if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) session.rookie = true;
+      // (the practice and the starter circuit teach it now)
+      setFlag('coach-done');
+    }
     // opened to watch a build (a Watch button, or a link to one): that, instead of tonight
     if (!this.opened && session.mode === 'demo') {
       this.opened = true;

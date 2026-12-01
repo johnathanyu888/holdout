@@ -18,8 +18,8 @@ import type { Contraption } from '@shared/types/build';
 import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { parSize, scoreFor, starsFor, twoStarSize } from '@shared/run';
-import type { SavedRun, WatchList } from '@shared/types/api';
-import { generateDefence } from '@shared/build/generate';
+import type { Board, SavedRun, WatchList } from '@shared/types/api';
+import { buildSize, generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
 import { BALL_CHAINS, ballChain } from '@shared/sim/parts/wrecking_ball';
 import { sfx } from '../core/audio';
@@ -39,6 +39,7 @@ import {
   IconRotate,
   IconUndo,
   icon,
+  IconTrophy,
 } from './icons';
 import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
 
@@ -48,6 +49,8 @@ export function App() {
   const picking = useObs(session.picking);
   const listing = useObs(session.watchList);
   const sharing = useObs(session.sharing);
+  const boardOpen = useObs(session.boardOpen);
+  const practice = useObs(session.practice);
   if (phase === 'boot') return null;
   return (
     <>
@@ -55,13 +58,13 @@ export function App() {
       {phase !== 'opening' && <TopBar />}
       {phase === 'opening' && <OpeningCaption />}
       {phase === 'briefing' && <Briefing />}
-      {phase === 'build' && !placing && <Tray />}
+      {phase === 'build' && !placing && !practice && <Tray />}
       {phase === 'build' && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
-      {phase === 'raid' && !session.watching.value && <RaidActions />}
-      {phase === 'raid' && <Sighting />}
+      {phase === 'raid' && !session.watching.value && !practice && <RaidActions />}
+      {phase === 'raid' && !practice && <Sighting />}
       <ReplayBars />
-      {(phase === 'build' || phase === 'raid') && <Inspector />}
+      {(phase === 'build' || phase === 'raid') && !practice && <Inspector />}
       {phase === 'build' && <InletCard />}
       {phase === 'build' && <RockCard />}
       {phase === 'build' && <CardHint />}
@@ -69,12 +72,14 @@ export function App() {
       {phase === 'build' && <CoachSkip />}
       {phase === 'build' && session.mode === 'demo' && <NextHint />}
       {phase === 'build' && session.mode === 'demo' && <TimeWarning />}
-      {phase === 'raid' && <RaidBar />}
+      {phase === 'raid' && !practice && <RaidBar />}
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
       {picking && <NightPicker />}
       {listing && <WatchBuilds />}
       {sharing && <ShareResult />}
+      {boardOpen && <Leaderboard />}
+      {practice && <Practice />}
       <Toast />
     </>
   );
@@ -180,6 +185,8 @@ function TopBar() {
   const hand = useObs(session.handMode);
   const raidTime = useObs(session.raidTime);
   const warping = useObs(session.warp);
+  const target = useObs(session.challenge);
+  const practiceOn = useObs(session.practice) !== null;
   const [muted, setMuted] = useState(sfx.muted);
   useObs(session.store.historyVersion);
   const building = phase === 'build';
@@ -194,7 +201,7 @@ function TopBar() {
         </div>
       </div>
     );
-  else if ((phase === 'raid' || phase === 'result') && raid)
+  else if ((phase === 'raid' || phase === 'result') && raid && !practiceOn)
     clock = (
       <div class="pill clock" title="Raid time">
         <span class="pill-label">RAID</span>
@@ -206,13 +213,20 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `${session.trial ? 'DEMO ' : ''}NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT U/${target.by.toUpperCase()}` : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `${session.trial ? 'DEMO ' : ''}NIGHT ${session.night}`}
         </span>
-        <span class="chip-title">{session.watching.value ? `u/${session.watching.value.by}` : session.day.mutationName}</span>
+        <span class="chip-title">
+          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${target.result.size - 1} pieces` : `Under ${target.result.size} pieces`) : session.watching.value ? `u/${session.watching.value.by}` : session.day.mutationName}
+        </span>
       </div>
       {clock}
       {phase === 'briefing' && <StreakChip />}
       <div class="btn-row">
+        {phase === 'briefing' && session.mode === 'demo' && (
+          <IconBtn title="Leaderboard" onClick={() => session.boardOpen.set(true)}>
+            <IconTrophy />
+          </IconBtn>
+        )}
         {building && (
           <>
             <IconBtn title="Undo (Ctrl+Z)" disabled={!session.store.canUndo} onClick={() => session.store.undo()}>
@@ -425,6 +439,9 @@ function speedWord(v: number): string {
  *   3. zombie: tonight's zombie (rank, stats, ability), then Start building
  * Each step replaces the last, so there's only ever one thing to read.
  */
+/** How many picks a player's very first draft has. */
+const ROOKIE_PICKS = 3;
+
 function Briefing() {
   const picks = useObs(session.draftPicks);
   const draft = session.baseDay.draft;
@@ -483,9 +500,10 @@ function Briefing() {
               <PlayedNote />
               <DraftRound
                 round={picks.length}
-                total={draft.rounds.length}
+                total={session.rookie ? Math.min(ROOKIE_PICKS, draft.rounds.length) : draft.rounds.length}
                 offers={draft.rounds[picks.length] as [DraftOffer, DraftOffer]}
-                onPick={(p) => session.draftPicks.set([...picks, p])}
+                // (a first draft is short: the rest of the kit is picked for them)
+                onPick={(p) => session.draftPicks.set([...picks, p, ...(session.rookie && picks.length + 1 >= ROOKIE_PICKS ? draft.rounds.slice(picks.length + 1).map(() => 0 as Pick) : [])])}
               />
             </>
           )}
@@ -838,7 +856,7 @@ function Tray() {
   };
   return (
     <div class="tray-wrap">
-      {session.mode === 'demo' && !placing && <VeteranButton />}
+      {session.mode === 'demo' && !placing && !session.challenge.value && <VeteranButton />}
       <div class="hotbar" ref={hotbarRef}>
         {tip && (
           <div
@@ -2163,6 +2181,8 @@ function Result() {
   if (!r) return null;
   const won = r.outcome === 'won';
   const seen = session.watching.value;
+  const target = session.challenge.value;
+  const beat = !!target && won && r.size !== undefined && r.size < target.result.size;
   const shot = r.shot;
   const demo = session.mode === 'demo';
   const why =
@@ -2184,7 +2204,7 @@ function Result() {
             <div class="eyebrow">
               NIGHT {session.night} {seen ? (won ? 'WON' : 'LOST') : won ? 'SURVIVED' : 'OVERRUN'}
             </div>
-            <h1>{seen ? `u/${seen.by} ${won ? 'won.' : 'lost.'}` : won ? 'You held out.' : 'They got in.'}</h1>
+            <h1>{seen ? `u/${seen.by} ${won ? 'won.' : 'lost.'}` : target && won ? (beat ? `You beat u/${target.by}!` : 'Held, but not beaten.') : won ? 'You held out.' : 'They got in.'}</h1>
           </div>
           {won && demo && !r.veteran && !seen?.veteran && r.run && r.size !== undefined && starRow(starsFor(r.run.night, r.run.picks, 'won', r.size))}
         </div>
@@ -2227,7 +2247,15 @@ function Result() {
             </div>
           )}
         </div>
-        {won && demo && !seen && <WonLine />}
+        {won && demo && !seen && !target && <WonLine />}
+        {won && target && (
+          <p class="won-line">
+            <span>
+              {r.size} pieces to u/{target.by}'s {target.result.size}
+              {beat && r.beat?.beaten ? `. ${r.beat.n} ${r.beat.n === 1 ? 'player has' : 'players have'} beaten it` : ''}
+            </span>
+          </p>
+        )}
         {!won && r.why && <WhyLost why={r.why} />}
         <div class="btns one">
           {/* One way on: a fresh night (draft and build) in the demo; the sandbox keeps its build. */}
@@ -2237,8 +2265,23 @@ function Result() {
             </button>
           ) : seen ? (
             <>
-              {tonight('Play tonight')}
+              <button class="big-btn" onClick={() => session.actions.beat(seen)}>
+                Beat this build
+                <small>same kit, under {seen.result.size} pieces</small>
+              </button>
               <WatchMore again={seen} />
+            </>
+          ) : target && won ? (
+            <>
+              {r.size !== undefined && r.size >= target.result.size ? (
+                <button class="big-btn" onClick={() => session.actions.restart(true)}>
+                  Try for fewer
+                  <small>under {target.result.size} pieces</small>
+                </button>
+              ) : (
+                tonight('Back to tonight')
+              )}
+              <WatchMore again={target} />
             </>
           ) : won && session.trial ? (
             tonight('Back to tonight')
@@ -2250,9 +2293,15 @@ function Result() {
                 Try again
                 <small>with the same kit</small>
               </button>
-              <button class="retry-link" onClick={() => session.actions.restart(false)}>
-                or draft a new kit
-              </button>
+              {target ? (
+                <button class="retry-link" onClick={() => session.actions.watch(target)}>
+                  or watch u/{target.by} again
+                </button>
+              ) : (
+                <button class="retry-link" onClick={() => session.actions.restart(false)}>
+                  or draft a new kit
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -2265,11 +2314,12 @@ function Result() {
   );
 }
 
-/** Won: share it, and watch how others did. */
+/** Won: share it, see where you came, and watch how others did. */
 function WonActions(p: { r: RaidResult }) {
   const { shared } = p.r;
   return (
     <div class="won-actions">
+      <RankRow />
       {shared ? (
         <div class="shared-row">
           <span>Shared</span>
@@ -2302,6 +2352,11 @@ function WatchMore(p: { again: SavedRun }) {
   const me = useObs(session.me);
   return (
     <div class="link-row">
+      {!me?.won && session.watching.value && (
+        <button class="retry-link" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
+          Play tonight
+        </button>
+      )}
       <button class="retry-link" onClick={() => session.actions.watch(p.again)}>
         Watch again
       </button>
@@ -2311,6 +2366,117 @@ function WatchMore(p: { again: SavedRun }) {
         </button>
       )}
     </div>
+  );
+}
+
+const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
+
+/** Where the player came tonight, on the win card: opens the leaderboard. */
+function RankRow() {
+  const me = useObs(session.me); // (it's told of a win a moment after)
+  const [b, setB] = useState<Board | null>(null);
+  useEffect(() => {
+    let on = true;
+    void session.api.board().then((x) => on && setB(x));
+    return () => void (on = false);
+  }, [me]);
+  if (!b?.ok) return null;
+  const mine = b.mine.tonight;
+  return (
+    <button class="rank-row" onClick={() => session.boardOpen.set(true)}>
+      <IconTrophy />
+      <span>{mine ? (mine.of === 1 ? 'First to win tonight' : `${nth(mine.rank)} of ${mine.of.toLocaleString('en-US')} tonight`) : 'Leaderboard'}</span>
+      <em>See top 10</em>
+    </button>
+  );
+}
+
+/** Tonight's top 10 by points, and the most stars of all time. */
+function Leaderboard() {
+  const [b, setB] = useState<Board | null>(null);
+  const [tab, setTab] = useState<'tonight' | 'stars'>('tonight');
+  const close = () => session.boardOpen.set(false);
+  useEffect(() => {
+    let on = true;
+    session.clock.hold(true);
+    void session.api.board().then((x) => on && setB(x));
+    const onKey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      on = false;
+      session.clock.hold(false);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+  const rows = b?.[tab] ?? [];
+  const mine = b?.mine[tab];
+  return (
+    <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div class="card watch-list" role="dialog" aria-label="Leaderboard">
+        <div class="watch-head">
+          <h1 class="stage-title">Leaderboard</h1>
+          <button class="watch-x" aria-label="Close" onClick={close}>
+            ×
+          </button>
+        </div>
+        <div class="board-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'tonight'} class={tab === 'tonight' ? 'on' : ''} onClick={() => setTab('tonight')}>
+            Tonight
+          </button>
+          <button role="tab" aria-selected={tab === 'stars'} class={tab === 'stars' ? 'on' : ''} onClick={() => setTab('stars')}>
+            All-time stars
+          </button>
+        </div>
+        {!b && <p class="watch-note">Loading...</p>}
+        {b && !b.ok && <p class="watch-note">The leaderboard didn't load. Try again in a moment.</p>}
+        {b?.ok && !rows.length && <p class="watch-note">{tab === 'tonight' ? 'Nobody has won tonight yet. Be the first.' : 'No stars yet.'}</p>}
+        <ol class="board">
+          {rows.map((r, i) => (
+            <li key={i} class={r.me ? 'me' : ''}>
+              <i class={`medal m${i + 1}`}>{i + 1}</i>
+              <b>u/{r.by}</b>
+              {r.size !== undefined && <small>{r.size} pieces</small>}
+              <span>
+                {r.score.toLocaleString('en-US')}
+                {tab === 'stars' && <StarIcon />}
+              </span>
+            </li>
+          ))}
+          {mine && mine.rank > rows.length && (
+            <li class="me gap">
+              <i class="medal">{mine.rank}</i>
+              <b>u/{session.init?.userName}</b>
+              <span>
+                {mine.score.toLocaleString('en-US')}
+                {tab === 'stars' && <StarIcon />}
+              </span>
+            </li>
+          )}
+        </ol>
+        {tab === 'tonight' && <p class="board-note">Points from your first win of the night. Fewer pieces, a faster raid and time to spare score more.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** A player's first minute: flip the lever, watch it work. */
+function Practice() {
+  const state = useObs(session.practice);
+  const at = useObs(session.practiceAt);
+  if (!state) return null;
+  return (
+    <>
+      <div class="coach-banner practice-say" key={state} role="status">
+        {state === 'watch' ? 'Here they come. A saw stands in their way' : state === 'flip' ? 'No power! Tap the lever' : 'Power, wire, trap. Now build your own'}
+      </div>
+      {state === 'flip' && at && <i class="practice-ring" style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-hidden="true" />}
+      <button class="coach-skip" onClick={() => session.actions.skipPractice()}>
+        Skip
+      </button>
+    </>
   );
 }
 
@@ -2454,6 +2620,7 @@ function WatchBuilds() {
                 <b>u/{w.by}</b>
                 <small>
                   {w.outcome === 'won' ? `Won, ${w.size} pieces, ${w.seconds.toFixed(1)}s` : `Lost, ${w.killed}/${w.spawned} killed`}
+                  {w.beaten > 0 && `, beaten ${w.beaten}×`}
                 </small>
               </span>
               {w.outcome === 'won' && starRow(w.stars)}

@@ -40,6 +40,8 @@ export interface Standing {
   tonight: number;
   /** Tonight's first try is spent. */
   tried: boolean;
+  /** Never played before. */
+  fresh: boolean;
   /** Tonight's been won (by any try), so its builds can be watched. */
   won: boolean;
 }
@@ -82,6 +84,8 @@ export interface WatchItem {
   stars: number;
   /** A night's Build of the Day. */
   best?: boolean;
+  /** How many have beaten it (won with the same kit and fewer pieces). */
+  beaten: number;
   night: number;
 }
 
@@ -99,6 +103,39 @@ export interface SavedRun {
   result: RunResult;
   /** The veteran's build, or made from it (no stars). */
   veteran?: boolean;
+  /** Who's beaten it: how many, and the smallest. */
+  beaten?: Beaten;
+}
+
+export interface Beaten {
+  n: number;
+  best: { by: string; size: number } | null;
+}
+
+/** POST /api/beat: a try at someone's build, with their kit. */
+export interface BeatResponse {
+  ok: boolean;
+  beaten: boolean;
+  n: number;
+}
+
+export interface BoardRow {
+  by: string;
+  /** Points tonight, or stars in all. */
+  score: number;
+  size?: number;
+  seconds?: number;
+  me?: boolean;
+}
+
+/** The leaderboard: tonight's points (each player's first win), and stars in all. */
+export interface Board {
+  ok: boolean;
+  night: number;
+  tonight: BoardRow[];
+  stars: BoardRow[];
+  /** Where the player is, from 1, and out of how many (null: not on it). */
+  mine: { tonight: { rank: number; of: number; score: number } | null; stars: { rank: number; of: number; score: number } | null };
 }
 
 /** POST /api/share: posted, or why not (a line for the player). */

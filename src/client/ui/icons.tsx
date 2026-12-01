@@ -59,6 +59,11 @@ export const IconPause = () => (
     <path d="M8 5 V19 M16 5 V19" stroke-width="3.4" />
   </svg>
 );
+export const IconTrophy = () => (
+  <svg viewBox="0 0 24 24" {...S}>
+    <path d="M7 4 H17 V10 a5 5 0 0 1 -10 0 Z M7 6 H4 a3 3 0 0 0 3.4 4.4 M17 6 H20 a3 3 0 0 1 -3.4 4.4 M12 15 V18 M8 20.5 H16 M9.5 18 H14.5" />
+  </svg>
+);
 export const IconPlay = () => (
   <svg viewBox="0 0 24 24" {...S}>
     <path d="M7 4.5 L19 12 L7 19.5 Z" fill="currentColor" />

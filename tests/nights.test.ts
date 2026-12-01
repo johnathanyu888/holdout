@@ -3,14 +3,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { draftedKit, withBattery } from '@shared/build/draft';
 import { generateDefence } from '@shared/build/generate';
-import { FIRST_NIGHT, dayForNight } from '@shared/demo/days';
+import { validate } from '@shared/build/rules';
+import { starter } from '@shared/build/starter';
+import { FIRST_NIGHT, WEEK, dayForNight } from '@shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '@shared/report';
 import { type Run, cleanRun, dayForRun, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, maySee, nightEnding, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+import { type Store, getRun, giveBack, beatRun, beaten, board, maySee, nightEnding, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -43,6 +45,12 @@ function fakeDb(): Store {
       if (o?.reverse) l.reverse();
       return l.slice(a, b + 1);
     },
+    zScore: async (k, m) => of(z, k).get(m),
+    zRank: async (k, m) => {
+      const i = [...of(z, k)].sort((p, q) => p[1] - q[1]).findIndex(([x]) => x === m);
+      return i < 0 ? undefined : i;
+    },
+    zCard: async (k) => of(z, k).size,
     zRem: async (k, ms) => (ms.forEach((m) => of(z, k).delete(m)), ms.length),
   };
 }
@@ -239,6 +247,45 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await getRun(db, 'first:2')).toBeNull();
   });
 
+  it('the leaderboard takes a first win, not a veteran one, and not a later better one', async () => {
+    const db = fakeDb();
+    await play(db, 'ann', run(NIGHT, bad()));
+    expect((await board(db, 't2_ann', at(NIGHT))).mine.tonight).toBeNull();
+    await play(db, 'ann', run(NIGHT, good, { left: 10 }));
+    await play(db, 'ann', run(NIGHT, good, { left: 200 }));
+    await play(db, 'bob', run(NIGHT, good, { left: 100 }));
+    await play(db, 'cat', run(NIGHT, good, { left: 240 }), { veteran: true });
+    await play(db, 'cat', run(NIGHT, good, { left: 240 }));
+    const b = await board(db, 't2_ann', at(NIGHT));
+    expect(b.tonight.map((r) => r.by)).toEqual(['bob', 'ann']);
+    expect(b.mine.tonight).toMatchObject({ rank: 2, of: 2 });
+    expect(b.tonight[1]!.me).toBe(true);
+    expect(b.stars.map((r) => r.by).sort()).toEqual(['ann', 'bob', 'cat']);
+    expect((await board(db, null, at(NIGHT))).mine.tonight).toBeNull();
+  });
+
+  it('a build is beaten by winning its night with its kit and fewer pieces', async () => {
+    const db = fakeDb();
+    const now = at(NIGHT);
+    // (one with a wall that does nothing, so there's room to beat it)
+    let fat: Contraption = good;
+    for (let y = 1; y < 15 && fat === good; y++) for (let x = 1; x < 15 && fat === good; x++) if (!good.parts.concat(good.wires as never, good.walls as never).some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.y - y) < 3)) fat = { ...good, parts: [...good.parts, { id: good.nextId, type: 'battery', x, y, rot: 0 }], nextId: good.nextId + 1 };
+    expect(cleanRun(run(NIGHT, fat))).not.toBeNull();
+    const s = (await shareRun(db, who('hal'), cleanRun(run(NIGHT, fat))!, now))!;
+    expect(s).not.toBeNull();
+    const tryIt = (n: string, r: unknown) => beatRun(db, who(n), s.id, r, now);
+    expect(await tryIt('ivy', run(NIGHT, good))).toBeNull(); // not won tonight yet: can't have seen it
+    await play(db, 'ivy', run(NIGHT, good));
+    expect(await tryIt('ivy', run(NIGHT, good))).toEqual({ beaten: true, n: 1 });
+    expect(await tryIt('ivy', run(NIGHT, fat))).toEqual({ beaten: false, n: 1 });
+    expect(await tryIt('ivy', run(NIGHT, bad()))).toEqual({ beaten: false, n: 1 });
+    expect(await tryIt('ivy', run(NIGHT, good, { picks: [1, 0, 0, 0, 0, 0, 0] }))).toBeNull();
+    await play(db, 'hal', run(NIGHT, good));
+    expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
+    expect(await beaten(db, s.id)).toMatchObject({ n: 1, best: { by: 'ivy' } });
+    expect((await watchList(db, NIGHT))[0]!.beaten).toBe(1);
+  });
+
   it('posts the night that is ending at 11:59 pm, and the same one if it tries again', () => {
     const end = at(NIGHT + 1, 0);
     expect(nightEnding(end - 60_000)).toBe(NIGHT);
@@ -253,6 +300,27 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await takeOnce(db, '2:report')).toBe(false);
     await giveBack(db, '2:report');
     expect(await takeOnce(db, '2:report')).toBe(true);
+  });
+});
+
+describe('a first night', { timeout: 60_000 }, () => {
+  it.each(WEEK.map((d, i) => [d.mutationName, i + 1] as const))('%s has a starter circuit that works, with the first kit', (_, n) => {
+    const day = dayForRun(run(n, good));
+    const s = starter(day)!;
+    expect(s).not.toBeNull();
+    expect(validate(day, s.build)).toEqual([]);
+    // switched off, they get in: the lever's what does it
+    const st = createSim(day, s.build, { schedule: s.schedule });
+    while (st.outcome === 'running') step(st);
+    expect(st.outcome).toBe('lost');
+    // flipped when they reach it, it holds
+    const on = createSim(day, s.build, { schedule: s.schedule });
+    while (on.outcome === 'running') {
+      if (on.zombies.some((z) => Math.hypot(z.x - s.saw.x - 0.5, z.y - s.saw.y - 0.5) < 2.4) && !on.parts.find((p) => p.id === s.lever.id)!.s.on) on.activate.push(s.lever.id);
+      step(on);
+    }
+    expect(on.outcome).toBe('won');
+    expect(on.stats.killed).toBe(3);
   });
 });
 

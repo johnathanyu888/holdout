@@ -3,8 +3,8 @@
 // tab with `npm run dev`, with no Reddit needed.
 
 import { nightNumber } from '@shared/demo/days';
-import { type Run, playRun, starsFor } from '@shared/run';
-import type { ApiMode, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, WatchItem, WatchList } from '@shared/types/api';
+import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
+import type { ApiMode, BeatResponse, Board, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
@@ -18,6 +18,9 @@ export interface ApiClient {
   /** The builds there are to watch. */
   watchList(): Promise<WatchList>;
   getRun(id: string): Promise<GotRun>;
+  board(): Promise<Board>;
+  /** Tells the server about a try at someone's build (null: it couldn't be told). */
+  beat(id: string, run: Run): Promise<BeatResponse | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
   sendLink(id: string, title: string): Promise<void>;
   /** Opens a page on Reddit. */
@@ -76,6 +79,23 @@ class RedditApi implements ApiClient {
     }
   }
 
+  async board(): Promise<Board> {
+    try {
+      return (await (await fetch('/api/board', { headers: { accept: 'application/json' } })).json()) as Board;
+    } catch {
+      return { ok: false, night: 0, tonight: [], stars: [], mine: { tonight: null, stars: null } };
+    }
+  }
+
+  async beat(id: string, run: Run): Promise<BeatResponse | null> {
+    try {
+      const res = await postJson('/api/beat', { id, run });
+      return res.ok ? ((await res.json()) as BeatResponse) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async sendLink(id: string, title: string): Promise<void> {
     const { showShareSheet } = await import('@devvit/web/client');
     await showShareSheet({ data: id, title, text: title });
@@ -101,7 +121,8 @@ class RedditApi implements ApiClient {
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
-  private me: Standing = local.load<Standing>('me') ?? { streak: 0, stars: 0, tonight: 0, tried: false, won: false };
+  private me: Standing = local.load<Standing>('me') ?? { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null };
+  private mine: BoardRow | null = null;
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
@@ -115,7 +136,8 @@ class MockApi implements ApiClient {
     if (r.stage === 'end') {
       const stars = r.veteran ? 0 : starsFor(r.run.night, r.run.picks, res.outcome, res.size);
       const gain = Math.max(0, stars - this.me.tonight);
-      this.me = { streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won' };
+      this.me = { streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
+      if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left), size: res.size, seconds: res.seconds, me: true };
     }
     return { ok: true, first, me: this.me };
   }
@@ -138,6 +160,7 @@ class MockApi implements ApiClient {
       size: s.result.size,
       seconds: s.result.seconds,
       stars: starsFor(s.run.night, s.run.picks, s.result.outcome, s.result.size),
+      beaten: 0,
     }));
     return { ok: true, items };
   }
@@ -145,6 +168,21 @@ class MockApi implements ApiClient {
   async getRun(id: string): Promise<GotRun> {
     const saved = this.saved.find((s) => s.id === id);
     return saved ? { ok: true, saved } : { ok: false, reason: 'That build is gone.' };
+  }
+
+  async board(): Promise<Board> {
+    // (a few made-up players, so there's something to look at)
+    const fake: BoardRow[] = [1288, 1251, 1207, 1190, 1144, 1102, 1080, 1033, 990, 954].map((score, i) => ({ by: `mock_player_${i + 1}`, score, size: 34 + i * 2, seconds: 42 + i }));
+    const rows = [...fake, ...(this.mine ? [this.mine] : [])].sort((a, b) => b.score - a.score);
+    const at = this.mine ? rows.indexOf(this.mine) + 1 : 0;
+    const stars: BoardRow[] = [21, 18, 17, 15, 11, 9, 8, 6, 4].map((score, i) => ({ by: `mock_player_${i + 3}`, score }));
+    return { ok: true, night: nightNumber(Date.now()), tonight: rows.slice(0, 10), stars, mine: { tonight: this.mine ? { rank: at, of: rows.length, score: this.mine.score } : null, stars: null } };
+  }
+
+  async beat(id: string, run: Run): Promise<BeatResponse | null> {
+    const saved = this.saved.find((s) => s.id === id);
+    const r = playRun(run);
+    return saved ? { ok: true, beaten: r.outcome === 'won' && r.size < saved.result.size, n: 1 } : null;
   }
 
   async sendLink(id: string): Promise<void> {

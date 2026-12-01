@@ -8275,9 +8275,7 @@ body {
 @media (max-width: 480px) {
   .card.result .res-head h1 {
     font-size: clamp(17px, 5.6vw, 24px);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .res-head > div {
     min-width: 0;
@@ -8291,5 +8289,167 @@ body {
   .card.result > .snapshot {
     width: min(150px, 100%);
     margin-bottom: 10px;
+  }
+}
+
+/* ---- the leaderboard, and where you came on the win card ------------------------------------ */
+#ui .rank-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(255, 211, 77, 0.13);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.rank-row svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: #ffd34d;
+}
+.rank-row span {
+  flex: 1 1 auto;
+}
+.rank-row em {
+  font-size: 12.5px;
+  font-style: normal;
+  color: #ffd98a;
+}
+.board-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+#ui .board-tabs button {
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+#ui .board-tabs button.on {
+  background: #f2b544;
+  color: #25282c;
+}
+.board {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.board li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.board li:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.04);
+}
+.board li.me {
+  background: rgba(255, 211, 77, 0.18);
+}
+.board li.gap {
+  margin-top: 8px;
+}
+.board .medal {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 24px;
+  text-align: center;
+}
+.board .m1 { background: #ffd34d; color: #25282c; }
+.board .m2 { background: #cfd6dd; color: #25282c; }
+.board .m3 { background: #d9935a; color: #25282c; }
+.board b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board small {
+  flex: none;
+  color: rgba(255, 255, 255, 0.55);
+}
+.board span {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 46px;
+  justify-content: flex-end;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.board span svg {
+  width: 15px;
+  height: 15px;
+  color: #ffd34d;
+}
+.board-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* ---- the practice: the lever to flip ---------------------------------------------------------- */
+.practice-say {
+  z-index: 6;
+}
+.practice-ring {
+  position: absolute;
+  z-index: 5;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border: 4px solid #ffd34d;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: practice-ring 0.9s ease-in-out infinite;
+}
+@keyframes practice-ring {
+  0%, 100% { transform: scale(0.8); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.75; }
+}
+@media (max-width: 480px) {
+  .board small {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .won-actions {
+    flex-wrap: wrap;
+  }
+  #ui .rank-row {
+    margin-bottom: 0;
+    padding: 6px 12px;
   }
 }

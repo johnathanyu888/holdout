@@ -12,8 +12,8 @@ import { dayForNight, nightNumber } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
-import type { InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, WatchList } from '../shared/types/api';
-import { type Player, type Store, dropThread, getRun, getThread, giveBack, maySee, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, watchList } from './nights';
+import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, WatchList } from '../shared/types/api';
+import { type Player, type Store, beatRun, beaten, board, dropThread, getRun, getThread, giveBack, maySee, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, watchList } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -76,10 +76,35 @@ api.get('/watch/:id', async (c) => {
     const s = await getRun(db, c.req.param('id'));
     if (!s) return c.json({ ok: false, reason: 'That build is gone.' }, 404);
     if (!(await maySee(db, context.userId ?? null, s.run.night, Date.now()))) return c.json({ ok: false, reason: FIRST }, 403);
-    return c.json<{ ok: true; saved: SavedRun }>({ ok: true, saved: s });
+    return c.json<{ ok: true; saved: SavedRun }>({ ok: true, saved: { ...s, beaten: await beaten(db, s.id) } });
   } catch (error) {
     console.error(`Loading a build failed: ${error}`);
     return c.json({ ok: false, reason: "That build didn't load. Try again in a moment." }, 500);
+  }
+});
+
+// The leaderboard.
+api.get('/board', async (c) => {
+  try {
+    return c.json<Board>(await board(db, context.userId ?? null, Date.now()));
+  } catch (error) {
+    console.error(`The leaderboard failed: ${error}`);
+    return c.json<Board>({ ok: false, night: 0, tonight: [], stars: [], mine: { tonight: null, stars: null } }, 500);
+  }
+});
+
+// A try at beating someone's build.
+api.post('/beat', async (c) => {
+  const no = (status: 400 | 401 | 500) => c.json<BeatResponse>({ ok: false, beaten: false, n: 0 }, status);
+  try {
+    const who = await player();
+    if (!who) return no(401);
+    const body = (await c.req.json().catch(() => null)) as { id?: unknown; run?: unknown } | null;
+    const r = await beatRun(db, who, body?.id, body?.run, Date.now());
+    return r ? c.json<BeatResponse>({ ok: true, ...r }) : no(400);
+  } catch (error) {
+    console.error(`A try at a build failed: ${error}`);
+    return no(500);
   }
 });
 

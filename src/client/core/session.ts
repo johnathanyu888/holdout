@@ -46,6 +46,8 @@ export interface RaidResult {
   run?: Run;
   /** Shared: the saved raid, and where it was posted. */
   shared?: { id: string; url?: string };
+  /** A try at someone's build that won: whether it beat it, and how many have. */
+  beat?: { beaten: boolean; n: number };
   /** Won: pieces used. */
   size?: number;
   /** The veteran's build, or made from it: no stars. */
@@ -80,6 +82,10 @@ export interface Actions {
   backToBuild(): void;
   /** Goes to another night of the week, with its own wave or a chosen one (the demo's night picker). */
   playNight(n: number, next: DayConfig, trial: boolean): void;
+  /** Tries to beat someone's build: their night and kit, with fewer pieces. */
+  beat(saved: SavedRun): void;
+  /** Skips the practice. */
+  skipPractice(): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
@@ -189,6 +195,16 @@ function createSession() {
     me: new Obs<Standing | null>(null),
     /** Someone's raid being watched (null: the player's own game). */
     watching: new Obs<SavedRun | null>(null),
+    /** Someone's build being beaten: the same night and kit, with fewer pieces (null: not now). */
+    challenge: new Obs<SavedRun | null>(null),
+    /** Never played before: the practice, a shorter draft and a starter circuit. */
+    rookie: false,
+    /** The practice is on: 'watch' they come, 'flip' the lever now, 'on' it's running. */
+    practice: new Obs<'watch' | 'flip' | 'on' | null>(null),
+    /** Where the practice's lever is on screen. */
+    practiceAt: new Obs<{ x: number; y: number } | null>(null),
+    /** The leaderboard is open. */
+    boardOpen: new Obs(false),
     /** The list of builds to watch is open. */
     watchList: new Obs(false),
     /** The share card is open. */
@@ -220,6 +236,12 @@ function createSession() {
         left: Math.floor(clock.left.value),
       };
     },
+    /** Someone's night and kit, with nothing built, to beat them on it. */
+    loadChallenge(s: SavedRun): void {
+      this.loadNight(s.run.night, dayForNight(s.run.night), true);
+      this.challenge.set(s);
+      draftPicks.set([...s.run.picks]);
+    },
     /** Fills the night in with someone's raid, ready to be played again. */
     loadRun(s: SavedRun): void {
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
@@ -249,6 +271,7 @@ function createSession() {
       this.loads++;
       this.sharing.set(false);
       this.watching.set(null);
+      this.challenge.set(null);
       this.night = n;
       this.trial = trial;
       baseDay = next;
@@ -306,6 +329,8 @@ function createSession() {
       playNight: noop,
       restart: noop,
       watch: noop,
+      beat: noop,
+      skipPractice: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,

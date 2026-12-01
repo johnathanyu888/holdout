@@ -5,7 +5,7 @@
 
 import { nightNumber } from '../shared/demo/days';
 import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
-import type { BestBuild, NightReport, RunResponse, SavedRun, Standing, WatchItem } from '../shared/types/api';
+import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, WatchItem } from '../shared/types/api';
 
 /** The part of Redis this uses. */
 export interface Store {
@@ -23,6 +23,9 @@ export interface Store {
   zAdd(key: string, ...members: { member: string; score: number }[]): Promise<number>;
   zRange(key: string, start: number, stop: number, o?: { by: 'rank'; reverse?: boolean }): Promise<{ member: string; score: number }[]>;
   zRem(key: string, members: string[]): Promise<number>;
+  zScore(key: string, member: string): Promise<number | undefined>;
+  zRank(key: string, member: string): Promise<number | undefined>;
+  zCard(key: string): Promise<number>;
 }
 
 export interface Player {
@@ -56,6 +59,8 @@ const firstKey = (n: number) => `first:${n}`;
 const bestKey = (n: number) => `best:${n}`;
 const bestRunKey = (n: number) => `bestrun:${n}`;
 const sharedKey = (n: number) => `shared:${n}`;
+const boardKey = (n: number) => `board:${n}`;
+const beatKey = (id: string) => `beat:${id}`;
 const userKey = (id: string) => `user:${id}`;
 const runKey = (id: string) => `run:${id}`;
 
@@ -73,6 +78,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     stars: Number(u.stars ?? 0),
     tonight: Number(u[`s${night}`] ?? 0),
     tried: first !== undefined,
+    fresh: u.played === undefined,
     won: u[`w${night}`] !== undefined,
   };
 }
@@ -86,6 +92,7 @@ async function held(db: Store, userId: string, night: number, stars: number): Pr
   if (stars > before) {
     set[`s${night}`] = String(stars);
     set.stars = String(Number(u.stars ?? 0) + stars - before);
+    await db.zAdd('stars', { member: userId, score: Number(set.stars) });
   }
   const last = Number(u.last ?? 0);
   if (night > last) {
@@ -110,6 +117,38 @@ async function enter(db: Store, who: Player, run: Run, score: number, size: numb
   }
   await db.expire(bestKey(run.night), KEEP_NIGHT);
   await db.expire(bestRunKey(run.night), KEEP_NIGHT);
+}
+
+/** The leaderboard: a player's first win of the night (before they can watch anyone's build), and nothing after it. */
+async function onBoard(db: Store, who: Player, run: Run, score: number, size: number, seconds: number): Promise<void> {
+  if ((await db.zScore(boardKey(run.night), who.id)) !== undefined) return;
+  await db.zAdd(boardKey(run.night), { member: who.id, score: score + (999 - Math.min(999, size)) / 1000 });
+  await db.hSet(boardKey(run.night) + ':how', { [who.id]: JSON.stringify([size, seconds]) });
+  await db.expire(boardKey(run.night), KEEP_NIGHT);
+  await db.expire(boardKey(run.night) + ':how', KEEP_NIGHT);
+}
+
+const BOARD = 10;
+
+export async function board(db: Store, userId: string | null, now: number): Promise<Board> {
+  const night = nightNumber(now);
+  const read = async (key: string, how: boolean): Promise<BoardRow[]> => {
+    const top = await db.zRange(key, 0, BOARD - 1, { by: 'rank', reverse: true });
+    return Promise.all(
+      top.map(async ({ member, score }) => {
+        const [by, did] = await Promise.all([db.hGet('names', member), how ? db.hGet(key + ':how', member) : undefined]);
+        const [size, seconds] = did ? (JSON.parse(did) as [number, number]) : [];
+        return { by: by ?? 'someone', score: Math.floor(score), ...(size !== undefined ? { size, seconds } : {}), ...(member === userId ? { me: true } : {}) };
+      }),
+    );
+  };
+  const mine = async (key: string) => {
+    if (!userId) return null;
+    const [score, up, of] = await Promise.all([db.zScore(key, userId), db.zRank(key, userId), db.zCard(key)]);
+    return score === undefined || up === undefined ? null : { rank: of - up, of, score: Math.floor(score) };
+  };
+  const [tonight, stars, a, b] = await Promise.all([read(boardKey(night), true), read('stars', false), mine(boardKey(night)), mine('stars')]);
+  return { ok: true, night, tonight, stars, mine: { tonight: a, stars: b } };
 }
 
 /**
@@ -145,6 +184,10 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   }
   const settled = first && ended && !entry.v;
   if (settled && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left), r.size);
+  await db.hSet(userKey(who.id), { played: '1' });
+  await db.hSet('names', { [who.id]: who.name });
+  // the leaderboard's for a win of their own, before they've seen anyone else's
+  if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left), r.size, r.seconds);
   // (won at all: the night's builds can be watched)
   if (ended && r.outcome === 'won') await db.hSet(userKey(who.id), { [`w${run.night}`]: '1' });
   if (ended && r.outcome === 'won' && !veteran) await held(db, who.id, run.night, starsFor(run.night, run.picks, r.outcome, r.size));
@@ -182,13 +225,39 @@ export async function getRun(db: Store, id: string): Promise<SavedRun | null> {
   return raw ? (JSON.parse(raw) as SavedRun) : null;
 }
 
+/** Who's beaten a build. */
+export async function beaten(db: Store, id: string): Promise<Beaten> {
+  const all = Object.values(await db.hGetAll(beatKey(id))).map((v) => JSON.parse(v) as { by: string; size: number });
+  all.sort((a, b) => a.size - b.size);
+  return { n: all.length, best: all[0] ?? null };
+}
+
+/** A try at someone's build: their night and their kit, won with fewer pieces. Null if it isn't a try at it at all. */
+export async function beatRun(db: Store, who: Player, id: unknown, raw: unknown, now: number): Promise<{ beaten: boolean; n: number } | null> {
+  const saved = typeof id === 'string' ? await getRun(db, id) : null;
+  const run = cleanRun(raw);
+  if (!saved || !run || run.night !== saved.run.night || run.picks.join() !== saved.run.picks.join()) return null;
+  if (!(await maySee(db, who.id, run.night, now))) return null;
+  const count = `beats:${nightNumber(now)}:${who.id}`;
+  if ((await db.incrBy(count, 1)) > MAX_RUNS) return null;
+  await db.expire(count, 2 * DAYS);
+  const r = playRun(run);
+  const won = r.outcome === 'won' && r.size < saved.result.size && who.name !== saved.by;
+  if (won) {
+    const had = await db.hGet(beatKey(saved.id), who.id);
+    if (!had || (JSON.parse(had) as { size: number }).size > r.size) await db.hSet(beatKey(saved.id), { [who.id]: JSON.stringify({ by: who.name, size: r.size }) });
+    await db.expire(beatKey(saved.id), KEEP_RUN);
+  }
+  return { beaten: won, n: (await beaten(db, saved.id)).n };
+}
+
 /** Can they see this night's builds? Tonight's only once they've won it themselves. */
 export async function maySee(db: Store, userId: string | null, night: number, now: number): Promise<boolean> {
   if (night < nightNumber(now)) return true;
   return !!userId && (await db.hGet(userKey(userId), `w${night}`)) !== undefined;
 }
 
-const item = (s: SavedRun, best = false): WatchItem => ({
+const item = async (db: Store, s: SavedRun, best = false): Promise<WatchItem> => ({
   id: s.id,
   by: s.by,
   night: s.run.night,
@@ -198,6 +267,7 @@ const item = (s: SavedRun, best = false): WatchItem => ({
   size: s.result.size,
   seconds: s.result.seconds,
   stars: s.veteran ? 0 : starsFor(s.run.night, s.run.picks, s.result.outcome, s.result.size),
+  beaten: (await beaten(db, s.id)).n,
   ...(best ? { best: true } : {}),
 });
 
@@ -208,10 +278,10 @@ export async function watchList(db: Store, night: number): Promise<WatchItem[]> 
   const best = last ? (JSON.parse(last) as NightReport).best : null;
   if (best) {
     const s = await getRun(db, best.runId);
-    if (s) out.push(item(s, true));
+    if (s) out.push(await item(db, s, true));
   }
   const ids = await db.zRange(sharedKey(night), 0, LISTED - 1, { by: 'rank', reverse: true });
-  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(item(s));
+  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(await item(db, s));
   return out;
 }
 
