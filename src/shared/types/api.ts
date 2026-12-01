@@ -59,6 +59,8 @@ export interface Standing {
   /** Crates of parts they've earned, and the ones they've opened. */
   level: number;
   opened: number;
+  /** A streak that's just been lost (a night was missed), to be shown once (0: none). */
+  lost: number;
 }
 
 export interface InitResponse {

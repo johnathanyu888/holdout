@@ -5,7 +5,8 @@
 import Phaser from 'phaser';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { checkHouse, placeHouse, rotatePart } from '@shared/build/rules';
-import { OPENING_MS } from '../ui/Opening';
+import { dayForNight } from '@shared/demo/days';
+import { INTRO_MS } from '../ui/MapIntro';
 import { nearMiss } from '@shared/near';
 import { SPELLS, hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import type { Contraption, Rot } from '@shared/types/build';
@@ -187,6 +188,7 @@ export class WorldScene extends Phaser.Scene {
       playNight: (n, next, trial) => this.playNight(n, next, trial),
       watch: (s) => this.watch(s),
       beat: (s, improve) => this.beat(s, improve),
+      home: () => this.home(),
       skipPractice: () => this.endPractice(),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
@@ -283,13 +285,10 @@ export class WorldScene extends Phaser.Scene {
     } else if (session.loads > 0) {
       // another night, from the picker: no opening again
       this.intro();
-      session.phase.set('briefing');
+      session.phase.set(session.returning && session.bringBack() ? 'result' : 'briefing');
     } else {
-      // A normal game goes straight into the opening (the post's Play button was the way
-      // in), the camera held close on the clearing at dusk.
-      const fit = this.camera.current;
-      this.camera.set({ cx: fit.cx, cy: fit.cy - 40, zoom: fit.zoom * 2.2 });
-      this.cameras.main.fadeIn(1200, 6, 10, 14);
+      // A normal game goes straight into the opening (the post's Play button was the way in).
+      this.cameras.main.fadeIn(900, 6, 10, 14);
       this.beginOpening();
     }
   }
@@ -308,19 +307,19 @@ export class WorldScene extends Phaser.Scene {
   private openingTimers: Phaser.Time.TimerEvent[] = [];
 
   /**
-   * The opening, as soon as the game loads (about 5 seconds, skippable): eyes open in the dark
-   * round the house, then tonight's name (see ui/Opening.tsx). Then the briefing.
+   * The opening, as soon as the game loads (about 5 seconds, skippable): the whole map from
+   * high up, drifting in, with its name and weather (see ui/MapIntro.tsx). Then the briefing.
    */
   private beginOpening(): void {
     session.phase.set('opening');
     sfx.play('title');
-    this.openingTimers.push(this.time.delayedCall(900, () => this.camera.fitSmooth(this.time.now, 3200)));
     const at = (ms: number, fn: () => void) => this.openingTimers.push(this.time.delayedCall(ms, fn));
-    at(200, () => sfx.play('heartbeat', { vol: 0.7 }));
-    at(1100, () => sfx.play('heartbeat', { vol: 0.85 }));
-    at(2000, () => sfx.play('heartbeat', { vol: 1 }));
-    at(2700, () => sfx.play('breath'));
-    at(OPENING_MS, () => this.endOpening());
+    this.camera.fitSmooth(this.time.now, 1, 0.6);
+    at(60, () => this.camera.fitSmooth(this.time.now, INTRO_MS + 900, 0.82));
+    at(500, () => sfx.play('whoosh'));
+    at(2000, () => sfx.play('heartbeat', { vol: 0.8 }));
+    at(3400, () => sfx.play('heartbeat', { vol: 1 }));
+    at(INTRO_MS, () => this.endOpening());
   }
 
   /** Ends (or skips) the opening: the briefing comes up. */
@@ -631,6 +630,14 @@ export class WorldScene extends Phaser.Scene {
     this.scene.start('Boot');
   }
 
+  /** Back to the player's own night, where they left it. */
+  private home(): void {
+    this.leave();
+    session.loadNight(session.tonight, dayForNight(session.tonight), false);
+    session.returning = true;
+    this.scene.start('Boot');
+  }
+
   /** Someone's raid, on its night. */
   private watch(s: SavedRun): void {
     this.leave();
@@ -648,9 +655,6 @@ export class WorldScene extends Phaser.Scene {
         if (r && stage === 'end' && cur && session.challenge.value === target) session.result.set({ ...cur, beat: r });
       });
     }
-    // (the dev night picker's wins don't count, but show it)
-    const now = session.me.value?.streak ?? 0;
-    if (import.meta.env.DEV && session.trial && !target && !session.watching.value && stage === 'end' && this.raid?.sim.outcome === 'won' && now > 0) session.streakUp.set({ from: 0, to: now });
     if (session.mode !== 'demo' || session.trial || session.watching.value || session.practice.value || !this.raid) return;
     local.save('played', 1);
     const on = session.loads;
@@ -659,14 +663,15 @@ export class WorldScene extends Phaser.Scene {
       .then((r) => {
         if (!r?.me || session.loads !== on) return;
         const was = session.me.value;
-        // (every win shows it; the night's first has the last number burn away)
-        if (stage === 'end' && session.result.value?.outcome === 'won' && r.me.streak > 0) session.streakUp.set({ from: was && !was.won ? was.streak : 0, to: r.me.streak });
+        // (the night's first win, only)
+        if (stage === 'end' && was && !was.won && r.me.won && r.me.streak > 0) session.streakUp.set({ from: was.streak, to: r.me.streak });
         session.me.set(r.me);
       });
   }
 
   /** Everything of this night's goes. */
   private leave(): void {
+    session.keepNight();
     this.endRaidVisuals();
     session.watchList.set(false);
     session.sharing.set(false);

@@ -25,6 +25,8 @@ export interface ApiClient {
   beat(id: string, run: Run, stage: 'start' | 'end'): Promise<BeatResponse | null>;
   /** The player's opened this many crates of parts. */
   opened(n: number): Promise<void>;
+  /** The player's seen the streak they lost go. */
+  mourned(): Promise<void>;
   /** Votes for who leads tomorrow (null: it didn't take). */
   vote(choice: number): Promise<VoteInfo | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
@@ -93,6 +95,10 @@ class RedditApi implements ApiClient {
     }
   }
 
+  async mourned(): Promise<void> {
+    await postJson('/api/mourned', {}).catch(() => {});
+  }
+
   async opened(n: number): Promise<void> {
     await postJson('/api/opened', { n }).catch(() => {});
   }
@@ -140,14 +146,15 @@ class RedditApi implements ApiClient {
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
-  private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, opened: 0, ...MockApi.kept() };
+  private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, opened: 0, lost: 0, ...MockApi.kept() };
   /** What was kept from before, with a new night's own things cleared (and the streak, once a night's been missed). */
   private static kept(): Partial<Standing> {
     const was = local.load<Standing & { night?: number; held?: number }>('me');
     if (!was) return {};
     const tonight = nightNumber(Date.now());
     if (was.night === tonight) return was;
-    return { ...was, tonight: 0, tried: false, won: false, streak: was.held === tonight - 1 ? was.streak : 0 };
+    const on = was.held === tonight - 1;
+    return { ...was, tonight: 0, tried: false, won: false, streak: on ? was.streak : 0, lost: on ? 0 : was.streak >= 2 ? was.streak : (was.lost ?? 0) };
   }
   private keep(): void {
     const night = nightNumber(Date.now());
@@ -222,6 +229,11 @@ class MockApi implements ApiClient {
     return mine ? { tries: fake.tries + 1, n: fake.n + (mine.won ? 1 : 0), best: mine.won && (!fake.best || mine.score > fake.best.score) ? { by: 'mock-user', size: mine.size, score: mine.score } : fake.best, mine: mine.won ? 'won' : 'lost' } : fake;
   }
   private tries = new Map<string, { won: boolean; size: number; score: number; done: boolean }>();
+
+  async mourned(): Promise<void> {
+    this.me = { ...this.me, lost: 0 };
+    this.keep();
+  }
 
   async opened(n: number): Promise<void> {
     this.me = { ...this.me, opened: n };

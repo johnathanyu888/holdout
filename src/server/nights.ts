@@ -74,6 +74,12 @@ export function nightIsOn(night: number, now: number): boolean {
 /** The crates of parts a player's earned. */
 const levelIn = (u: Record<string, string>, tried: boolean) => levelOf(Number(u.wins ?? 0), Number(u.nights ?? 0) - (tried ? 1 : 0));
 
+/** They've seen the streak they lost go. */
+export async function mourned(db: Store, userId: string): Promise<void> {
+  const last = await db.hGet(userKey(userId), 'last');
+  if (last !== undefined) await db.hSet(userKey(userId), { mourned: last });
+}
+
 /** They've opened their crates, up to this many. */
 export async function openCrates(db: Store, userId: string, raw: unknown, now: number): Promise<Standing> {
   const me = await standing(db, userId, now);
@@ -97,6 +103,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     wins: Number(u.wins ?? 0),
     level: levelIn(u, first !== undefined),
     opened: Number(u.opened ?? 0),
+    lost: last > 0 && last < night - 1 && u.mourned !== String(last) && Number(u.streak ?? 0) >= 2 ? Number(u.streak) : 0,
   };
 }
 

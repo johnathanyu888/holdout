@@ -53,6 +53,11 @@ export const IconClose = () => (
     <path d="M6 6 L18 18 M18 6 L6 18" />
   </svg>
 );
+export const IconHome = () => (
+  <svg viewBox="0 0 24 24" {...S}>
+    <path d="M3.5 11.5 L12 4 L20.5 11.5 M6 10 V20 H18 V10 M10 20 V14 H14 V20" />
+  </svg>
+);
 export const IconCrown = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M3.5 18.5 L2 7 L8 11.5 L12 4 L16 11.5 L22 7 L20.5 18.5 Z" fill="#ffd34d" stroke="#25282c" stroke-width="1.6" stroke-linejoin="round" />

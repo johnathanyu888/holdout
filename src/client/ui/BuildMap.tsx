@@ -96,7 +96,8 @@ function meadowRock(g: G, cx: number, cy: number, w: number, h: number): void {
 /** What's shown: the build and a tile and a half round it, in the picture's own shape (world px). */
 function viewOf(run: Run, ratio: number): { x: number; y: number; w: number; h: number } {
   const c = run.build;
-  const all = [...c.parts, ...c.wires, ...c.walls, ...(c.house ? [c.house] : [])];
+  const all: { x: number; y: number }[] = [...c.parts, ...c.wires, ...c.walls, ...(c.house ? [c.house] : [])];
+  if (!all.length) all.push({ x: 1, y: 1 }, { x: GRID - 2, y: GRID - 2 }); // (nothing built: all of the lawn)
   const xs = all.map((t) => t.x);
   const ys = all.map((t) => t.y);
   const m = 1.5 * TILE;

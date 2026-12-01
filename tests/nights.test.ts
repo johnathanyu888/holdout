@@ -16,7 +16,7 @@ import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -307,6 +307,15 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     const b = (tries: number, n: number) => challengeLine({ tries, n, best: null });
     expect([b(1, 0), b(8, 0), b(8, 2), b(40, 12), b(3, 3)]).toEqual(['1 tried and lost', 'All 8 who tried lost', '75% lost', '12 players have beaten it', '3 players have beaten it']);
     expect([undefeated({ tries: 0, n: 0, best: null }), undefeated({ tries: 5, n: 0, best: null })]).toEqual([false, true]);
+  });
+
+  it('a streak that is lost is told of once', async () => {
+    const db = fakeDb();
+    await db.hSet('user:t2_ann', { streak: '6', last: '4' });
+    expect(await standing(db, 't2_ann', at(5))).toMatchObject({ streak: 6, lost: 0 });
+    expect(await standing(db, 't2_ann', at(6))).toMatchObject({ streak: 0, lost: 6 });
+    await mourned(db, 't2_ann');
+    expect(await standing(db, 't2_ann', at(7))).toMatchObject({ streak: 0, lost: 0 });
   });
 
   it('parts come in crates: one for each night won, or played before, and no raid with more than that', async () => {

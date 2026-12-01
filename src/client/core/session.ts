@@ -88,6 +88,8 @@ export interface Actions {
   playNight(n: number, next: DayConfig, trial: boolean): void;
   /** Tries to beat someone's build: their night and kit, with fewer pieces, from nothing or by improving theirs. */
   beat(saved: SavedRun, improve: boolean): void;
+  /** Back to the player's own night, where they left it. */
+  home(): void;
   /** Skips the practice. */
   skipPractice(): void;
   /** Watches someone's raid (a saved run), on its own night. */
@@ -329,6 +331,30 @@ function createSession() {
     trial: false,
     /** The challenge is being tried by improving the build itself. */
     improving: false,
+    /** The player's own night, as they left it to look at someone else's: what they'd drafted, and how it went. */
+    left: null as { picks: Pick[]; level: number; result: RaidResult | null; build: Contraption; cleared: string[]; repaired: number[] } | null,
+    /** Going back to it. */
+    returning: false,
+    /** Keeps their own night, before leaving it. */
+    keepNight(): void {
+      if (mode !== 'demo' || this.trial || this.practice.value || this.phase.value === 'boot') return;
+      const r = this.result.value;
+      this.left = { picks: [...draftPicks.value], level, result: r?.outcome === 'won' ? r : null, build: structuredClone(store.current), cleared: [...cleared.value], repaired: [...repaired.value] };
+    },
+    /** Fills it back in (true: back to a win). */
+    bringBack(): boolean {
+      const l = this.left;
+      this.returning = false;
+      if (!l) return false;
+      this.setLevel(l.level);
+      draftPicks.set([...l.picks]);
+      if (!l.result) return false;
+      cleared.set([...l.cleared]);
+      repaired.set([...l.repaired]);
+      store.load(structuredClone(l.build));
+      this.result.set(l.result);
+      return true;
+    },
     /** Counts the nights loaded, so work started on one isn't finished on another. */
     loads: 0,
     /** The night picker is open. */
@@ -403,6 +429,7 @@ function createSession() {
       restart: noop,
       watch: noop,
       beat: noop,
+      home: noop,
       skipPractice: noop,
       zoomBy: noop,
       fit: noop,

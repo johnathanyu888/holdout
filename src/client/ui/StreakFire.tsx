@@ -7,7 +7,7 @@ import { useObs } from '../core/observable';
 import { session } from '../core/session';
 
 /** Hottest, middle and coolest of the fire, by how long the streak is. */
-const fireOf = (n: number): [string, string, string] => (n >= 30 ? ['#f6e6ff', '#c98bff', '#7a2fd6'] : n >= 7 ? ['#eaffff', '#55c8ff', '#1f5fe0'] : ['#fff3b0', '#ff9a2e', '#d8321a']);
+export const fireOf = (n: number): [string, string, string] => (n >= 30 ? ['#f6e6ff', '#c98bff', '#7a2fd6'] : n >= 7 ? ['#eaffff', '#55c8ff', '#1f5fe0'] : ['#fff3b0', '#ff9a2e', '#d8321a']);
 
 /** When (s) each part begins and ends. */
 const CRUMBLE: [number, number] = [0.5, 1.25];

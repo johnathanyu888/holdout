@@ -13,7 +13,7 @@ import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
-import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList } from './nights';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -122,6 +122,18 @@ api.post('/opened', async (c) => {
     return who ? c.json({ ok: true, me: await openCrates(db, who.id, body?.n, Date.now()) }) : c.json({ ok: false }, 401);
   } catch (error) {
     console.error(`Opening a crate failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+
+// They've seen the streak they lost go.
+api.post('/mourned', async (c) => {
+  try {
+    const who = await player();
+    if (who) await mourned(db, who.id);
+    return c.json({ ok: !!who }, who ? 200 : 401);
+  } catch (error) {
+    console.error(`A lost streak failed: ${error}`);
     return c.json({ ok: false }, 500);
   }
 });
