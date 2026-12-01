@@ -9,11 +9,14 @@ import { SEEDS } from '@shared/demo/calendar';
 import { FIRST_NIGHT, WEEK, dayForNight, leadsFor, setVariant, variantOf } from '@shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '@shared/report';
 import { type Run, cleanRun, dayForRun, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
+import { challengeLine, undefeated } from '@shared/challenge';
+import { nearMiss } from '@shared/near';
+import { MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -57,7 +60,7 @@ function fakeDb(): Store {
 }
 
 const PICKS: Run['picks'] = [0, 0, 0, 0, 0];
-const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 2, night, variant: 0, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
+const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 3, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
 const NIGHT = 2;
 /** A build that holds night 2. */
 let good: Contraption;
@@ -146,7 +149,10 @@ describe('stars and points', () => {
 
 describe('a night for everyone', { timeout: 60_000 }, () => {
   const who = (n: string) => ({ id: `t2_${n}`, name: n });
-  const send = (db: Store, n: string, r: Run, stage: 'start' | 'end', over: object = {}, t = at(r.night)) => recordRun(db, who(n), { run: r, stage, veteran: false, peeked: false, ...over }, t);
+  const send = async (db: Store, n: string, r: Run, stage: 'start' | 'end', over: object = {}, t = at(r.night)) => {
+    if (r.level === MAX_LEVEL) await db.hSetNX(`user:t2_${n}`, 'wins', '4'); // (someone with every part)
+    return recordRun(db, who(n), { run: r, stage, veteran: false, peeked: false, ...over }, t);
+  };
   const play = async (db: Store, n: string, r: Run, over: object = {}, t = at(r.night)) => {
     await send(db, n, { ...r, inputs: [] }, 'start', over, t);
     return send(db, n, r, 'end', over, t);
@@ -276,17 +282,63 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(cleanRun(run(NIGHT, fat))).not.toBeNull();
     const s = (await shareRun(db, who('hal'), cleanRun(run(NIGHT, fat))!, now))!;
     expect(s).not.toBeNull();
-    const tryIt = (n: string, r: unknown) => beatRun(db, who(n), s.id, r, now);
+    const tryIt = (n: string, r: unknown, stage = 'end') => beatRun(db, who(n), { id: s.id, run: r, stage }, now);
+    expect(challengeLine(await beaten(db, s.id))).toBe('Nobody has dared to try yet');
     expect(await tryIt('ivy', run(NIGHT, good))).toBeNull(); // not won tonight yet: can't have seen it
     await play(db, 'ivy', run(NIGHT, good));
-    expect(await tryIt('ivy', run(NIGHT, good))).toEqual({ beaten: true, n: 1 });
-    expect(await tryIt('ivy', run(NIGHT, fat))).toEqual({ beaten: false, n: 1 });
-    expect(await tryIt('ivy', run(NIGHT, bad()))).toEqual({ beaten: false, n: 1 });
+    // kay gives up half way through a losing first try, then beats it: it's the first that counts
+    await play(db, 'kay', run(NIGHT, good));
+    expect(await tryIt('kay', run(NIGHT, bad()), 'start')).toMatchObject({ beaten: false, first: true, stats: { tries: 1, n: 0, mine: 'lost' } });
+    expect(undefeated(await beaten(db, s.id))).toBe(true);
+    expect(await tryIt('kay', run(NIGHT, good))).toMatchObject({ beaten: true, first: false, stats: { tries: 1, n: 0, mine: 'lost' } });
+    await tryIt('ivy', run(NIGHT, good), 'start');
+    expect(await tryIt('ivy', run(NIGHT, good))).toMatchObject({ beaten: true, first: true, stats: { tries: 2, n: 1, mine: 'won', best: { by: 'ivy' } } });
+    expect(await tryIt('ivy', run(NIGHT, bad()))).toMatchObject({ beaten: false, first: false, stats: { tries: 2, n: 1, mine: 'won' } });
+    expect(await tryIt('ivy', run(NIGHT, good, { level: 0 }))).toBeNull();
     expect(await tryIt('ivy', run(NIGHT, good, { picks: [1, 0, 0, 0, 0] }))).toBeNull();
     await play(db, 'hal', run(NIGHT, good));
     expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
-    expect(await beaten(db, s.id)).toMatchObject({ n: 1, best: { by: 'ivy' } });
-    expect((await watchList(db, NIGHT))[0]!.beaten).toBe(1);
+    expect(await beaten(db, s.id)).toMatchObject({ tries: 2, n: 1, best: { by: 'ivy' } }); // (not hal's own)
+    expect((await watchList(db, NIGHT, true, 't2_kay'))[0]!.beaten).toMatchObject({ n: 1, mine: 'lost' });
+  });
+
+  it('says how a challenge stands', () => {
+    const b = (tries: number, n: number) => challengeLine({ tries, n, best: null });
+    expect([b(1, 0), b(8, 0), b(8, 2), b(40, 12), b(3, 3)]).toEqual(['1 tried and lost', 'All 8 who tried lost', '75% lost', '12 players have beaten it', '3 players have beaten it']);
+    expect([undefeated({ tries: 0, n: 0, best: null }), undefeated({ tries: 5, n: 0, best: null })]).toEqual([false, true]);
+  });
+
+  it('parts come in crates: one for each night won, or played before, and no raid with more than that', async () => {
+    const db = fakeDb();
+    const own = (n: number, r: Run) => run(n, r.build, { level: 0 });
+    const lose = run(NIGHT, bad(), { level: 0 });
+    expect(await send(db, 'new', { ...lose, level: 1 }, 'end')).toBeNull();
+    expect((await play(db, 'new', lose))!.me).toMatchObject({ level: 0, wins: 0 });
+    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 1, opened: 0 }); // the next night, even so
+    expect((await openCrates(db, 't2_new', 9, at(NIGHT + 1))).opened).toBe(1);
+    expect((await play(db, 'new', own(NIGHT + 1, lose)))!.me!.level).toBe(1);
+    expect((await standing(db, 't2_new', at(NIGHT + 2))).level).toBe(2);
+    // what's locked is swapped for what they have, and every part comes in the end
+    const d = dayForNight(NIGHT).draft!;
+    expect(draftAt(d, MAX_LEVEL)).toBe(d);
+    for (let l = 0; l < MAX_LEVEL; l++)
+      for (let n = 1; n <= SEEDS.length; n++)
+        for (const [a, b] of draftAt(dayForNight(n, 0).draft!, l).rounds) {
+          expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
+          for (const t of [...Object.keys(a.parts ?? {}), ...Object.keys(b.parts ?? {})]) expect(lockedAt(l).has(t)).toBe(false);
+        }
+  });
+
+  it('a lost night is put by how near it was', () => {
+    const st = createSim(dayForRun(run(NIGHT, bad())), bad());
+    while (st.outcome === 'running') step(st);
+    const n = nearMiss(st);
+    expect(n.pct).toBeGreaterThanOrEqual(0);
+    expect(n.pct).toBeLessThan(100);
+    st.scheduleIdx = st.schedule.length;
+    st.zombies = st.zombies.filter((z) => !z.dead).slice(0, 1);
+    st.stats.killed = 20;
+    expect(nearMiss(st)).toMatchObject({ big: '1 zombie', small: 'from holding the night' });
   });
 
   it('winners vote for who leads tomorrow, and the most votes it is, settled once', async () => {

@@ -58,6 +58,7 @@ export class BootScene extends Phaser.Scene {
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);
       if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) session.rookie = true;
+      session.setLevel(session.mode === 'demo' ? session.ownLevel : session.level);
       // (the practice teaches it now)
       setFlag('coach-done');
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);
@@ -67,7 +68,7 @@ export class BootScene extends Phaser.Scene {
     // opened to watch a build (a Watch button, or a link to one): that, instead of tonight
     if (!this.opened && session.mode === 'demo') {
       this.opened = true;
-      const id = await session.api.opened(session.init).catch(() => null);
+      const id = await session.api.openedTo(session.init).catch(() => null);
       const got = id ? await session.api.getRun(id) : null;
       if (got?.ok) {
         session.loadRun(got.saved);

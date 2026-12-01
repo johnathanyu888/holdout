@@ -37,6 +37,17 @@ export const IconFit = () => (
     <path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" />
   </svg>
 );
+export const IconShare = () => (
+  <svg viewBox="0 0 24 24" {...S}>
+    <path d="M12 15 V4 M7.5 8 L12 3.5 L16.5 8 M5 13 V20 H19 V13" />
+  </svg>
+);
+/** A ballot box. */
+export const IconVote = () => (
+  <svg viewBox="0 0 24 24" {...S}>
+    <path d="M4 12 V20 H20 V12 M2.5 12 H21.5 M8 12 V4 H16 V12 M10.3 7.8 L11.6 9.1 L14 6.6" />
+  </svg>
+);
 /** A speaker, with sound waves (on) or a cross (muted). */
 export const IconSound = (p: { muted: boolean }) => (
   <svg viewBox="0 0 24 24" {...S}>

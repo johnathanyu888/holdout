@@ -136,8 +136,8 @@ describe('sharing a result', () => {
   const name = dayForNight(3, 0).mutationName;
   const good: ShareRequest = { night: 3, outcome: 'won', killed: 26, spawned: 26, seconds: 48.24, built: { saw_blade: 5, mortar: 1, wire: 12 } };
   it('says the night, the result and the build', () => {
-    expect(shareText(good)).toBe(`Won Night 3 (${name}): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Watch it in the game, under Watch builds.`);
-    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe(`Lost Night 3 (${name}) after 48.2s: 4/26 zombies down.\n\nWatch it in the game, under Watch builds.`);
+    expect(shareText(good)).toBe(`Won Night 3 (${name}): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Think you can hold it with less? Beat it in the game, under Watch builds.`);
+    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe(`Lost Night 3 (${name}) after 48.2s: 4/26 zombies down.\n\nThink you can hold it with less? Beat it in the game, under Watch builds.`);
   });
 });
 

@@ -13,7 +13,7 @@ import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
-import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList } from './nights';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -73,7 +73,7 @@ api.get('/watch', async (c) => {
   const night = nightNumber(now);
   try {
     const all = await maySee(db, context.userId ?? null, night, now);
-    return c.json<WatchList>({ ok: true, ...(all ? {} : { locked: true }), items: await watchList(db, night, all) });
+    return c.json<WatchList>({ ok: true, ...(all ? {} : { locked: true }), items: await watchList(db, night, all, context.userId ?? null) });
   } catch (error) {
     console.error(`Listing builds failed: ${error}`);
     return c.json<WatchList>({ ok: false, reason: "The builds didn't load. Try again in a moment.", items: [] }, 500);
@@ -84,7 +84,7 @@ api.get('/watch/:id', async (c) => {
     const s = await getRun(db, c.req.param('id'));
     if (!s) return c.json({ ok: false, reason: 'That build is gone.' }, 404);
     if (!(await maySee(db, context.userId ?? null, s.run.night, Date.now()))) return c.json({ ok: false, reason: FIRST }, 403);
-    return c.json<{ ok: true; saved: SavedRun }>({ ok: true, saved: { ...s, beaten: await beaten(db, s.id) } });
+    return c.json<{ ok: true; saved: SavedRun }>({ ok: true, saved: { ...s, beaten: await beaten(db, s.id, context.userId ?? null) } });
   } catch (error) {
     console.error(`Loading a build failed: ${error}`);
     return c.json({ ok: false, reason: "That build didn't load. Try again in a moment." }, 500);
@@ -114,14 +114,25 @@ api.post('/vote', async (c) => {
   }
 });
 
-// A try at beating someone's build.
+// The player's opened their crates of new parts.
+api.post('/opened', async (c) => {
+  try {
+    const who = await player();
+    const body = (await c.req.json().catch(() => null)) as { n?: unknown } | null;
+    return who ? c.json({ ok: true, me: await openCrates(db, who.id, body?.n, Date.now()) }) : c.json({ ok: false }, 401);
+  } catch (error) {
+    console.error(`Opening a crate failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+
+// A try at beating someone's build (it began, or ended: the first counts).
 api.post('/beat', async (c) => {
-  const no = (status: 400 | 401 | 500) => c.json<BeatResponse>({ ok: false, beaten: false, n: 0 }, status);
+  const no = (status: 400 | 401 | 500) => c.json<BeatResponse>({ ok: false, beaten: false, first: false, stats: null }, status);
   try {
     const who = await player();
     if (!who) return no(401);
-    const body = (await c.req.json().catch(() => null)) as { id?: unknown; run?: unknown } | null;
-    const r = await beatRun(db, who, body?.id, body?.run, Date.now());
+    const r = await beatRun(db, who, await c.req.json().catch(() => null), Date.now());
     return r ? c.json<BeatResponse>({ ok: true, ...r }) : no(400);
   } catch (error) {
     console.error(`A try at a build failed: ${error}`);

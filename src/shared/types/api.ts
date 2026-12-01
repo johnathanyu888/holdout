@@ -54,6 +54,11 @@ export interface Standing {
   fresh: boolean;
   /** Tonight's been won (by any try), so its builds can be watched. */
   won: boolean;
+  /** Nights won in all. */
+  wins: number;
+  /** Crates of parts they've earned, and the ones they've opened. */
+  level: number;
+  opened: number;
 }
 
 export interface InitResponse {
@@ -97,8 +102,8 @@ export interface WatchItem {
   stars: number;
   /** A night's Build of the Day. */
   best?: boolean;
-  /** How many have beaten it (won with the same kit and fewer pieces). */
-  beaten: number;
+  /** How it stands as a challenge. */
+  beaten: Beaten;
   night: number;
 }
 
@@ -122,16 +127,25 @@ export interface SavedRun {
   beaten?: Beaten;
 }
 
+/** A build as an open challenge, by everyone's first try at it. */
 export interface Beaten {
+  /** How many tried, and how many beat it (held with the same kit and fewer pieces). */
+  tries: number;
   n: number;
+  /** The record: the fewest pieces it's been beaten with. */
   best: { by: string; size: number } | null;
+  /** The player's own first try, if it's spent. */
+  mine?: 'won' | 'lost';
 }
 
 /** POST /api/beat: a try at someone's build, with their kit. */
 export interface BeatResponse {
   ok: boolean;
+  /** This raid beat it. */
   beaten: boolean;
-  n: number;
+  /** It was their first try, so it counts. */
+  first: boolean;
+  stats: Beaten | null;
 }
 
 export interface BoardRow {

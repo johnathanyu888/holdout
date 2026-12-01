@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { checkHouse, placeHouse, rotatePart } from '@shared/build/rules';
+import { nearMiss } from '@shared/near';
 import { SPELLS, hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import type { Contraption, Rot } from '@shared/types/build';
 import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, ZOMBIE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
@@ -679,10 +680,11 @@ export class WorldScene extends Phaser.Scene {
   /** Tells the server a raid of tonight's began or ended (first tries, stars, the streak). */
   private tell(stage: 'start' | 'end'): void {
     const target = session.challenge.value;
-    if (target && stage === 'end' && this.raid?.sim.outcome === 'won') {
-      void session.api.beat(target.id, session.runOf(this.raid.inputs)).then((r) => {
+    if (target && this.raid) {
+      void session.api.beat(target.id, session.runOf(this.raid.inputs), stage).then((r) => {
         const cur = session.result.value;
-        if (r && cur && session.challenge.value === target) session.result.set({ ...cur, beat: { beaten: r.beaten, n: r.n } });
+        if (r?.stats && session.challenge.value === target) target.beaten = r.stats;
+        if (r && stage === 'end' && cur && session.challenge.value === target) session.result.set({ ...cur, beat: r });
       });
     }
     if (session.mode !== 'demo' || session.trial || session.watching.value || session.practice.value || !this.raid) return;
@@ -720,6 +722,8 @@ export class WorldScene extends Phaser.Scene {
     session.result.set(null);
     const picks = session.draftPicks.value;
     this.clearNight();
+    // (a new draft has the parts they have now)
+    if (!keepKit && !session.trial) session.setLevel(session.ownLevel);
     // same kit: the draft's picks stay, so the briefing goes straight to the inventory
     if (keepKit) session.draftPicks.set(picks);
     session.clock.stop();
@@ -1062,6 +1066,7 @@ export class WorldScene extends Phaser.Scene {
     this.entities.update(t, this.raid?.sim ?? null, this.raid && !this.raid.done ? this.raid.alpha : 1);
     if (this.raid && !this.raid.done) this.fx.storm(time);
     this.guides.draw({
+      strengths: !session.simple,
       time: t,
       px: px * dpr,
       building: phase === 'build',
@@ -1388,6 +1393,9 @@ export class WorldScene extends Phaser.Scene {
         const cur = session.result.value;
         if (cur) session.result.set({ ...cur, shot });
       });
+    const near = lost ? nearMiss(r.sim) : null;
+    const nearest = session.nearest.get(session.night) ?? 0;
+    if (near) session.nearest.set(session.night, Math.max(nearest, near.pct));
     session.result.set({
       outcome: lost ? 'lost' : 'won',
       reason: lost ? (r.sim.stats.breachBy !== null ? 'breach' : 'timeout') : 'cleared',
@@ -1396,13 +1404,17 @@ export class WorldScene extends Phaser.Scene {
       seconds: r.sim.tick / 10,
       ...(kept ? { shot: kept } : {}),
       ...(lost ? { why: r.why() } : {}),
+      ...(near ? { near: { ...near, best: nearest > 0 && near.pct > nearest } } : {}),
       ...(session.mode === 'demo' ? { run: session.runOf(session.watching.value?.run.inputs ?? r.inputs), size: buildSize(session.store.current), veteran: session.isVeteran } : {}),
     });
     this.tell('end');
     session.rookie = false;
     session.phase.set('result');
-    this.tweens.pauseAll();
-    this.time.paused = true;
+    // (a won night goes on behind its banner, fireworks and all)
+    if (lost) {
+      this.tweens.pauseAll();
+      this.time.paused = true;
+    }
     sfx.setAmbience('none');
     sfx.play(lost ? 'lose' : 'win');
   }

@@ -49,6 +49,8 @@ export interface PreviewInfo {
 }
 
 export interface GuideInput {
+  /** Show the strength numbers on wires. */
+  strengths: boolean;
   time: number;
   /** One screen pixel in world units. */
   px: number;
@@ -92,7 +94,7 @@ export class GuideLayer {
     if (o.building && o.preview) {
       if (o.wireHint) this.drawWireHint(o.time);
       this.drawInletSlots(o);
-      if (o.tool === 'wire') this.drawAllStrengths(o);
+      if (o.strengths && o.tool === 'wire') this.drawAllStrengths(o);
       const sel = o.sel;
       const selPart = sel ? o.parts.find((p) => p.x === sel.x && p.y === sel.y) : undefined;
       if (selPart) {
@@ -257,7 +259,7 @@ export class GuideLayer {
       const t = f - i;
       this.under.fillStyle(0xffffff, 0.9).fillCircle(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 6);
     }
-    for (const q of route) this.strengthLabel(q % GRID, Math.floor(q / GRID), s(q));
+    if (o.strengths) for (const q of route) this.strengthLabel(q % GRID, Math.floor(q / GRID), s(q));
   }
 
   private drawAllStrengths(o: GuideInput): void {
