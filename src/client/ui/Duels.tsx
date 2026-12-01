@@ -123,7 +123,7 @@ export function Street() {
         <div class="street-row">
           {rows.map((r, i) => (
             <button key={r.name} class={`${r.held ? 'lit' : 'off'} ${pick === r.name ? 'on' : ''}`} style={{ animationDelay: `${i * 35}ms` }} aria-pressed={pick === r.name} onClick={() => setPick(r.name)}>
-              <Face name={r.name} src={r.avatar} />
+              <Face name={r.name} src={r.avatar} skin={r.skin} />
               <span>{r.name}</span>
               {from(r.name) && (
                 <u aria-label="Has challenged you">
@@ -149,7 +149,10 @@ export function Street() {
             <>
               <div>
                 <b>u/{who.name}</b>
-                <small>{who.held ? `Held with ${who.size} pieces` : "Hasn't held tonight yet"}</small>
+                <small>{who.held ? `Held, ${who.size} pieces` : "Hasn't held tonight yet"}</small>
+                <button class="foot-yard" onClick={() => session.yard.set(who.name)}>
+                  See their yard
+                </button>
               </div>
               {who.held && !who.sent ? <SawButton label="Send" disabled={busy} onClick={() => void send()} /> : <em>{who.sent === 'open' ? 'Sent' : who.sent === 'won' ? 'You won' : who.sent ? 'They won' : 'Not yet'}</em>}
             </>
@@ -170,7 +173,7 @@ export function Knock() {
   const fire = useObs(session.streakUp);
   const up = useObs(session.duelUp);
   const me = useObs(session.me);
-  const menus = [useObs(session.streetOpen), useObs(session.partsOpen), useObs(session.boardOpen), useObs(session.watchList), useObs(session.sharing), useObs(session.picking)];
+  const menus = [useObs(session.streetOpen), useObs(session.partsOpen), useObs(session.boardOpen), useObs(session.watchList), useObs(session.sharing), useObs(session.picking), useObs(session.bossOpen), useObs(session.yard) !== null, !!useObs(session.bossDone)];
   const open = menus.some(Boolean);
   const r = useObs(session.result);
   const [shown, setShown] = useState(false);

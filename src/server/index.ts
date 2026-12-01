@@ -12,9 +12,10 @@ import { dayForNight, nightNumber, variantOf } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
-import type { BeatResponse, Board, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
+import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
+import { boss, claimBoss, giveBoss } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
-import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -201,6 +202,49 @@ api.post('/duels/seen', async (c) => {
     return c.json({ ok: !!who });
   } catch (error) {
     console.error(`Challenges failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+
+// The week's boss: its field, adding to it, and taking what it leaves.
+api.get('/boss', async (c) => {
+  try {
+    return c.json<Boss>(await boss(db, await player().catch(() => null), Date.now()));
+  } catch (error) {
+    console.error(`The boss failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+api.post('/boss', async (c) => {
+  try {
+    const who = await player();
+    if (!who) return c.json<BossGive>({ ok: false, reason: 'Log in to Reddit to add to the build.' }, 401);
+    return c.json<BossGive>(await giveBoss(db, who, await c.req.json().catch(() => null), Date.now()));
+  } catch (error) {
+    console.error(`Adding to the build failed: ${error}`);
+    return c.json<BossGive>({ ok: false, reason: "That didn't go in. Try again in a moment." }, 500);
+  }
+});
+api.post('/boss/claim', async (c) => {
+  try {
+    const who = await player();
+    return c.json({ ok: !!who && (await claimBoss(db, who, Date.now())) });
+  } catch (error) {
+    console.error(`Claiming failed: ${error}`);
+    return c.json({ ok: false }, 500);
+  }
+});
+
+// A player, and all they've done.
+api.get('/profile', async (c) => {
+  try {
+    const name = c.req.query('name') ?? (await player())?.name ?? '';
+    const p = await profile(db, name, Date.now());
+    if (!p) return c.json({ ok: false }, 404);
+    const avatar = await avatarOf(p.name);
+    return c.json<Profile>(avatar ? { ...p, avatar } : p);
+  } catch (error) {
+    console.error(`A profile failed: ${error}`);
     return c.json({ ok: false }, 500);
   }
 });

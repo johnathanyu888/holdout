@@ -5,7 +5,10 @@ import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
 import { DuelWon, HowToBeat, Knock, SawButton, Street, loadDuels } from './Duels';
 import { Blueprint, REAL_AT } from './Blueprint';
+import { BossBuild, BossDone, bossWaits, loadBoss } from './Boss';
+import { Face } from './Face';
 import { PartLive, PartTry } from './MiniLawn';
+import { Yard } from './Yard';
 import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
 import { houseRun } from '../core/houseRun';
@@ -57,6 +60,8 @@ import {
   IconHome,
   IconDuel,
   IconShare,
+  IconSkull,
+  IconClockFace,
 } from './icons';
 import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
 
@@ -69,6 +74,7 @@ export function App() {
   const boardOpen = useObs(session.boardOpen);
   const partsOpen = useObs(session.partsOpen);
   const streetOpen = useObs(session.streetOpen);
+  const bossOpen = useObs(session.bossOpen);
   const practice = useObs(session.practice);
   if (phase === 'boot') return null;
   return (
@@ -108,6 +114,9 @@ export function App() {
       {practice && <Practice />}
       <StreakLost />
       {streetOpen && <Street />}
+      {bossOpen && <BossBuild />}
+      <Yard />
+      <BossDone />
       <StreakFire />
       <DuelWon />
       <Knock />
@@ -219,10 +228,10 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
+          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
@@ -484,32 +493,31 @@ function Briefing() {
                   <h1>{day.mutationName}</h1>
                 </div>
               </div>
-              <div class="yard-chips">
-                <span>{z} zombies</span>
-                <span>
-                  {fmtClock(session.buildTime)} to build{session.bonusTime ? (session.rookie ? ' (first night)' : ` (+${session.bonusTime}s streak)`) : ''}
+              {day.quirk && (
+                <p class="b4-strip">
+                  <b>{day.quirk.name}</b> {day.quirk.text}
+                </p>
+              )}
+              <div class="b4-facts">
+                <span title="Zombies tonight">
+                  <IconSkull /> {z}
                 </span>
-                {day.quirk && (
-                  <span class="quirk">
-                    {day.quirk.name}: {day.quirk.text.toLowerCase()}
-                  </span>
-                )}
-                {session.challenge.value ? <ChallengeGoal /> : <StarGoal />}
+                <span title={session.bonusTime ? `${session.bonusTime}s extra` : 'To build'}>
+                  <IconClockFace /> {fmtClock(session.buildTime)}
+                </span>
+                <NightGoal />
               </div>
-              <div class="yard-types">
+              <div class="b4-zombies">
                 {day.spawns.zombies.map((g) => (
-                  <div class="yard-type" key={g.type}>
+                  <div key={g.type}>
                     <img src={icon(g.type)} alt="" />
-                    <div>
+                    <p>
                       <b>
                         {g.count} {zombieDef(g.type).label}
                         {g.count === 1 ? '' : 's'}
-                        <small>
-                          {zombieDef(g.type).hp} health, {speedWord(zombieDef(g.type).speed).toLowerCase()}
-                        </small>
                       </b>
-                      <span>{g.type === 'shambler' && !session.trial ? (mut?.ability.text ?? ZOMBIE_TEXT.shambler) : ZOMBIE_TEXT[g.type]}</span>
-                    </div>
+                      <span>{g.type === 'shambler' ? comesFrom(mut?.ability.text ?? '') : (ZOMBIE_LINE[g.type] ?? '')}</span>
+                    </p>
                   </div>
                 ))}
               </div>
@@ -551,6 +559,28 @@ function Briefing() {
   );
 }
 
+/** A wave's pattern, as short as it goes. */
+const comesFrom = (text: string): string =>
+  text
+    .replace(/\.$/, '')
+    .replace(/^Groups of (\d) or (\d), /, 'Groups of $1 or $2, ')
+    .replace('mostly from the east and the west', 'east and west')
+    .replace('mostly from the north and the south', 'north and south') || 'Slow and plain';
+/** Each kind in a few words (the briefing). */
+const ZOMBIE_LINE: Record<string, string> = {
+  screamer: 'Its scream makes others charge',
+  sprinter: 'Bolts, and nothing slows it',
+  mender: 'Heals the ones around it',
+  brute: 'Smashes traps still, cracks walls',
+  phantom: 'Blinks 2 tiles, past your traps',
+  bloater: 'Bursts into acid and crawlers',
+  crawler: 'Small and very quick',
+  gnawer: 'Bites through wire',
+  brood: 'Four crawlers when it dies',
+  riot: 'Plated till half health',
+  digger: 'Goes under your traps',
+  colossus: 'It stops for nothing',
+};
 const ZOMBIE_TEXT: Record<string, string> = {
   shambler: 'Slow and plain, but there are a lot of them.',
   screamer: 'Screams: zombies near it charge for 3s.',
@@ -571,82 +601,87 @@ const ZOMBIE_TEXT: Record<string, string> = {
  * pops the chosen card and drops it away while the other fades, and the next
  * pair deals straight in.
  */
+/** A round of the draft: the choices as tabs, and the one that's up at work on a lawn, with what it does. */
 function DraftRound(p: { round: number; total: number; ask: string; offers: readonly DraftOffer[]; onPick(pick: Pick): void }) {
-  // The pick is remembered with its round, so a new pair never starts out looking
-  // taken; and a pair can't be tapped until it has finished dealing in (fast taps
-  // used to land mid-animation and tangle the two).
-  const [picked, setPicked] = useState<{ round: number; side: Pick } | null>(null);
-  const [readyRound, setReadyRound] = useState(-1);
-  const chosen = picked && picked.round === p.round ? picked.side : null;
-  useEffect(() => {
-    sfx.play('deal');
-    const t = setTimeout(() => setReadyRound(p.round), 380);
-    return () => clearTimeout(t);
-  }, [p.round]);
-  const take = (pick: Pick) => {
-    if (chosen !== null || readyRound !== p.round) return;
-    sfx.play('pick');
-    setPicked({ round: p.round, side: pick });
-    setTimeout(() => p.onPick(pick), 260);
-  };
-  // "Pick for me": every pick left is made for you, one after another (a card at random
-  // each round, dealt and taken like a tap), straight through to your inventory.
+  const [at, setAt] = useState(0);
+  const [taken, setTaken] = useState(-1);
   const [auto, setAuto] = useState(false);
   useEffect(() => {
-    if (!auto || readyRound !== p.round || chosen !== null) return;
-    const t = setTimeout(() => take(Math.floor(Math.random() * p.offers.length)), 120);
+    sfx.play('deal');
+    setAt(0);
+  }, [p.round]);
+  const on = Math.min(at, p.offers.length - 1);
+  const offer = p.offers[on] as DraftOffer;
+  const type = offer.type ?? '';
+  const walls = type === 'walls';
+  const take = (pick: number) => {
+    if (taken === p.round) return;
+    sfx.play('pick');
+    setTaken(p.round);
+    setTimeout(() => p.onPick(pick), 200);
+  };
+  // "Pick for me": the rest of it's picked, a card at random each round
+  useEffect(() => {
+    if (!auto) return;
+    const t = setTimeout(() => take(Math.floor(Math.random() * p.offers.length)), 380);
     return () => clearTimeout(t);
-  }, [auto, readyRound, p.round, chosen]);
+  }, [auto, p.round]);
+  const name = (o: DraftOffer) => (o.type === 'walls' ? 'Walls' : (SHORT[o.type ?? ''] ?? partLabel(o.type ?? '')));
   return (
-    <div class="draft">
-      <div class="draft-head">
-        <span class="draft-count" key={p.round}>
-          {p.ask}
-        </span>
-        <span class="draft-progress" aria-hidden="true">
-          <i style={{ width: `${(p.round / p.total) * 100}%` }} />
-        </span>
+    <div class={`draft2 ${taken === p.round ? 'taken' : ''}`}>
+      <div class="d2-steps" aria-hidden="true">
+        {Array.from({ length: p.total }, (_, k) => (
+          <i key={k} class={k < p.round ? 'done' : k === p.round ? 'now' : ''} />
+        ))}
       </div>
-      <div class={`draft-cards n${p.offers.length}`} key={p.round}>
-        {p.offers.map((offer, side) => (
+      <h1 key={p.round}>{p.ask}</h1>
+      <div class="d2-tabs" role="tablist" key={`t${p.round}`}>
+        {p.offers.map((o, k) => (
           <button
-            key={side}
-            class={`draft-card side-${side} ${chosen === side ? 'chosen' : chosen !== null ? 'passed' : ''} ${readyRound === p.round ? 'ready' : ''}`}
-            onClick={() => take(side)}
+            key={o.type}
+            role="tab"
+            aria-selected={k === on}
+            class={k === on ? 'on' : ''}
+            onClick={() => {
+              setAt(k);
+              sfx.play('pick', { vol: 0.5 });
+            }}
           >
-            <OfferBody offer={offer} />
+            {o.type === 'walls' ? <img src={icon('wall_stone_ew_a')} alt="" /> : <img src={icon(o.type ?? '')} alt="" />}
+            <span>{name(o)}</span>
           </button>
         ))}
       </div>
+      <div class="d2-show" key={`${p.round}:${type}`}>
+        {walls ? (
+          <span class="offer-walls" aria-hidden="true">
+            <img src={icon('wall_wood_ew_a')} alt="" />
+            <img src={icon('wall_stone_ew_a')} alt="" />
+          </span>
+        ) : (
+          <PartLive type={type} />
+        )}
+        <div class="d2-words">
+          <b>{name(offer)}</b>
+          <p>{walls ? 'Wood and stone. Zombies walk round them, or stop to break through.' : PART_INFO[type]}</p>
+          {!walls && !!STATS[type]?.length && (
+            <dl>
+              {(STATS[type] as [string, string][]).slice(0, 2).map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      </div>
+      <button class="big-btn" disabled={taken === p.round || auto} onClick={() => take(on)}>
+        Take it
+      </button>
       <button class="draft-auto" onClick={() => setAuto(true)} disabled={auto}>
         {auto ? 'Picking for you...' : 'Pick for me'}
       </button>
-    </div>
-  );
-}
-
-/** A draft card: the part at work, its name and kind, and one line on what it does. */
-function OfferBody(p: { offer: DraftOffer }) {
-  const type = p.offer.type ?? '';
-  const walls = type === 'walls';
-  const kind = walls ? { cls: 'k-defense', tag: 'Steer' } : slotKind(`part:${type}`, true);
-  return (
-    <div class="offer-live">
-      {walls ? (
-        <span class="offer-walls" aria-hidden="true">
-          <img src={icon('wall_wood_ew_a')} alt="" />
-          <img src={icon('wall_stone_ew_a')} alt="" />
-        </span>
-      ) : (
-        <PartLive type={type} />
-      )}
-      <div>
-        <b>
-          {walls ? 'Walls' : (SHORT[type] ?? partLabel(type))}
-          {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
-        </b>
-        <span>{walls ? 'Wood and stone. Zombies walk round them.' : PART_INFO[type]}</span>
-      </div>
     </div>
   );
 }
@@ -2291,6 +2326,7 @@ function Lost({ r }: { r: RaidResult }) {
 /** Won: share it, and three round buttons (where you came, how others did, and the vote). */
 function WonActions(p: { r: RaidResult }) {
   const { shared } = p.r;
+  const [mine, setMine] = useState<string | undefined>(undefined);
   const vote = useObs(session.vote);
   const voting = useObs(session.voting);
   const setVoting = (v: boolean) => session.voting.set(v);
@@ -2305,8 +2341,25 @@ function WonActions(p: { r: RaidResult }) {
   const waiting = useObs(session.duels)?.open.length ?? 0;
   // (what's waiting, now they've held the night)
   useEffect(() => {
-    if (session.init?.userName && !session.trial) void loadDuels();
+    if (session.init?.userName && !session.trial) {
+      void loadDuels();
+      void loadBoss();
+      void session.api.profile().then((q) => q?.avatar && setMine(q.avatar));
+    }
   }, []);
+  useObs(session.boss);
+  useObs(session.me);
+  const waits = bossWaits();
+  // (the vote's cast and gone: their part for the boss is next)
+  const was = useRef(voting);
+  useEffect(() => {
+    const closed = was.current && !voting;
+    was.current = voting;
+    if (!closed || vote?.mine === null || vote?.mine === undefined || !bossWaits() || session.bossAsked) return;
+    session.bossAsked = true;
+    const t = setTimeout(() => session.bossOpen.set(true), 450);
+    return () => clearTimeout(t);
+  }, [voting]);
   const canShare = !!session.init?.userName && !!p.r.run;
   return (
     <div class="bf-actions">
@@ -2332,10 +2385,19 @@ function WonActions(p: { r: RaidResult }) {
           {!!waiting && <i class="waiting">{waiting}</i>}
         </button>
       )}
-      <button class="bf-round" title="Parts" aria-label="Parts" onClick={() => session.partsOpen.set(true)}>
-        <IconParts />
-      </button>
-      {vote && !session.trial && session.init?.userName && (
+      {session.init?.userName && (
+        <button class="bf-round me" title="Your yard" aria-label="Your yard" onClick={() => session.yard.set('')}>
+          <Face name={session.init.userName} src={mine} />
+        </button>
+      )}
+      {/* (the vote, till it's cast; then the week's boss) */}
+      {session.init?.userName && !session.trial && (!vote || vote.mine !== null) && (
+        <button class={`bf-round boss ${waits ? 'nudge' : ''}`} title="The big build" aria-label="The big build" onClick={() => session.bossOpen.set(true)}>
+          <img src={icon('colossus')} alt="" />
+          {waits && <i />}
+        </button>
+      )}
+      {vote && vote.mine === null && !session.trial && session.init?.userName && (
         <button class={`bf-round ${vote.mine === null ? 'nudge' : ''}`} title="Vote for tomorrow" aria-label="Vote for tomorrow" onClick={() => setVoting(true)}>
           <IconVote />
         </button>
@@ -2633,15 +2695,20 @@ const starRow = (n: number) => (
   </span>
 );
 
-/** What three stars take tonight, the streak, and that the first try counts (the briefing's chips). */
-function StarGoal() {
-  const me = useObs(session.me);
+/** What to aim for tonight: the pieces three stars take (or a challenge does). */
+function NightGoal() {
+  const t = session.challenge.value;
+  if (t)
+    return (
+      <span class="goal" title={`Beat ${whom(t.by)}`}>
+        <StarIcon /> {targetOf(t.result.size, session.improving)} or fewer
+      </span>
+    );
   if (session.mode !== 'demo') return null;
   return (
-    <>
-      <span class="goal">3 stars: under {parSize(session.night, session.level)} pieces</span>
-      {!session.trial && me && !me.tried && !session.peeked && <span class="goal">First try counts</span>}
-    </>
+    <span class="goal" title="For 3 stars">
+      <StarIcon /> Under {parSize(session.night, session.level)}
+    </span>
   );
 }
 
@@ -2655,20 +2722,6 @@ function NextStar() {
   return <p class="bf-line">{n === 2 ? `Under ${par} pieces for 3 stars` : `${twoStarSize(par)} pieces or fewer for 2 stars`}</p>;
 }
 
-/** What beating someone's build takes, on the briefing. */
-function ChallengeGoal() {
-  const t = session.challenge.value;
-  if (!t) return null;
-  const counts = t.by !== HOUSE && t.by !== session.init?.userName;
-  return (
-    <>
-      <span class="goal">
-        Beat {whom(t.by)}: {targetOf(t.result.size, session.improving)} pieces or fewer
-      </span>
-      {counts && <span class="goal">{t.beaten?.mine ? 'Your first try is spent' : 'Only your first try counts'}</span>}
-    </>
-  );
-}
 
 const who = (by: string) => (by === HOUSE ? 'The house' : `u/${by}`);
 /** The same, in the middle of a line. */
@@ -2691,7 +2744,7 @@ function LastNight() {
   return (
     <button class="last-night" disabled={busy} onClick={() => void go()}>
       <IconPlay />
-      {busy ? 'Loading...' : "Watch last night's best"}
+      {busy ? 'Loading...' : 'Last night'}
     </button>
   );
 }

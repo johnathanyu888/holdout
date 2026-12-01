@@ -54,6 +54,11 @@ export const SEPARATION = 0.5;
 /** A zombie whose centre gets this close to the house centre breaches it. */
 export const BREACH_RADIUS = 0.5;
 
+/** On a boss's field: steady, and full. */
+const GRID_POWER = { c: FULL_POWER, t: 0 };
+/** What each one more put into a part on it adds, to its hit. */
+const BOOST = 0.18;
+
 export interface SimOptions {
   /** Override the computed spawn schedule (sandbox, tests). */
   schedule?: SpawnEntry[];
@@ -194,7 +199,7 @@ function makeCtx(st: SimState, events: SimEvent[], births: Birth[]): SimCtx {
   const wear = (p: SimPart, amount: number) => {
     const dur = hasPartDef(p.type) ? partDef(p.type).durability : undefined;
     if (!dur || p.s.worn || amount <= 0) return;
-    p.s.wear = (p.s.wear ?? 0) + amount * (st.day.quirk?.id === 'brittle' ? 1.35 : 1);
+    p.s.wear = (p.s.wear ?? 0) + (amount * (st.day.quirk?.id === 'brittle' ? 1.35 : 1)) / (1 + (p.config.boost ?? 0));
     if ((p.s.wear ?? 0) >= dur) {
       p.s.worn = 1;
       p.active = false;
@@ -211,7 +216,7 @@ function makeCtx(st: SimState, events: SimEvent[], births: Birth[]): SimCtx {
       // Stronger power hits harder, and wears the part by the damage times the same factor.
       const p = st.parts.find((q) => q.id === partId);
       const over = p && (p.s.over ?? 0) > 0;
-      const m = (p ? powerMul(p.s.pw ?? FULL_POWER) : 1) * (over ? SPELLS.overcharge.damage : 1);
+      const m = (p ? powerMul(p.s.pw ?? FULL_POWER) * (1 + BOOST * (p.config.boost ?? 0)) : 1) * (over ? SPELLS.overcharge.damage : 1);
       // Combos: traps working together hit harder, and get a name.
       let combo: string | null = null;
       let bonus = 1;
@@ -322,7 +327,7 @@ export function spawnZombie(
     }
   }
   const q = st.day.quirk?.id;
-  const hp = Math.round(def.hp * (q === 'frenzy' ? 0.85 : q === 'thick' ? 1.15 : 1));
+  const hp = Math.round((type === 'colossus' ? (st.day.bossHp ?? def.hp) : def.hp) * (q === 'frenzy' ? 0.85 : q === 'thick' ? 1.15 : 1));
   const z: Zombie = {
     id: st.nextZombieId++,
     type,
@@ -420,6 +425,7 @@ export function step(st: SimState): SimEvent[] {
       p.active = false;
       continue;
     }
+    if (st.day.grid && partDef(p.type).kind === 'action') p.input = p.plate = GRID_POWER;
     // The strength it runs at (kept through a tick's short window after the power is gone).
     const pw = Math.max(p.input.c, p.input.t);
     if (pw > 0) p.s.pw = pw;

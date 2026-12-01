@@ -26,7 +26,7 @@ const FIRE: Record<string, Parameters<typeof sfx.play>[0][]> = {
 /** Each zombie's kind (a dead one has left the sim by the time its death is heard). */
 const kinds = new Map<number, string>();
 
-const DEATH_PITCH: Record<string, number> = { brute: 0.62, bloater: 0.72, mender: 1.12, sprinter: 1.2, screamer: 1.35, phantom: 1.25, gnawer: 1.4, crawler: 1.7, brood: 0.85, riot: 0.75, digger: 1.1 };
+const DEATH_PITCH: Record<string, number> = { colossus: 0.45, brute: 0.62, bloater: 0.72, mender: 1.12, sprinter: 1.2, screamer: 1.35, phantom: 1.25, gnawer: 1.4, crawler: 1.7, brood: 0.85, riot: 0.75, digger: 1.1 };
 
 /** Sprinters digging in and brutes rearing up, heard once as they start. */
 const winding = new Set<number>();

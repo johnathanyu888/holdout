@@ -1,0 +1,277 @@
+// The week's boss: the field everyone builds together (a part each, for every night they hold),
+// its raid, and what it leaves for those who helped.
+
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { BOSS_HOUSE, bossName, bossOffers, bossSpot, isRaidNight } from '@shared/boss';
+import { GRID } from '@shared/grid';
+import { hasPartDef, partDef } from '@shared/sim';
+import type { BossTile } from '@shared/types/api';
+import { sfx } from '../core/audio';
+import { useObs } from '../core/observable';
+import { session, toast } from '../core/session';
+import { IconClose, IconPlay, icon } from './icons';
+
+const art = (type: string) => icon(type === 'wall' ? 'wall_stone_ew_a' : type);
+const label = (type: string) => (type === 'wall' ? 'Wall' : type === 'saw_blade' ? 'Saw' : type === 'spike_floor' ? 'Spikes' : type === 'flame_vent' ? 'Flame' : type === 'tesla_coil' ? 'Tesla' : hasPartDef(type) ? partDef(type).label : type);
+
+const pics = new Map<string, HTMLImageElement>();
+function pic(src: string): HTMLImageElement {
+  let im = pics.get(src);
+  if (!im) {
+    im = new Image();
+    im.src = src;
+    pics.set(src, im);
+  }
+  return im;
+}
+
+/** Asks how the week's build is coming on. */
+export async function loadBoss(): Promise<void> {
+  const b = await session.api.boss();
+  if (b) session.boss.set(b);
+}
+
+/** Whether there's something for the player to do about it: a part to add, or a raid to see. */
+export function bossWaits(): boolean {
+  const b = session.boss.value;
+  if (!b) return false;
+  if (b.raid && b.raid.mine > 0 && !b.raid.claimed) return true;
+  return !isRaidNight(b.night) && !b.given && !!session.me.value?.won;
+}
+
+function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: number; y: number } | null; onTap(t: { x: number; y: number }): void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const now = useRef(p);
+  now.current = p;
+  useEffect(() => {
+    const el = ref.current;
+    const g = el?.getContext('2d');
+    if (!el || !g) return;
+    let raf = 0;
+    const draw = (t: number) => {
+      raf = requestAnimationFrame(draw);
+      const { parts, offer, at } = now.current;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = el.clientWidth;
+      if (!w) return;
+      if (el.width !== Math.round(w * dpr)) el.width = el.height = Math.round(w * dpr);
+      const T = w / GRID;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (let y = 0; y < GRID; y++)
+        for (let x = 0; x < GRID; x++) {
+          g.fillStyle = (x + y) % 2 ? '#64963e' : '#6ea045';
+          g.fillRect(x * T, y * T, T + 0.6, T + 0.6);
+        }
+      // (the edge's for them to come in by)
+      g.strokeStyle = 'rgba(0,0,0,0.16)';
+      g.lineWidth = T;
+      g.strokeRect(T / 2, T / 2, w - T, w - T);
+      const put = (src: string, x: number, y: number, s = 1.12, a = 1) => {
+        const im = pic(src);
+        if (!im.complete || !im.naturalWidth) return;
+        g.globalAlpha = a;
+        g.drawImage(im, (x + 0.5 - s / 2) * T, (y + 0.5 - s / 2) * T, T * s, T * s);
+        g.globalAlpha = 1;
+      };
+      const beat = 0.5 + 0.5 * Math.sin(t / 260);
+      for (const q of parts) {
+        if (offer && q.type === offer) {
+          g.fillStyle = `rgba(255,211,77,${0.2 + 0.18 * beat})`;
+          g.fillRect(q.x * T, q.y * T, T, T);
+        }
+        put(art(q.type), q.x, q.y, q.type === 'wall' ? 1 : 1.12);
+        if (q.n > 1) {
+          g.fillStyle = '#0d1116';
+          g.beginPath();
+          g.arc((q.x + 0.86) * T, (q.y + 0.86) * T, T * 0.3, 0, 7);
+          g.fill();
+          g.fillStyle = '#ffd34d';
+          g.font = `900 ${T * 0.42}px system-ui, sans-serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(String(Math.min(99, q.n)), (q.x + 0.86) * T, (q.y + 0.88) * T);
+        }
+      }
+      put(icon('home'), BOSS_HOUSE.x, BOSS_HOUSE.y, 1.4);
+      if (at) {
+        if (offer && bossSpot(parts, at.x, at.y, offer)) put(art(offer), at.x, at.y, 1.2, 0.65 + 0.35 * beat);
+        g.strokeStyle = offer && !bossSpot(parts, at.x, at.y, offer) ? '#ff6a5a' : '#fff';
+        g.lineWidth = 2.5;
+        g.strokeRect(at.x * T - 1, at.y * T - 1, T + 2, T + 2);
+      }
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const tap = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = Math.floor(((e.clientX - r.left) / r.width) * GRID);
+    const y = Math.floor(((e.clientY - r.top) / r.height) * GRID);
+    if (x >= 0 && y >= 0 && x < GRID && y < GRID) p.onTap({ x, y });
+  };
+  return <canvas class="boss-field" ref={ref} onPointerDown={tap} aria-label="The field everyone's building" />;
+}
+
+/** The big build. */
+export function BossBuild() {
+  const b = useObs(session.boss);
+  const me = useObs(session.me);
+  const [offer, setOffer] = useState<string | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const close = () => session.bossOpen.set(false);
+  useEffect(() => {
+    void loadBoss();
+    const onKey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  if (!b) return null;
+  const come = isRaidNight(b.night);
+  // (on the night, it's the raid that's shown)
+  const parts = come && b.raid ? b.raid.parts : b.parts;
+  const can = !come && !b.given && !!me?.won;
+  const offers = bossOffers(me?.level ?? 0, b.night);
+  const type = can ? (offer ?? (offers[0] as string)) : null;
+  const there = at ? parts.find((q) => q.x === at.x && q.y === at.y) : undefined;
+  const fits = !!at && !!type && bossSpot(parts, at.x, at.y, type);
+  const days = b.raidNight - b.night;
+  const when = come ? "It's here" : days === 1 ? 'Tomorrow' : `In ${days} days`;
+  const total = parts.reduce((n, q) => n + q.n, 0);
+  const put = async () => {
+    if (!at || !type || busy) return;
+    setBusy(true);
+    const r = await session.api.giveBoss(at.x, at.y, type);
+    setBusy(false);
+    if (!r.ok || !r.boss) return toast(r.reason ?? "That didn't go in. Try again in a moment");
+    sfx.play('powerOn');
+    session.boss.set(r.boss);
+    setAt(null);
+  };
+  const tell = there
+    ? `${label(there.type)}${there.n > 1 ? `, ${there.n} deep` : ''}, by u/${there.by}${there.n > 1 ? ' and others' : ''}`
+    : at && type
+      ? fits
+        ? 'Looks good there'
+        : 'Not there'
+      : can
+        ? 'Tap a tile. On one the same, it gets stronger'
+        : `${total} ${total === 1 ? 'part' : 'parts'} from ${b.players} ${b.players === 1 ? 'player' : 'players'}`;
+  return (
+    <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div class="card boss" role="dialog" aria-label="The big build">
+        <div class="boss-head">
+          <img src={icon('colossus')} alt="" />
+          <div>
+            <h1>{b.name}</h1>
+            <span>{when}</span>
+          </div>
+          <button class="watch-x" aria-label="Close" onClick={close}>
+            <IconClose />
+          </button>
+        </div>
+        <div class="boss-body">
+          <Field
+            parts={parts}
+            offer={type}
+            at={at}
+            onTap={(t) => {
+              setAt(t);
+              sfx.play('pick', { vol: 0.5 });
+            }}
+          />
+          <div class="boss-side">
+            <p class="boss-tell" role="status">
+              {tell}
+            </p>
+            {can ? (
+              <>
+                <div class="boss-offers" role="group" aria-label="What to add">
+                  {offers.map((o) => (
+                    <button key={o} class={o === type ? 'on' : ''} aria-pressed={o === type} onClick={() => setOffer(o)}>
+                      <img src={art(o)} alt="" />
+                      <span>{label(o)}</span>
+                    </button>
+                  ))}
+                </div>
+                <button class="big-btn" disabled={!fits || busy} onClick={() => void put()}>
+                  Add it to the build
+                </button>
+              </>
+            ) : come && b.raid ? (
+              <button class="big-btn" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
+                <IconPlay /> Watch the raid
+              </button>
+            ) : (
+              <p class="boss-note">{b.given ? `Yours is in. ${b.mine > 1 ? `That's ${b.mine} this week.` : 'Hold tomorrow to add another.'}` : 'Hold tonight to add a part.'}</p>
+            )}
+            {!come && b.raid && b.raid.mine > 0 && !b.raid.claimed && (
+              <button class="boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
+                <IconPlay /> {bossName(b.raid.week)} came on Sunday. Watch it
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** It's fallen (or it hasn't), seen by someone who was there. */
+export function BossDone() {
+  const r = useObs(session.bossDone);
+  const phase = useObs(session.phase);
+  const [on, setOn] = useState(false);
+  const due = !!r && (phase === 'result' || phase === 'briefing');
+  useEffect(() => {
+    if (!due) return setOn(false);
+    const t = setTimeout(() => {
+      setOn(true);
+      sfx.play(r?.outcome === 'won' ? 'win' : 'lose');
+    }, 500);
+    return () => clearTimeout(t);
+  }, [due]);
+  if (!on || !r) return null;
+  const won = r.outcome === 'won';
+  const gets = won && r.mine > 0 && !r.claimed;
+  const done = () => session.bossDone.set(null);
+  const use = async () => {
+    await session.api.claimBoss();
+    await loadBoss();
+    done();
+    session.yard.set('');
+  };
+  return (
+    <div class="boss-done" role="dialog" aria-label={won ? `${r.name} fell` : `${r.name} got through`}>
+      <div class={`boss-prize ${won ? 'won' : ''}`} aria-hidden="true">
+        <img class={won ? 'skin-boss' : ''} src={icon(won ? 'home' : 'colossus')} alt="" />
+      </div>
+      <h1>{won ? `${r.name} fell` : `${r.name} got through`}</h1>
+      <p>{r.mine > 0 ? `You put in ${r.mine} ${r.mine === 1 ? 'part' : 'parts'}, of ${r.parts.reduce((n, q) => n + q.n, 0)}.` : `${r.players} players built for it.`}</p>
+      {gets ? (
+        <>
+          <div class="boss-gets">
+            <b>{r.name.replace(/^The /, '')} house</b>
+            <span>For your yard, and round your picture in challenges</span>
+          </div>
+          <button class="big-btn" onClick={() => void use()}>
+            Use it
+          </button>
+          <button class="retry-link" onClick={done}>
+            Not now
+          </button>
+        </>
+      ) : (
+        <>
+          {!won && <p class="boss-soft">Nothing lost. Another one comes next Sunday.</p>}
+          <button class="big-btn" onClick={done}>
+            Go on
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

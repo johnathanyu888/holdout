@@ -48,7 +48,7 @@ import type { SpawnEntry } from '@shared/sim';
 import { type Starter, starter } from '@shared/build/starter';
 import { playerDay } from '@shared/run';
 import { local } from '../core/api';
-import type { SavedRun } from '@shared/types/api';
+import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
 
@@ -219,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
         session.placingHouse.set(false);
         session.tool.set('select');
       },
+      watchBoss: (r) => this.watchBoss(r),
       askHouse: () => session.phase.value === 'build' && this.askHouse(),
       skipOpening: () => this.endOpening(),
       activate: (id) => {
@@ -685,6 +686,14 @@ export class WorldScene extends Phaser.Scene {
     this.scene.start('Boot');
   }
 
+  /** The boss's raid, on the field everyone built. */
+  private watchBoss(r: BossRaid): void {
+    this.leave();
+    session.loadBoss(r);
+    session.watchBack = true;
+    this.scene.start('Boot');
+  }
+
   /** Someone's raid, on its night. */
   private watch(s: SavedRun, back = false): void {
     this.leave();
@@ -727,6 +736,9 @@ export class WorldScene extends Phaser.Scene {
     session.boardOpen.set(false);
     session.partsOpen.set(false);
     session.streetOpen.set(false);
+    session.bossOpen.set(false);
+    session.bossDone.set(null);
+    session.yard.set(null);
     session.duelUp.set(null);
     session.practice.set(null);
     this.practiceEnds = null;
@@ -1513,7 +1525,13 @@ export class WorldScene extends Phaser.Scene {
     const r = this.raid;
     if (!r) return;
     // (last night's, or anyone's before tonight's been won: back to tonight)
-    if (session.watching.value && (session.watchBack || !session.me.value?.won)) return this.home();
+    if (session.watching.value && (session.watchBack || !session.me.value?.won)) {
+      // (the boss's: what came of it, once they're back)
+      const boss = session.watching.value.id === 'boss' ? session.bossRaid : null;
+      this.home();
+      if (boss) session.bossDone.set(boss);
+      return;
+    }
     const lost = r.sim.outcome === 'lost';
     const kept = !lost ? this.victoryShot : null;
     this.victoryShot = null;

@@ -95,7 +95,7 @@ function Survivor(p: { name: string }) {
   );
 }
 
-export function Face(p: { name: string; src?: string }) {
+export function Face(p: { name: string; src?: string; skin?: string }) {
   const [bad, setBad] = useState<string | null>(null);
-  return <span class="face">{p.src && bad !== p.src ? <img src={p.src} alt="" loading="lazy" onError={() => setBad(p.src as string)} /> : <Survivor name={p.name} />}</span>;
+  return <span class={`face ${p.skin ? 'boss-ring' : ''}`}>{p.src && bad !== p.src ? <img src={p.src} alt="" loading="lazy" onError={() => setBad(p.src as string)} /> : <Survivor name={p.name} />}</span>;
 }

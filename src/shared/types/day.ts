@@ -43,6 +43,10 @@ export interface DayConfig {
   quirk?: Quirk;
   /** Where the night is set (scripts/scenes.ts); the meadow if it says nothing. Looks only. */
   scene?: SceneName;
+  /** The boss's field: everything on it has power, with no wire. */
+  grid?: boolean;
+  /** How much health the boss has. */
+  bossHp?: number;
   /** The map's one power inlet (always on, strength 6, powers at most 3 action parts). */
   inlet: Tile;
   /** The house can't go within this many tiles of the lawn edge. */

@@ -15,9 +15,12 @@ import { MAX_LEVEL, draftAt, lockedAt, waysAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
+import { badgesOf } from '@shared/badges';
+import { bossOutcome } from '@shared/boss';
+import { boss, claimBoss, giveBoss } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
+import { type Store, getRun, giveBack, profile, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -296,6 +299,37 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
     expect(await beaten(db, s.id)).toMatchObject({ tries: 2, n: 1, best: { by: 'ivy' } }); // (not hal's own)
     expect((await watchList(db, NIGHT, true, 't2_kay'))[0]!.beaten).toMatchObject({ n: 1, mine: 'lost' });
+  });
+
+  it("the week's boss: a part each for every night held, the raid on Sunday, and what it leaves", async () => {
+    const db = fakeDb();
+    const now = at(NIGHT);
+    const put = (n: string, x: number, y: number, type = 'saw_blade', t = now) => giveBoss(db, who(n), { x, y, type }, t);
+    expect((await put('ann', 5, 5)).ok).toBe(false); // (not held tonight)
+    for (const n of ['ann', 'bob']) await play(db, n, run(NIGHT, good));
+    expect((await put('ann', 8, 8)).ok).toBe(false); // (the house)
+    expect((await put('ann', 5, 5, 'nuke')).ok).toBe(false);
+    const r = await put('ann', 5, 5);
+    expect(r).toMatchObject({ ok: true, boss: { week: 1, given: true, mine: 1, players: 1, parts: [{ x: 5, y: 5, type: 'saw_blade', n: 1, by: 'ann' }] } });
+    expect((await put('ann', 6, 6)).ok).toBe(false); // (one a night)
+    expect((await put('bob', 5, 5, 'wall')).ok).toBe(false); // (something else there)
+    expect((await put('bob', 5, 5)).boss!.parts).toMatchObject([{ n: 2, by: 'ann' }]);
+    expect((await boss(db, who('bob'), now)).raid).toBeNull();
+    // Sunday: it's closed, and it's come
+    const sunday = at(7);
+    expect((await put('bob', 4, 4, 'wall', sunday)).ok).toBe(false);
+    const raid = (await boss(db, who('bob'), sunday)).raid!;
+    expect(raid).toMatchObject({ week: 1, mine: 1, claimed: false, outcome: bossOutcome(1, raid.parts) });
+    expect(await claimBoss(db, who('bob'), sunday)).toBe(raid.outcome === 'won');
+    // (beaten: those who helped get what it leaves, and nobody else does)
+    await db.set('boss:1:out', 'won');
+    expect(await claimBoss(db, who('cat'), at(8))).toBe(false);
+    expect(await claimBoss(db, who('bob'), at(8))).toBe(true);
+    expect((await boss(db, who('bob'), at(8))).raid!.claimed).toBe(true);
+    const p = (await profile(db, 'BOB', at(8)))!;
+    expect(p).toMatchObject({ name: 'bob', skin: 'boss1', feats: { wins: 6, furthest: NIGHT, bosses: [1] } });
+    expect(badgesOf(p.feats)).toEqual(expect.arrayContaining(['first', 'boss']));
+    expect(await profile(db, 'nobody', at(8))).toBeNull();
   });
 
   describe('challenges between players', () => {

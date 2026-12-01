@@ -1,5 +1,7 @@
 // Request/response shapes shared by the client and the Devvit server.
 
+import type { Feats } from '../badges';
+import type { BossPart } from '../boss';
 import type { Run, RunResult } from '../run';
 
 export type ApiMode = 'mock' | 'reddit';
@@ -154,6 +156,51 @@ export interface BeatResponse {
   duel?: { won: boolean; streak: number };
 }
 
+/** A tile of the boss's field: the part there, how many went into it, and who put it down. */
+export interface BossTile extends BossPart {
+  by: string;
+}
+/** A boss's raid that's come, and what came of it. */
+export interface BossRaid {
+  week: number;
+  name: string;
+  parts: BossTile[];
+  players: number;
+  outcome: 'won' | 'lost';
+  /** How many parts the player put in, and whether they've had what it left. */
+  mine: number;
+  claimed: boolean;
+}
+/** GET /api/boss: the week's shared build. */
+export interface Boss {
+  ok: boolean;
+  week: number;
+  night: number;
+  raidNight: number;
+  name: string;
+  parts: BossTile[];
+  players: number;
+  mine: number;
+  /** The player's added theirs tonight. */
+  given: boolean;
+  raid: BossRaid | null;
+}
+/** POST /api/boss: added, or why not. */
+export interface BossGive {
+  ok: boolean;
+  reason?: string;
+  boss?: Boss;
+}
+/** GET /api/profile: a player, and all they've done. */
+export interface Profile {
+  ok: boolean;
+  name: string;
+  avatar?: string;
+  feats: Feats;
+  /** The house they show ('': the usual one). */
+  skin: string;
+}
+
 /** Someone to challenge: a player who's played (or is looked up), and whether they've held tonight. */
 export interface StreetRow {
   name: string;
@@ -163,6 +210,8 @@ export interface StreetRow {
   sent?: 'open' | 'won' | 'lost';
   /** Their Reddit avatar, if they have one. */
   avatar?: string;
+  /** What a boss left them, if they show it. */
+  skin?: string;
 }
 export interface Street {
   ok: boolean;

@@ -11,11 +11,12 @@ import type { CoachStep } from './coach';
 import type { Pick } from '@shared/build/draft';
 import { dayForNight, nightNumber, setVariant, variantOf } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
+import { bossBuild, bossDay } from '@shared/boss';
 import { HOUSE_FIXED } from '@shared/build/home';
 import { RUN_VERSION, type Run, type RunInput, playRun, playerDay } from '@shared/run';
 import { MAX_LEVEL } from '@shared/unlocks';
 import type { Near } from '@shared/near';
-import type { BeatResponse, Duels, InitResponse, SavedRun, Standing, VoteInfo } from '@shared/types/api';
+import type { BeatResponse, Duels, InitResponse, SavedRun, Standing, VoteInfo, Boss, BossRaid } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import { type ApiClient, createApi, local } from './api';
@@ -107,6 +108,8 @@ export interface Actions {
   cancelHouse(): void;
   /** Pick the house's tile (or another, if it's down). */
   askHouse(): void;
+  /** Watch the boss's raid. */
+  watchBoss(r: BossRaid): void;
   /** Raid: switch a part on (a battery). */
   activate(partId: number): void;
   /** Skip the rest of the opening. */
@@ -269,6 +272,12 @@ function createSession() {
     duels: new Obs<Duels | null>(null),
     /** A challenge's been won: the streak it makes, and who lost (held: they couldn't beat the player's build). */
     duelUp: new Obs<{ to: number; who: string; held: boolean } | null>(null),
+    /** The week's boss: its field, whether that's open, and one that's just been seen fall (or not). */
+    boss: new Obs<Boss | null>(null),
+    bossOpen: new Obs(false),
+    bossDone: new Obs<BossRaid | null>(null),
+    /** Whose yard is open ('': the player's own; null: none). */
+    yard: new Obs<string | null>(null),
     /** The parts page is open. */
     partsOpen: new Obs(false),
     /** The list of builds to watch is open. */
@@ -343,6 +352,17 @@ function createSession() {
     get mustPlace(): boolean {
       return mode === 'demo' && clock.left.value <= 0;
     },
+    /** The boss's raid, ready to be watched. */
+    loadBoss(r: BossRaid): void {
+      this.loadNight(this.tonight, bossDay(r.week, r.parts), true);
+      store.load(bossBuild(r.parts));
+      const build = bossBuild(r.parts);
+      this.watching.set({ id: 'boss', by: 'Everyone', run: { ...this.runOf([]), build }, result: { outcome: r.outcome, killed: 0, spawned: 0, seconds: 0, size: 0, breach: null } });
+      this.bossRaid = r;
+    },
+    bossRaid: null as BossRaid | null,
+    /** They've been asked for a part this visit. */
+    bossAsked: false,
     mode,
     /** Tonight's number (1 on the first night). */
     night,
@@ -478,6 +498,7 @@ function createSession() {
       sandboxSpawn: noop,
       cancelHouse: noop,
       askHouse: noop,
+      watchBoss: noop,
       activate: noop,
       skipOpening: noop,
       hoverAt: noop,

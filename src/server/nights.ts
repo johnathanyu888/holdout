@@ -7,7 +7,7 @@ import { dayForNight, leadsFor, nightNumber, setVariant } from '../shared/demo/d
 import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
 import { isImproved, targetOf } from '../shared/challenge';
 import { levelOf } from '../shared/unlocks';
-import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem } from '../shared/types/api';
+import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem, Profile } from '../shared/types/api';
 
 /** The part of Redis this uses. */
 export interface Store {
@@ -108,6 +108,36 @@ export async function standing(db: Store, userId: string, now: number): Promise<
   };
 }
 
+/** A player and all they've done, by name (null: nobody's played by it). */
+export async function profile(db: Store, name: string, now: number): Promise<Profile | null> {
+  const id = await db.hGet('ids', name.toLowerCase().replace(/^u\//, ''));
+  if (!id) return null;
+  const u = await db.hGetAll(userKey(id));
+  const night = nightNumber(now);
+  const last = Number(u.last ?? 0);
+  const streak = Number(u.streak ?? 0);
+  return {
+    ok: true,
+    name: (await db.hGet('names', id)) ?? name,
+    skin: u.skin ?? '',
+    feats: {
+      wins: Number(u.wins ?? 0),
+      streak: last >= night - 1 ? streak : 0,
+      best: Math.max(streak, Number(u.best ?? 0)),
+      stars: Number(u.stars ?? 0),
+      furthest: last,
+      level: levelIn(u),
+      duelsWon: Number(u.dw ?? 0),
+      duelsLost: Number(u.dl ?? 0),
+      duelStreak: Number(u.ds ?? 0),
+      duelBest: Math.max(Number(u.ds ?? 0), Number(u.dbest ?? 0)),
+      bosses: Object.keys(u)
+        .filter((f) => /^boss\d+$/.test(f))
+        .map((f) => Number(f.slice(4))),
+    },
+  };
+}
+
 /** A night held: its stars (the most of any try), and the streak. */
 async function held(db: Store, userId: string, night: number, stars: number): Promise<void> {
   const key = userKey(userId);
@@ -123,6 +153,7 @@ async function held(db: Store, userId: string, night: number, stars: number): Pr
   if (night > last) {
     set.streak = String(last === night - 1 ? Number(u.streak ?? 0) + 1 : 1);
     set.last = String(night);
+    if (Number(set.streak) > Number(u.best ?? 0)) set.best = set.streak;
   }
   if (Object.keys(set).length) await db.hSet(key, set);
   // (the older nights' own stars are in the total)

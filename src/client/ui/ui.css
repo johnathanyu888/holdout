@@ -10413,3 +10413,832 @@ body {
 .offer-live b .kind-tag {
   display: none;
 }
+
+/* ==== the draft: one part at a time, big ================================================================== */
+#ui .card.briefing.stage-picks {
+  width: min(440px, 100%);
+  padding: 20px;
+}
+.draft2 {
+  display: flex;
+  flex-direction: column;
+}
+.d2-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.d2-steps i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.13);
+}
+.d2-steps .done { background: #8fe89d; }
+.d2-steps .now { background: #f2b544; }
+#ui .draft2 h1 {
+  margin: 0 0 16px;
+  font-size: clamp(24px, 7vw, 28px);
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: left;
+}
+.d2-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#ui .d2-tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 92px;
+  padding: 10px 4px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: #222a33;
+  color: #f4f1ea;
+  font: inherit;
+  cursor: pointer;
+  transition: background 160ms, border-color 160ms, color 160ms;
+}
+#ui .d2-tabs button.on {
+  border-color: #0d1116;
+  background: #f2b544;
+  color: #25282c;
+}
+#ui .d2-tabs img {
+  width: 44px;
+  height: 44px;
+}
+.d2-tabs span {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+}
+.d2-show {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: d2-in 220ms ease-out;
+}
+@keyframes d2-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.d2-show .mini-lawn,
+.d2-show .offer-walls {
+  box-sizing: border-box;
+  width: 100%;
+}
+.d2-words {
+  min-height: 124px;
+}
+.d2-words b {
+  display: block;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+#ui .d2-words p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.82);
+}
+.d2-words dl {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+}
+.d2-words dl div {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.d2-words dt {
+  flex: 0 0 84px;
+  font-weight: 700;
+  color: #8fc7ff;
+}
+.d2-words dd {
+  margin: 0;
+  font-weight: 700;
+}
+#ui .draft2 .big-btn {
+  width: 100%;
+  margin: 16px 0 0;
+}
+#ui .draft2 .draft-auto {
+  align-self: center;
+  margin: 12px 0 0;
+  padding: 4px 10px;
+}
+.draft2.taken .d2-show {
+  opacity: 0.4;
+  transition: opacity 160ms;
+}
+@media (min-width: 700px) and (min-height: 521px) {
+  #ui .card.briefing.stage-picks {
+    width: 480px;
+    padding: 26px;
+  }
+}
+/* a phone on its side: the lawn on the left, its words on the right */
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .card.briefing.stage-picks {
+    width: min(700px, 100%);
+    padding: 12px 18px;
+  }
+  .d2-steps { margin-bottom: 8px; }
+  #ui .draft2 h1 {
+    margin-bottom: 8px;
+    font-size: 21px;
+  }
+  .d2-tabs { margin-bottom: 8px; }
+  #ui .d2-tabs button {
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 5px 8px;
+  }
+  #ui .d2-tabs img {
+    width: 28px;
+    height: 28px;
+  }
+  .d2-show {
+    flex-direction: row;
+    align-items: center;
+  }
+  .d2-show .mini-lawn,
+  .d2-show .offer-walls {
+    flex: none;
+    width: 46%;
+  }
+  .d2-words { min-height: 0; }
+  #ui .draft2 .big-btn {
+    margin-top: 8px;
+    padding: 8px;
+  }
+  #ui .draft2 .draft-auto { margin-top: 4px; }
+}
+
+/* ==== the briefing's last card: a clean list =============================================================== */
+#ui .card.briefing.stage-zombie {
+  width: min(440px, 100%);
+}
+#ui .stage-zombie .yard-hero {
+  margin-bottom: 0;
+}
+#ui .stage-zombie .b4-strip {
+  margin: 0 -26px;
+  padding: 11px 26px;
+  background: rgba(141, 108, 255, 0.2);
+  color: #d9c8ff;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+.b4-strip b {
+  margin-right: 6px;
+  font-weight: 900;
+  color: #fff;
+}
+.b4-facts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.b4-facts span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+#ui .b4-facts svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+.b4-facts .goal {
+  color: #ffdf85;
+}
+.b4-zombies > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 2px solid rgba(255, 255, 255, 0.08);
+}
+#ui .b4-zombies img {
+  flex: none;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--yard, #3f6a33);
+}
+#ui .b4-zombies p {
+  margin: 0;
+  text-align: left;
+}
+.b4-zombies b {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.b4-zombies span {
+  font-size: 14px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.72);
+}
+.place-canyon { --yard: #8f5535; }
+.place-snow { --yard: #6f8ea8; }
+.place-orchard { --yard: #96742f; }
+.place-graveyard { --yard: #4c5f58; }
+.place-swamp { --yard: #55653a; }
+.place-blight { --yard: #5d4a72; }
+#ui .stage-zombie .big-btn {
+  margin-top: 14px;
+}
+#ui .stage-zombie .brief-auto {
+  margin-top: 14px;
+}
+@media (max-width: 520px) {
+  #ui .stage-zombie .yard-hero,
+  #ui .stage-zombie .b4-strip {
+    margin-left: -20px;
+    margin-right: -20px;
+  }
+  #ui .stage-zombie .b4-strip {
+    padding: 10px 20px;
+  }
+  #ui .card.briefing.stage-zombie {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .b4-facts { padding: 8px 0; }
+  .b4-zombies > div { padding: 5px 0; }
+  #ui .b4-zombies img {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+/* ---- under the briefing: one quiet row ------------------------------------------------------------------- */
+#ui .brief-links {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+#ui .brief-links .last-night {
+  flex: 0 1 auto;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 13px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#ui .brief-links .last-night svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 520px) {
+  #ui .card.briefing.stage-picks {
+    padding: 18px 18px 14px;
+  }
+  .d2-steps { margin-bottom: 13px; }
+  #ui .draft2 h1 { margin-bottom: 13px; }
+  #ui .d2-tabs button {
+    min-height: 80px;
+    gap: 5px;
+    padding: 8px 4px;
+  }
+  #ui .d2-tabs img {
+    width: 36px;
+    height: 36px;
+  }
+  .d2-tabs { margin-bottom: 10px; }
+  .d2-show { gap: 11px; }
+  .d2-words { min-height: 106px; }
+  .d2-words dl { margin-top: 7px; }
+  #ui .draft2 .big-btn {
+    margin-top: 10px;
+    min-height: 46px;
+    padding: 9px;
+  }
+  #ui .draft2 .draft-auto { margin-top: 8px; }
+  #ui .stage-zombie .yard-hero .ability-demo { height: 124px; }
+  .b4-facts { padding: 12px 0; }
+  .b4-zombies > div { padding: 7px 0; }
+  #ui .b4-zombies img {
+    width: 44px;
+    height: 44px;
+  }
+  #ui .stage-zombie .big-btn { margin-top: 10px; }
+  #ui .stage-zombie .brief-auto { margin-top: 10px; }
+}
+
+/* ==== the week's boss ======================================================================================= */
+#ui .card.boss {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: 100%;
+  padding: 18px;
+  overflow: hidden;
+}
+.boss-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 14px;
+}
+#ui .boss-head > img {
+  flex: none;
+  box-sizing: border-box;
+  width: 54px;
+  height: 54px;
+  padding: 4px;
+  border-radius: 15px;
+  background: radial-gradient(circle at 50% 45%, #7c2c22, #2a1010 80%);
+}
+.boss-head > div {
+  flex: 1;
+  min-width: 0;
+}
+#ui .boss-head h1 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: left;
+}
+.boss-head span {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffb09a;
+}
+#ui .boss-head .watch-x {
+  position: static;
+  align-self: flex-start;
+}
+.boss-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.boss-field {
+  display: block;
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 3px solid #0d1116;
+  border-radius: 14px;
+  touch-action: none;
+  cursor: pointer;
+}
+.boss-side {
+  display: flex;
+  flex-direction: column;
+}
+#ui .boss-tell {
+  min-height: 20px;
+  margin: 11px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.78);
+}
+.boss-offers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-bottom: 14px;
+}
+#ui .boss-offers button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 4px 8px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: #222a33;
+  color: #f4f1ea;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+#ui .boss-offers button.on {
+  border-color: #ffd34d;
+  background: #2d2b1d;
+}
+#ui .boss-offers img {
+  width: 38px;
+  height: 38px;
+}
+#ui .boss-side .big-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+}
+#ui .boss-side .big-btn svg {
+  width: 18px;
+  height: 18px;
+}
+#ui .boss-note {
+  margin: 0 0 2px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+#ui .boss-last {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 12px 0 0;
+  padding: 11px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(242, 181, 68, 0.16);
+  color: #ffdf85;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+#ui .boss-last svg {
+  width: 15px;
+  height: 15px;
+}
+#ui .bf-round.boss {
+  position: relative;
+}
+#ui .bf-round.boss img {
+  width: 34px;
+  height: 34px;
+}
+.bf-round.boss i {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 15px;
+  height: 15px;
+  border: 2px solid #0d1116;
+  border-radius: 50%;
+  background: #e0483a;
+  animation: waiting-badge 1.5s ease-in-out infinite;
+}
+#ui .bf-round.me {
+  padding: 0;
+}
+#ui .bf-round.me .face {
+  width: 38px;
+  height: 38px;
+  border-width: 2px;
+}
+.boss-done {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(5, 7, 12, 0.95);
+  text-align: center;
+  pointer-events: auto;
+  animation: fade-in 360ms ease-out;
+}
+.boss-prize {
+  display: grid;
+  place-items: center;
+  width: min(210px, 34vh);
+  aspect-ratio: 1;
+  margin-bottom: 14px;
+  border-radius: 50%;
+}
+.boss-prize.won {
+  background: radial-gradient(circle, rgba(255, 190, 80, 0.5), rgba(255, 190, 80, 0) 68%);
+  animation: prize-glow 2.4s ease-in-out infinite;
+}
+@keyframes prize-glow {
+  50% { transform: scale(1.07); }
+}
+#ui .boss-prize img {
+  width: 62%;
+  height: 62%;
+}
+.skin-boss {
+  filter: sepia(1) saturate(3.4) hue-rotate(-32deg) brightness(0.82) drop-shadow(0 0 12px rgba(255, 120, 70, 0.75));
+}
+#ui .boss-done h1 {
+  margin: 0;
+  font-size: clamp(26px, 8vw, 34px);
+  font-weight: 900;
+  line-height: 1.1;
+}
+#ui .boss-done p {
+  max-width: 320px;
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.8);
+}
+.boss-gets {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 24px;
+}
+.boss-gets b {
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffd34d;
+}
+.boss-gets span {
+  font-size: 14.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+#ui .boss-done .big-btn {
+  width: min(300px, 100%);
+  margin: 28px 0 0;
+}
+#ui .boss-done .retry-link {
+  margin-top: 14px;
+}
+
+/* ==== a player's yard ======================================================================================== */
+.yard-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: 100%;
+  border: 3px solid #0d1116;
+  border-radius: 22px;
+  background: #14181d;
+  overflow: hidden;
+  pointer-events: auto;
+}
+#ui .yard-card .watch-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  background: rgba(13, 17, 22, 0.72);
+}
+#ui .yard-wait {
+  margin: 0;
+  padding: 120px 24px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+.yard-lawn {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 240, 180, 0.16), rgba(0, 0, 0, 0.22) 75%), repeating-conic-gradient(#4f7f35 0 25%, #588a3c 0 50%) 0 0 / 12.5% 12.5%;
+}
+#ui .yard-house {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  height: auto;
+  transform: translate(-50%, -50%);
+}
+#ui .yard-badge {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 17.5%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 3px solid #0d1116;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.28), 0 4px 0 rgba(13, 17, 22, 0.55);
+  translate: -50% -50%;
+  cursor: pointer;
+  animation: badge-in 380ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes badge-in {
+  from { opacity: 0; transform: scale(0.3); }
+}
+#ui .yard-badge img {
+  width: 66%;
+  height: 66%;
+}
+#ui .yard-badge.off {
+  background: rgba(13, 17, 22, 0.5);
+  box-shadow: none;
+}
+#ui .yard-badge.off img {
+  filter: brightness(0);
+  opacity: 0.4;
+}
+#ui .yard-badge.on {
+  border-color: #ffd34d;
+}
+.yard-foot {
+  flex: none;
+  padding: 16px 18px 18px;
+}
+.yard-who {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 16px;
+}
+.yard-who .face {
+  flex: none;
+  width: 50px;
+  height: 50px;
+}
+.yard-who > div {
+  min-width: 0;
+}
+.yard-who b {
+  display: block;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+}
+.yard-who span {
+  display: block;
+  min-height: 19px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.72);
+}
+.yard-who .face {
+  display: block;
+}
+.yard-who em {
+  font-style: normal;
+  font-weight: 800;
+  color: #ffd98a;
+}
+.yard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.yard-stats div {
+  padding: 0 4px;
+  text-align: center;
+}
+.yard-stats div + div {
+  border-left: 2px solid rgba(255, 255, 255, 0.1);
+}
+.yard-stats b {
+  display: block;
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.yard-stats span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.66);
+}
+#ui .foot-yard {
+  margin: 3px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8fc7ff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .card.boss {
+    width: min(680px, 100%);
+    padding: 12px 16px;
+  }
+  .boss-head { margin-bottom: 8px; }
+  #ui .boss-head > img {
+    width: 40px;
+    height: 40px;
+  }
+  .boss-body {
+    flex-direction: row;
+    gap: 18px;
+  }
+  .boss-field {
+    width: min(48%, calc(100vh - 110px));
+    align-self: flex-start;
+  }
+  .boss-side {
+    flex: 1;
+    justify-content: center;
+  }
+  .yard-card {
+    flex-direction: row;
+    width: min(640px, 100%);
+    height: 100%;
+  }
+  .yard-lawn {
+    flex: none;
+    height: 100%;
+  }
+  .yard-foot {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .yard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 0;
+  }
+  .yard-stats div:nth-child(3) { border-left: 0; }
+  .boss-prize { margin-bottom: 4px; }
+  #ui .boss-done .big-btn { margin-top: 14px; }
+  .boss-gets { margin-top: 10px; }
+}
+
+/* (someone who helped bring down a boss) */
+#ui .face.boss-ring,
+#ui .street-row .face.boss-ring {
+  border-color: #e8553a;
+  box-shadow: 0 0 0 3px #ffb84d, 0 0 16px rgba(255, 120, 70, 0.65);
+}
+#ui .card.street .street-foot .fight-saw {
+  gap: 9px;
+  padding: 6px 14px 6px 9px;
+}
+#ui .card.street .street-foot .fs-text b {
+  font-size: 22px;
+}
+#ui .card.street .street-foot .fs-saw {
+  width: 40px;
+  height: 40px;
+}
+@media (min-width: 700px) and (min-height: 521px) and (max-height: 860px) {
+  #ui .card.briefing.stage-picks {
+    width: 430px;
+    padding: 20px 22px 16px;
+  }
+  .d2-steps { margin-bottom: 13px; }
+  #ui .draft2 h1 { margin-bottom: 13px; }
+  #ui .d2-tabs button {
+    min-height: 78px;
+    padding: 8px 4px;
+  }
+  #ui .d2-tabs img {
+    width: 38px;
+    height: 38px;
+  }
+  .d2-show { gap: 11px; }
+  .d2-words { min-height: 108px; }
+  #ui .draft2 .big-btn { margin-top: 11px; }
+  #ui .draft2 .draft-auto { margin-top: 9px; }
+}

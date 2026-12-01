@@ -44,7 +44,7 @@ const put = (db: Store, d: Duel, now: number) => db.set(duelKey(d.id), JSON.stri
 async function score(db: Store, userId: string, won: boolean): Promise<number> {
   const u = await db.hGetAll(userKey(userId));
   const streak = won ? Number(u.ds ?? 0) + 1 : 0;
-  await db.hSet(userKey(userId), { ds: String(streak), ...(won ? { dw: String(Number(u.dw ?? 0) + 1) } : { dl: String(Number(u.dl ?? 0) + 1) }) });
+  await db.hSet(userKey(userId), { ds: String(streak), ...(streak > Number(u.dbest ?? 0) ? { dbest: String(streak) } : {}), ...(won ? { dw: String(Number(u.dw ?? 0) + 1) } : { dl: String(Number(u.dl ?? 0) + 1) }) });
   return streak;
 }
 
@@ -108,8 +108,8 @@ export async function street(db: Store, who: Player, q: string, now: number): Pr
   const sent = await db.hGetAll(sentKey(night, who.id));
   const rows = await Promise.all(
     [...ids].slice(0, SHOWN).map(async (id): Promise<StreetRow | null> => {
-      const [name, size, d] = await Promise.all([db.hGet('names', id), sizeOf(db, id, night), sent[id] ? load(db, sent[id] as string) : null]);
-      return name ? { name, held: size !== null, ...(size !== null ? { size } : {}), ...(d ? { sent: d.state === 'open' ? ('open' as const) : d.state === 'lost' ? ('won' as const) : ('lost' as const) } : {}) } : null;
+      const [name, size, d, skin] = await Promise.all([db.hGet('names', id), sizeOf(db, id, night), sent[id] ? load(db, sent[id] as string) : null, db.hGet(userKey(id), 'skin')]);
+      return name ? { name, held: size !== null, ...(skin ? { skin } : {}), ...(size !== null ? { size } : {}), ...(d ? { sent: d.state === 'open' ? ('open' as const) : d.state === 'lost' ? ('won' as const) : ('lost' as const) } : {}) } : null;
     }),
   );
   return { ok: true, rows: rows.filter((r): r is StreetRow => !!r).sort((a, b) => Number(b.held) - Number(a.held)) };

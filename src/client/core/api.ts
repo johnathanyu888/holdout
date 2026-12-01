@@ -6,7 +6,7 @@ import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
 import { isImproved, targetOf } from '@shared/challenge';
 import { levelOf } from '@shared/unlocks';
-import type { ApiMode, BeatResponse, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
+import type { ApiMode, BeatResponse, Boss, BossGive, BossTile, Profile, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
@@ -35,6 +35,12 @@ export interface ApiClient {
   seenDuels(ids: string[]): Promise<void>;
   /** Not now, to a challenge: it isn't put to them again. */
   laterDuel(id: string): Promise<void>;
+  /** The week's boss and its field (null: it didn't load), adding a part to it, and taking what it leaves. */
+  boss(): Promise<Boss | null>;
+  giveBoss(x: number, y: number, type: string): Promise<BossGive>;
+  claimBoss(): Promise<void>;
+  /** A player and all they've done (no name: this one). */
+  profile(name?: string): Promise<Profile | null>;
   /** Votes for who leads tomorrow (null: it didn't take). */
   vote(choice: number): Promise<VoteInfo | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
@@ -134,6 +140,36 @@ class RedditApi implements ApiClient {
 
   async laterDuel(id: string): Promise<void> {
     await postJson('/api/duels/seen', { later: id }).catch(() => {});
+  }
+
+  async boss(): Promise<Boss | null> {
+    try {
+      const res = await fetch('/api/boss', { headers: { accept: 'application/json' } });
+      return res.ok ? ((await res.json()) as Boss) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async giveBoss(x: number, y: number, type: string): Promise<BossGive> {
+    try {
+      return (await (await postJson('/api/boss', { x, y, type })).json()) as BossGive;
+    } catch {
+      return { ok: false, reason: LOST };
+    }
+  }
+
+  async claimBoss(): Promise<void> {
+    await postJson('/api/boss/claim', {}).catch(() => {});
+  }
+
+  async profile(name?: string): Promise<Profile | null> {
+    try {
+      const res = await fetch(`/api/profile${name ? `?name=${encodeURIComponent(name)}` : ''}`, { headers: { accept: 'application/json' } });
+      return res.ok ? ((await res.json()) as Profile) : null;
+    } catch {
+      return null;
+    }
   }
 
   async mourned(): Promise<void> {
@@ -282,7 +318,7 @@ class MockApi implements ApiClient {
   private sent = new Map<string, 'open' | 'won' | 'lost'>();
   async street(q: string): Promise<Street> {
     const all = ['wire_wren', 'night_owl', 'boltz', 'saw_smith', 'grim_pete', 'lever_lou', 'spike_lee', 'mossy', 'tess_la', 'barbwire_bob', 'lumen', 'old_gus'];
-    const rows = all.map((name, i) => ({ name, held: ![2, 4, 7, 10].includes(i), size: 36 + ((i * 7) % 19), ...(this.sent.has(name) ? { sent: this.sent.get(name) as 'open' } : {}) }));
+    const rows = all.map((name, i) => ({ name, held: ![2, 4, 7, 10].includes(i), size: 36 + ((i * 7) % 19), ...(i % 5 === 1 ? { skin: 'boss1' } : {}), ...(this.sent.has(name) ? { sent: this.sent.get(name) as 'open' } : {}) }));
     const find = q.trim().toLowerCase().replace(/^u\//, '');
     return { ok: true, rows: rows.filter((r) => r.name.startsWith(find)).sort((a, b) => Number(b.held) - Number(a.held)) };
   }
@@ -310,6 +346,66 @@ class MockApi implements ApiClient {
     }
     const later = local.load<string[]>('not-now') ?? [];
     return { ...this.record, open: this.record.open.map((d) => (later.includes(d.id) ? { ...d, later: true } : d)) };
+  }
+
+  // (a field made up as a crowd would leave it, with the player's own kept in this browser; ?boss=raid: it's come)
+  async boss(): Promise<Boss | null> {
+    const { bossName, bossOutcome, bossSkin, crowd, isRaidNight, raidNight, weekOf } = await import('@shared/boss');
+    const night = nightNumber(Date.now());
+    const week = weekOf(night);
+    let seed = week * 7919;
+    const names = ['wire_wren', 'night_owl', 'saw_smith', 'tess_la', 'old_gus', 'lever_lou'];
+    const parts: BossTile[] = crowd(90, () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)).map((p, i) => ({ ...p, by: names[i % names.length] as string }));
+    const mine = (local.load<{ week: number; night: number; x: number; y: number; type: string }[]>('boss') ?? []).filter((m) => m.week === week);
+    for (const m of mine) {
+      const there = parts.find((p) => p.x === m.x && p.y === m.y);
+      if (there) there.n++;
+      else parts.push({ x: m.x, y: m.y, type: m.type, n: 1, by: 'mock-user' });
+    }
+    const come = isRaidNight(night) || new URLSearchParams(location.search).get('boss') === 'raid';
+    const claimed = (local.load<string[]>('skins') ?? []).includes(bossSkin(week));
+    return {
+      ok: true,
+      week,
+      night,
+      raidNight: raidNight(week),
+      name: bossName(week),
+      parts,
+      players: 47 + (mine.length ? 1 : 0),
+      mine: mine.length,
+      given: mine.some((m) => m.night === night),
+      raid: come ? { week, name: bossName(week), parts, players: 48, outcome: bossOutcome(week, parts), mine: Math.max(1, mine.length), claimed } : null,
+    };
+  }
+
+  async giveBoss(x: number, y: number, type: string): Promise<BossGive> {
+    const { bossSpot, weekOf } = await import('@shared/boss');
+    const night = nightNumber(Date.now());
+    const b = (await this.boss()) as Boss;
+    if (!this.me.won) return { ok: false, reason: 'Hold tonight first.' };
+    if (b.given) return { ok: false, reason: "You've added yours tonight." };
+    if (!bossSpot(b.parts, x, y, type)) return { ok: false, reason: 'Something else is there. Pick another tile.' };
+    local.save('boss', [...(local.load<unknown[]>('boss') ?? []), { week: weekOf(night), night, x, y, type }]);
+    return { ok: true, boss: (await this.boss()) as Boss };
+  }
+
+  async claimBoss(): Promise<void> {
+    const { bossSkin, weekOf } = await import('@shared/boss');
+    local.save('skins', [...new Set([...(local.load<string[]>('skins') ?? []), bossSkin(weekOf(nightNumber(Date.now())))])]);
+  }
+
+  async profile(name?: string): Promise<Profile | null> {
+    const own = !name || name === 'mock-user';
+    const skins = local.load<string[]>('skins') ?? [];
+    if (own)
+      return {
+        ok: true,
+        name: 'mock-user',
+        skin: skins[skins.length - 1] ?? '',
+        feats: { wins: this.me.wins, streak: this.me.streak, best: Math.max(3, this.me.streak), stars: this.me.stars, furthest: this.me.won ? nightNumber(Date.now()) : 0, level: this.me.level, duelsWon: this.record.won, duelsLost: this.record.lost, duelStreak: this.record.streak, duelBest: this.record.streak, bosses: skins.map((s) => Number(s.slice(4))) },
+      };
+    const k = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
+    return { ok: true, name, skin: k % 3 ? '' : 'boss1', feats: { wins: k % 9, streak: k % 5, best: (k % 5) + 2, stars: k % 19, furthest: 1 + (k % 2), level: k % 6, duelsWon: k % 7, duelsLost: k % 4, duelStreak: k % 4, duelBest: k % 5, bosses: k % 3 ? [] : [1] } };
   }
 
   async laterDuel(id: string): Promise<void> {

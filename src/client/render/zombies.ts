@@ -22,7 +22,7 @@ const JAWS = 54;
 /** Radians of walk cycle per world px walked. */
 const STRIDE = 0.11;
 /** How big each kind draws (a shambler is 1). */
-const SIZE: Record<string, number> = { sprinter: 0.95, brute: 1.28, bloater: 1.18, crawler: 0.68, brood: 1.12, riot: 1.08 };
+const SIZE: Record<string, number> = { colossus: 2.1, sprinter: 0.95, brute: 1.28, bloater: 1.18, crawler: 0.68, brood: 1.12, riot: 1.08 };
 const SHADOW_KEY = 'zombie-shadow';
 const HP_TRACK_KEY = 'zombie-hp-track';
 const HP_FILL_KEY = 'zombie-hp-fill';

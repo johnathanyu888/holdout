@@ -54,6 +54,20 @@ export const IconClose = () => (
   </svg>
 );
 /** Two saws, crossed. */
+export const IconSkull = () => (
+  <svg viewBox="0 0 24 24" fill="currentColor">
+    <path
+      fill-rule="evenodd"
+      d="M12 2a9 9 0 0 0-9 9c0 3.4 1.9 5.4 4 6.6V21h3v-2h1.200v2h1.600v-2H14v2h3v-3.400c2.100-1.200 4-3.200 4-6.600a9 9 0 0 0-9-9ZM8.600 13.700a2.200 2.200 0 1 1 0-4.400 2.200 2.200 0 0 1 0 4.400Zm6.800 0a2.200 2.200 0 1 1 0-4.400 2.200 2.200 0 0 1 0 4.400Z"
+    />
+  </svg>
+);
+export const IconClockFace = () => (
+  <svg viewBox="0 0 24 24" {...S}>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 8.500V13l3 2M9.500 2.500h5" />
+  </svg>
+);
 export const IconDuel = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M4 4 L14.5 14.5 M20 4 L9.5 14.5 M12.6 17.4 L17.4 12.6 M6.6 12.6 L11.4 17.4 M15.6 15.6 L20 20 M8.4 15.6 L4 20" />
