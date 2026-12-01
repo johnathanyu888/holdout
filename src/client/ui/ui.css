@@ -3298,18 +3298,6 @@ body {
   justify-content: center;
   padding-bottom: 18vh;
 }
-.opening-line {
-  padding: 10px 18px;
-  border-radius: 10px;
-  background: rgba(6, 9, 14, 0.55);
-  font-size: clamp(18px, 4.6vw, 26px);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-style: italic;
-  color: #f3efe6;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
-  animation: caption 1800ms ease both;
-}
 @keyframes caption {
   0% { opacity: 0; transform: translateY(8px); letter-spacing: 0.12em; }
   20% { opacity: 1; transform: none; letter-spacing: 0.04em; }
@@ -7987,38 +7975,6 @@ body {
 }
 
 /* ---- the opening's one line ------------------------------------------------------------------- */
-.opening-line {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  pointer-events: auto;
-  cursor: pointer;
-}
-.opening-line p {
-  margin: 0;
-  font-size: clamp(20px, 6vw, 34px);
-  font-weight: 800;
-  line-height: 1.25;
-  text-align: center;
-  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.9);
-  animation: opening-line 3.6s ease both;
-}
-.opening-line b {
-  display: block;
-  color: #ffd34d;
-  animation: opening-second 3.6s ease both;
-}
-@keyframes opening-line {
-  0%, 8% { opacity: 0; transform: translateY(8px); }
-  22%, 88% { opacity: 1; transform: none; }
-  100% { opacity: 0; }
-}
-@keyframes opening-second {
-  0%, 36% { opacity: 0; }
-  48%, 100% { opacity: 1; }
-}
 
 /* ---- tonight's quirk, and last night's best build --------------------------------------------- */
 .yard-chips .quirk {
@@ -8509,148 +8465,6 @@ body {
 }
 
 /* ---- builds to watch: a wanted poster each ------------------------------------------------------- */
-.reel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: min(420px, 100%);
-  max-height: 100%;
-  min-height: 0;
-}
-.reel .poster {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 0 1 auto;
-  min-height: 0;
-  width: 100%;
-  padding: 14px 16px 15px;
-  border-radius: 3px;
-  background:
-    radial-gradient(circle at 14% 88%, rgba(120, 88, 36, 0.28), transparent 42%),
-    radial-gradient(circle at 90% 8%, rgba(120, 88, 36, 0.26), transparent 40%),
-    linear-gradient(#f1e6ca, #e7d8b2);
-  color: #2d2618;
-  text-align: center;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
-  transform: rotate(-0.8deg);
-  touch-action: pan-y;
-  user-select: none;
-  animation: poster-in 420ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
-}
-.reel .poster::before,
-.reel .poster::after {
-  content: '';
-  position: absolute;
-  top: 10px;
-  width: 11px;
-  height: 11px;
-  border: 2px solid #25282c;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #c9d0d8, #6b7580 60%);
-}
-.reel .poster::before { left: 11px; }
-.reel .poster::after { right: 11px; }
-@keyframes poster-in {
-  from { opacity: 0; transform: rotate(-5deg) scale(1.15); }
-}
-#ui .reel .poster h1 {
-  margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(32px, 11vw, 46px);
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.07em;
-  color: #2d2618;
-}
-.poster-who {
-  margin: 4px 0 9px;
-  font-size: 17px;
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-.poster-pic {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 130px;
-  width: 100%;
-  aspect-ratio: 1;
-  border: 4px solid #2d2618;
-  background: #3a4030;
-  overflow: hidden;
-}
-.poster-pic::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 26px rgba(45, 38, 24, 0.55);
-  pointer-events: none;
-}
-.build-map {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.reel-tag {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 5px 9px;
-  border-radius: 7px;
-  background: rgba(10, 13, 17, 0.82);
-  color: #ffd34d;
-  font-size: 12.5px;
-  font-weight: 400;
-}
-.poster-big {
-  margin: 9px 0 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 24px;
-  font-weight: 900;
-  line-height: 1.1;
-  color: #a33a2c;
-}
-.poster-line {
-  margin: 3px 0 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-#ui .reel > .watch-x {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  z-index: 3;
-  background: rgba(10, 13, 17, 0.92);
-}
-#ui .reel-arrow {
-  position: absolute;
-  top: 42%;
-  z-index: 2;
-  width: 40px;
-  height: 46px;
-  border: 0;
-  border-radius: 11px;
-  background: rgba(10, 13, 17, 0.8);
-  color: #fff;
-  font: inherit;
-  font-size: 28px;
-  line-height: 1;
-  cursor: pointer;
-}
-.reel-arrow.left { left: -6px; }
-.reel-arrow.right { right: -6px; }
-.reel-btns {
-  display: flex;
-  flex: none;
-  gap: 10px;
-  width: 100%;
-  margin-top: 18px;
-}
 #ui .reel-watch {
   flex: 0 0 34%;
   border: 0;
@@ -8661,17 +8475,6 @@ body {
   font-size: 17px;
   font-weight: 800;
   cursor: pointer;
-}
-.reel-foot {
-  min-height: 16px;
-  margin: 10px 0 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.65);
-}
-.poster-line b {
-  font-weight: 900;
 }
 
 /* the dare: red, breathing, and it can't sit still */
@@ -9074,57 +8877,9 @@ body {
 
 /* a phone on its side */
 @media (max-height: 520px) and (min-width: 560px) {
-  .reel {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0 22px;
-    width: min(700px, 100%);
-  }
-  .reel .poster {
-    width: min(390px, 58%);
-    max-height: calc(100vh - 26px);
-    padding: 9px 14px 10px;
-  }
-  .poster-pic {
-    aspect-ratio: auto;
-    min-height: 110px;
-  }
-  #ui .reel .poster h1 {
-    font-size: 25px;
-  }
-  .poster-who {
-    margin: 1px 0 5px;
-    font-size: 14px;
-  }
-  .poster-big {
-    margin-top: 5px;
-    font-size: 19px;
-  }
-  .poster-line {
-    font-size: 12px;
-  }
-  .reel-btns {
-    flex-direction: column;
-    flex: 0 1 220px;
-    margin: 0;
-    align-self: center;
-  }
-  #ui .reel-btns .dare {
-    flex: none;
-  }
   #ui .reel-watch {
     flex: none;
     min-height: 48px;
-  }
-  #ui .reel-arrow.right {
-    right: auto;
-    left: calc(58% - 30px);
-  }
-  .reel-foot {
-    position: absolute;
-    right: 20px;
-    bottom: 12px;
   }
   .crate-part {
     flex-direction: row;
@@ -9148,9 +8903,6 @@ body {
   }
 }
 @media (max-height: 640px) and (max-width: 559px) {
-  .poster-pic {
-    aspect-ratio: 1 / 0.8;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   #ui .dare,
@@ -9170,4 +8922,549 @@ body {
 }
 .crate.hit2 .crate-glow {
   opacity: 0.75;
+}
+
+/* ---- the opening: eyes in the dark, then the night's name ------------------------------------------ */
+.opening-eyes {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.opening-eyes canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.opening-name {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 20px;
+  text-align: center;
+  animation: opening-name 1700ms ease 3300ms both;
+}
+.opening-name span {
+  font-size: clamp(16px, 4.6vw, 22px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #f2b544;
+}
+.opening-name b {
+  font-size: clamp(32px, 10vw, 58px);
+  font-weight: 900;
+  line-height: 1.05;
+}
+@keyframes opening-name {
+  0% { opacity: 0; transform: scale(1.08); }
+  30%, 82% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+/* ---- builds to watch: them against you -------------------------------------------------------------- */
+#ui .card.reel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(430px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: 0 0 10px;
+  overflow: hidden;
+}
+.reel-map {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 130px;
+  width: 100%;
+  aspect-ratio: 1 / 0.82;
+  background: #1a2027;
+  touch-action: pan-y;
+  user-select: none;
+}
+.build-map {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.reel-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(10, 13, 17, 0.85);
+  color: #ffd34d;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+#ui .reel > .watch-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  background: rgba(10, 13, 17, 0.85);
+}
+#ui .reel-arrow {
+  position: absolute;
+  top: 18%;
+  z-index: 2;
+  width: 40px;
+  height: 46px;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(10, 13, 17, 0.78);
+  color: #fff;
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.reel-arrow.left { left: 8px; }
+.reel-arrow.right { right: 8px; }
+.reel-info {
+  flex: none;
+  padding: 0 16px;
+}
+.reel-info .watch-note {
+  margin: 14px 0 4px;
+}
+.vs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: -14px;
+  z-index: 1;
+}
+.vs-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 8px 10px;
+  border: 3px solid #0d1116;
+  border-radius: 15px;
+  line-height: 1.12;
+}
+.vs-side.them {
+  background: linear-gradient(#8f2f29, #5c1d1a);
+}
+.vs-side.you {
+  background: linear-gradient(#21697a, #14434f);
+}
+.vs-side small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 800;
+}
+.vs-side b {
+  font-size: clamp(34px, 11vw, 46px);
+  font-weight: 900;
+  line-height: 1;
+}
+.vs-side span {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.vs-side em {
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+.vs-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: -23px;
+  border: 3px solid #0d1116;
+  border-radius: 50%;
+  background: #ffd34d;
+  color: #25282c;
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 900;
+  z-index: 1;
+}
+.vs-used {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  margin: 12px 0 10px;
+}
+.vs-used span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  font-weight: 900;
+}
+.vs-used img {
+  width: 30px;
+  height: 30px;
+}
+.vs-meter {
+  display: flex;
+  height: 30px;
+  border: 3px solid #0d1116;
+  border-radius: 15px;
+  background: #2b343d;
+  overflow: hidden;
+}
+.vs-meter i {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.vs-meter .lost {
+  background: linear-gradient(#ef5a4a, #c6382b);
+}
+.vs-meter .won {
+  background: linear-gradient(#a6f0b1, #6fcf80);
+  color: #16301b;
+}
+.vs-best,
+.vs-mine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.vs-best svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+.vs-best b {
+  font-weight: 900;
+}
+.vs-mine {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.reel-btns {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  margin: 18px 16px 0;
+}
+#ui .reel-watch {
+  flex: 0 0 32%;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.reel-foot {
+  flex: none;
+  min-height: 16px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* ---- the parts page: a grid on a blueprint --------------------------------------------------------- */
+.parts-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(430px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  border: 6px solid #eaf1f6;
+  border-radius: 8px;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px) 0 0 / 100px 100px,
+    #1f5f9e;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: card-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.parts-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px 8px 18px;
+}
+#ui .parts-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 27px;
+  font-weight: 900;
+}
+.parts-head span {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe08a;
+}
+#ui .parts-head .watch-x {
+  background: rgba(6, 22, 42, 0.55);
+}
+.parts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  min-height: 0;
+  padding: 4px 14px 12px;
+  overflow-y: auto;
+}
+#ui .parts-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 4px 7px;
+  border: 2px dashed rgba(234, 246, 255, 0.42);
+  border-radius: 10px;
+  background: rgba(10, 44, 82, 0.42);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.2, 1.5, 0.4, 1), background 140ms;
+}
+#ui .parts-grid button.on {
+  border: 2px solid #ffd34d;
+  background: rgba(10, 44, 82, 0.75);
+}
+#ui .parts-grid button.locked {
+  color: rgba(255, 255, 255, 0.6);
+}
+@media (hover: hover) {
+  #ui .parts-grid button:hover {
+    transform: translateY(-3px);
+    background: rgba(10, 44, 82, 0.7);
+  }
+}
+.parts-grid img {
+  width: clamp(46px, 8.6vh, 68px);
+  height: clamp(46px, 8.6vh, 68px);
+}
+.parts-sheet .locked img,
+.parts-sheet img.locked {
+  filter: brightness(0);
+}
+.parts-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 13px;
+  min-height: 92px;
+  padding: 10px 16px;
+  border-top: 2px solid rgba(234, 246, 255, 0.5);
+  background: rgba(7, 32, 62, 0.78);
+}
+.parts-foot img {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  animation: bf-drop 260ms ease-out;
+}
+.parts-foot b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  font-size: 18px;
+}
+.parts-foot p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* ---- the leaderboard's tabs slide ---------------------------------------------------------------------- */
+.board-tabs {
+  position: relative;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.board-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 7px);
+  border-radius: 9px;
+  background: #f2b544;
+  transition: transform 320ms cubic-bezier(0.3, 1.35, 0.45, 1);
+}
+.board-tabs.at-stars .board-pill {
+  transform: translateX(calc(100% + 6px));
+}
+#ui .board-tabs button,
+#ui .board-tabs button.on {
+  position: relative;
+  background: none;
+  transition: color 200ms;
+}
+.board li {
+  animation: board-left 300ms cubic-bezier(0.2, 1.1, 0.4, 1) both;
+}
+.board.from-stars li {
+  animation-name: board-right;
+}
+@keyframes board-left {
+  from { opacity: 0; transform: translateX(-38px); }
+}
+@keyframes board-right {
+  from { opacity: 0; transform: translateX(38px); }
+}
+
+/* ---- the vote, once it's cast ------------------------------------------------------------------------- */
+#ui .vote.done .vote-row button {
+  cursor: default;
+}
+#ui .vote-card .vote.done .vote-row button:not(.mine) {
+  opacity: 0.5;
+}
+#ui .vote-card .vote.done .vote-row button:hover {
+  transform: none;
+  box-shadow: none;
+}
+#ui .vote-card .vote.done .vote-row button.mine {
+  animation: vote-cast 460ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes vote-cast {
+  40% { transform: scale(1.12); }
+}
+.vote-bar {
+  display: block;
+  height: 4px;
+  margin-top: 13px;
+  border-radius: 2px;
+  background: #ffd34d;
+  transform-origin: 0 50%;
+  animation: vote-bar 3s linear both;
+}
+@keyframes vote-bar {
+  to { transform: scaleX(0); }
+}
+
+/* ---- room to breathe under a night ----------------------------------------------------------------------- */
+.bf-bottom {
+  gap: 22px;
+}
+.bf .link-row {
+  gap: 26px;
+}
+.bf-foot {
+  margin-top: 2px;
+}
+
+/* a phone on its side */
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .card.reel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: 1fr auto auto;
+    width: min(740px, 100%);
+    padding: 0;
+  }
+  .reel-map {
+    grid-row: 1 / -1;
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  .reel-info {
+    align-self: center;
+    padding: 12px 16px 0;
+  }
+  .vs {
+    margin-top: 30px;
+  }
+  .vs-side {
+    padding: 5px 6px;
+  }
+  .vs-side b {
+    font-size: 30px;
+  }
+  .vs-used {
+    margin: 7px 0;
+    min-height: 0;
+  }
+  .vs-used img {
+    width: 22px;
+    height: 22px;
+  }
+  .reel-btns {
+    margin-top: 12px;
+  }
+  .reel-foot {
+    margin: 5px 0 7px;
+  }
+  #ui .reel-arrow {
+    top: calc(50% - 23px);
+  }
+  #ui .reel-arrow.right {
+    right: 328px;
+  }
+  .parts-sheet {
+    width: min(740px, 100%);
+  }
+  .parts-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .parts-foot {
+    min-height: 66px;
+  }
+  .parts-foot img {
+    width: 46px;
+    height: 46px;
+  }
+  .bf-bottom {
+    gap: 11px;
+  }
+}
+.parts-foot .kind-tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
 }

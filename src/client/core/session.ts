@@ -253,6 +253,8 @@ function createSession() {
     practiceAt: new Obs<{ x: number; y: number } | null>(null),
     /** The leaderboard is open. */
     boardOpen: new Obs(false),
+    /** The parts page is open. */
+    partsOpen: new Obs(false),
     /** The list of builds to watch is open. */
     watchList: new Obs(false),
     /** The share card is open. */

@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { checkHouse, placeHouse, rotatePart } from '@shared/build/rules';
+import { OPENING_MS } from '../ui/Opening';
 import { nearMiss } from '@shared/near';
 import { SPELLS, hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import type { Contraption, Rot } from '@shared/types/build';
@@ -251,7 +252,6 @@ export class WorldScene extends Phaser.Scene {
       this.breach = null;
       this.breachG = null;
       this.coachDim = null;
-      this.lurkers = [];
       this.openingTimers = [];
       this.poweredBefore = new Set();
     });
@@ -305,68 +305,29 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.fadeIn(1200, 6, 10, 14);
   }
 
-  /** Dark figures shuffling at the forest's edge during the opening. */
-  private lurkers: Phaser.GameObjects.Image[] = [];
   private openingTimers: Phaser.Time.TimerEvent[] = [];
 
   /**
-   * The opening, as soon as the game loads (about 4 seconds, skippable): close on
-   * the clearing at dusk, a heartbeat, dark shapes moving in the woods all round,
-   * two lines of text, and the camera pulling back to show the whole map. Then
-   * the briefing.
+   * The opening, as soon as the game loads (about 5 seconds, skippable): eyes open in the dark
+   * round the house, then tonight's name (see ui/Opening.tsx). Then the briefing.
    */
   private beginOpening(): void {
     session.phase.set('opening');
     sfx.play('title');
     this.openingTimers.push(this.time.delayedCall(900, () => this.camera.fitSmooth(this.time.now, 3200)));
-    // figures at the forest edge on every side, facing in, shuffling forward a little
-    const mid = (LAWN_ORIGIN + LAWN_END) / 2;
-    const spots = [
-      [LAWN_ORIGIN - 60, mid - 240],
-      [LAWN_ORIGIN - 70, mid + 200],
-      [LAWN_END + 60, mid - 120],
-      [LAWN_END + 70, mid + 300],
-      [mid - 280, LAWN_ORIGIN - 60],
-      [mid + 180, LAWN_ORIGIN - 70],
-      [mid - 60, LAWN_END + 65],
-      [mid + 320, LAWN_END + 60],
-    ];
-    for (const [x, y] of spots) {
-      const facing = Math.atan2(mid - (y as number), mid - (x as number));
-      const img = this.add
-        .image(x as number, y as number, TEX.parts, 'shambler_body')
-        .setScale(ZOMBIE_SCALE)
-        .setRotation(facing)
-        .setTint(0x0c1014)
-        .setAlpha(0)
-        .setDepth(DEPTH.zombies + (y as number));
-      this.lurkers.push(img);
-      this.tweens.add({ targets: img, alpha: 0.9, duration: 900, delay: 400 + Math.random() * 900 });
-      this.tweens.add({
-        targets: img,
-        x: (x as number) + Math.cos(facing) * 26,
-        y: (y as number) + Math.sin(facing) * 26,
-        duration: 2600 + Math.random() * 800,
-        ease: 'Sine.easeInOut',
-        yoyo: true,
-        repeat: -1,
-      });
-    }
     const at = (ms: number, fn: () => void) => this.openingTimers.push(this.time.delayedCall(ms, fn));
     at(200, () => sfx.play('heartbeat', { vol: 0.7 }));
     at(1100, () => sfx.play('heartbeat', { vol: 0.85 }));
     at(2000, () => sfx.play('heartbeat', { vol: 1 }));
-    // one line, then on (a tap skips it)
-    at(3600, () => this.endOpening());
+    at(2700, () => sfx.play('breath'));
+    at(OPENING_MS, () => this.endOpening());
   }
 
-  /** Ends (or skips) the opening: lurkers fade, captions go, the briefing comes up. */
+  /** Ends (or skips) the opening: the briefing comes up. */
   private endOpening(): void {
     if (session.phase.value !== 'opening') return;
     for (const t of this.openingTimers) t.remove();
     this.openingTimers = [];
-    for (const l of this.lurkers) this.tweens.add({ targets: l, alpha: 0, duration: 500, onComplete: () => l.destroy() });
-    this.lurkers = [];
     session.caption.set(null);
     this.camera.fitSmooth(this.time.now, 700);
     if (session.rookie && this.beginPractice()) return;
@@ -706,6 +667,7 @@ export class WorldScene extends Phaser.Scene {
     session.watchList.set(false);
     session.sharing.set(false);
     session.boardOpen.set(false);
+    session.partsOpen.set(false);
     session.practice.set(null);
     this.practiceEnds = null;
     session.result.set(null);
@@ -751,6 +713,7 @@ export class WorldScene extends Phaser.Scene {
     session.raidAim.set(null);
     session.streakUp.set(null);
     this.breach = null;
+    this.after = null;
     this.breachG?.clear();
     session.replaying.set(false);
     // un-freeze (the result screen paused everything)
@@ -1003,12 +966,6 @@ export class WorldScene extends Phaser.Scene {
     this.camera.tick(time);
     this.quality.frame(this.game.loop.rawDelta);
     this.light.update(duskAt(phase, session.mode, session.clock.left.value, session.day.buildSeconds), delta);
-    // The round is over: everything behind the result card holds still (no
-    // zombies, effects, wind, leaves or animations moving) until you go on.
-    if (phase === 'result') {
-      sfx.setNearby(0, 0, 0);
-      return;
-    }
     // the clock ran out: the night starts now (a house is placed for you if needed)
     if (phase === 'build' && session.clock.tick()) {
       session.placingHouse.set(false);
@@ -1023,13 +980,14 @@ export class WorldScene extends Phaser.Scene {
       if (events.some((e) => e.type === 'wireBroken')) this.findCutOff();
       for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
       this.surgeFromSources(events, time);
-      const shown = this.breach?.sim;
-      this.zombies.update(shown ?? this.raid.sim, shown ? Math.min(1, (this.breach?.acc ?? 0) / 100) : this.raid.alpha, t);
-      this.updateDanger();
+      this.runAfter(time, delta);
+      const shown = this.after?.sim ?? this.breach?.sim;
+      this.zombies.update(shown ?? this.raid.sim, shown ? Math.min(1, (this.after?.acc ?? this.breach?.acc ?? 0) / 100) : this.raid.alpha, t);
+      if (phase !== 'result') this.updateDanger();
       // The raid clock runs smoothly between sim steps (interpolated), in tenths.
       const rt = Math.round(this.raid.sim.tick - 1 + (this.raid.done ? 1 : this.raid.alpha)) / 10;
       if (rt >= 0 && rt !== session.raidTime.value) session.raidTime.set(rt);
-      this.heartbeat(time);
+      if (phase !== 'result') this.heartbeat(time);
       if (this.raid.sim.tick !== this.told && (events.length || this.raid.sim.tick % 5 === 0)) {
         this.told = this.raid.sim.tick;
         this.publishRaid();
@@ -1067,9 +1025,10 @@ export class WorldScene extends Phaser.Scene {
     this.fx.update(time);
     this.surge.update(time);
     this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
-    this.listenNearby();
+    if (phase === 'result') sfx.setNearby(0, 0, 0);
+    else this.listenNearby();
     this.ambient.update(t);
-    this.entities.update(t, this.raid?.sim ?? null, this.raid && !this.raid.done ? this.raid.alpha : 1);
+    this.entities.update(t, this.after?.sim ?? this.raid?.sim ?? null, this.after ? Math.min(1, this.after.acc / 100) : this.raid && !this.raid.done ? this.raid.alpha : 1);
     if (this.raid && !this.raid.done) this.fx.storm(time);
     this.guides.draw({
       strengths: !session.simple,
@@ -1243,6 +1202,29 @@ export class WorldScene extends Phaser.Scene {
     raid.sim.commands.push({ kind: aim, x: t.x + 0.5, y: t.y + 0.5 });
   }
 
+  /**
+   * Once a raid's over (and, if they got in, once the house comes down), the night goes on
+   * behind the result: traps spin, zombies come, though nothing in it counts any more.
+   */
+  private after: { sim: SimState; acc: number } | null = null;
+
+  private runAfter(time: number, delta: number): void {
+    const raid = this.raid;
+    if (!raid?.done || session.practice.value) return;
+    const breached = raid.sim.outcome === 'lost' && raid.sim.stats.breachBy !== null;
+    if (breached && this.breach?.stage !== 'collapse') return;
+    if (!this.after) this.after = { sim: snapshot(raid.sim), acc: 0 };
+    const a = this.after;
+    a.acc += Math.min(delta, 100);
+    while (a.acc >= 100) {
+      a.acc -= 100;
+      a.sim.outcome = 'running';
+      a.sim.stats.breachBy = null;
+      const ev = step(a.sim);
+      this.fx.consume(ev.filter((e) => e.type === 'hit' || e.type === 'death' || e.type === 'blast'), time);
+    }
+  }
+
   /** One frame of the breach sequence (see `breach`). */
   private runBreach(time: number, delta: number): void {
     const raid = this.raid;
@@ -1390,15 +1372,8 @@ export class WorldScene extends Phaser.Scene {
     const r = this.raid;
     if (!r) return;
     const lost = r.sim.outcome === 'lost';
-    // a picture of the field as it ended, for the end card's snapshot (it fills in a frame
-    // later); a won night uses the one taken as it was won, framed on the lawn
     const kept = !lost ? this.victoryShot : null;
     this.victoryShot = null;
-    if (!kept)
-      this.lawnShot(this.buildFrame(), (shot) => {
-        const cur = session.result.value;
-        if (cur) session.result.set({ ...cur, shot });
-      });
     const near = lost ? nearMiss(r.sim) : null;
     const nearest = session.nearest.get(session.night) ?? 0;
     if (near) session.nearest.set(session.night, Math.max(nearest, near.pct));
@@ -1416,11 +1391,7 @@ export class WorldScene extends Phaser.Scene {
     this.tell('end');
     session.rookie = false;
     session.phase.set('result');
-    // (a won night goes on behind its banner, fireworks and all)
-    if (lost) {
-      this.tweens.pauseAll();
-      this.time.paused = true;
-    }
+    session.danger.set(0);
     sfx.setAmbience('none');
     sfx.play(lost ? 'lose' : 'win');
   }

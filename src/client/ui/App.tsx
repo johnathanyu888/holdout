@@ -1,6 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
+import { Opening } from './Opening';
 import { Blueprint, REAL_AT } from './Blueprint';
 import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
@@ -23,8 +24,8 @@ import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { parSize, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { challengeLine, undefeated } from '@shared/challenge';
-import { CRATES, draftAt } from '@shared/unlocks';
-import type { Beaten, Board, SavedRun, WatchList } from '@shared/types/api';
+import { CRATES, draftAt, lockedAt } from '@shared/unlocks';
+import type { Board, SavedRun, WatchItem, WatchList } from '@shared/types/api';
 import { buildSize, generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
 import { BALL_CHAINS, ballChain } from '@shared/sim/parts/wrecking_ball';
@@ -47,6 +48,8 @@ import {
   icon,
   IconTrophy,
   IconVote,
+  IconParts,
+  IconCrown,
   IconShare,
 } from './icons';
 import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
@@ -58,13 +61,14 @@ export function App() {
   const listing = useObs(session.watchList);
   const sharing = useObs(session.sharing);
   const boardOpen = useObs(session.boardOpen);
+  const partsOpen = useObs(session.partsOpen);
   const practice = useObs(session.practice);
   if (phase === 'boot') return null;
   return (
     <>
       {(phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
       {phase !== 'opening' && phase !== 'result' && <TopBar />}
-      {phase === 'opening' && <OpeningCaption />}
+      {phase === 'opening' && <Opening />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && !practice && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
@@ -87,6 +91,7 @@ export function App() {
       {listing && <WatchBuilds />}
       {sharing && <ShareResult />}
       {boardOpen && <Leaderboard />}
+      {partsOpen && <Parts />}
       {practice && <Practice />}
       <StreakFire />
       <Crates />
@@ -236,9 +241,14 @@ function TopBar() {
       {phase === 'briefing' && <StreakChip />}
       <div class="btn-row">
         {phase === 'briefing' && session.mode === 'demo' && (
-          <IconBtn title="Leaderboard" onClick={() => session.boardOpen.set(true)}>
-            <IconTrophy />
-          </IconBtn>
+          <>
+            <IconBtn title="Leaderboard" onClick={() => session.boardOpen.set(true)}>
+              <IconTrophy />
+            </IconBtn>
+            <IconBtn title="Parts" onClick={() => session.partsOpen.set(true)}>
+              <IconParts />
+            </IconBtn>
+          </>
         )}
         {building && !practiceOn && (
           <>
@@ -365,17 +375,6 @@ function ComingWhisper() {
 const BRIEFING_SECONDS = 30;
 
 /** The opening's one line, over the dusk; a tap anywhere skips it. */
-function OpeningCaption() {
-  return (
-    <div class="opening-line" role="button" tabIndex={0} onClick={() => session.actions.skipOpening()}>
-      <p>
-        They come every night.
-        <b>Wire the traps.</b>
-      </p>
-    </div>
-  );
-}
-
 const RANK_NAME: Record<string, string> = {
   common: 'Common',
   uncommon: 'Uncommon',
@@ -2447,6 +2446,63 @@ function WatchMore(p: { again: SavedRun }) {
 
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
+/** Every part there is, on a blueprint: the ones not found yet are black shapes. */
+const ALL_PARTS = ['saw_blade', 'spike_floor', 'pressure_plate', 'latch', 'battery', ...CRATES.flat()];
+function Parts() {
+  const me = useObs(session.me);
+  // (a crate that's earned but not opened isn't given away)
+  const locked = lockedAt(me ? Math.min(me.level, me.opened) : session.ownLevel);
+  const [on, setOn] = useState(ALL_PARTS[0] as string);
+  const close = () => session.partsOpen.set(false);
+  useEffect(() => {
+    session.clock.hold(true);
+    const onKey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      session.clock.hold(false);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+  const name = (t: string) => (locked.has(t) ? '???' : (SHORT[t] ?? partLabel(t)));
+  const kind = locked.has(on) ? null : slotKind(`part:${on}`, true);
+  return (
+    <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div class="parts-sheet" role="dialog" aria-label="Parts">
+        <div class="parts-head">
+          <h1>Parts</h1>
+          <span>
+            {ALL_PARTS.length - locked.size} of {ALL_PARTS.length}
+          </span>
+          <button class="watch-x" aria-label="Close" onClick={close}>
+            ×
+          </button>
+        </div>
+        <div class="parts-grid">
+          {ALL_PARTS.map((t) => (
+            <button key={t} class={`${locked.has(t) ? 'locked' : ''} ${on === t ? 'on' : ''}`} aria-pressed={on === t} onClick={() => setOn(t)}>
+              <img src={icon(t)} alt="" />
+              <span>{name(t)}</span>
+            </button>
+          ))}
+        </div>
+        <div class="parts-foot" key={on}>
+          <img class={locked.has(on) ? 'locked' : ''} src={icon(on)} alt="" />
+          <div>
+            <b>
+              {name(on)}
+              {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
+            </b>
+            <p>{locked.has(on) ? '???' : PART_INFO[on]}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Tonight's top 10 by points, and the most stars of all time. */
 function Leaderboard() {
   const [b, setB] = useState<Board | null>(null);
@@ -2478,7 +2534,8 @@ function Leaderboard() {
             ×
           </button>
         </div>
-        <div class="board-tabs" role="tablist">
+        <div class={`board-tabs at-${tab}`} role="tablist">
+          <i class="board-pill" aria-hidden="true" />
           <button role="tab" aria-selected={tab === 'tonight'} class={tab === 'tonight' ? 'on' : ''} onClick={() => setTab('tonight')}>
             Tonight
           </button>
@@ -2489,9 +2546,9 @@ function Leaderboard() {
         {!b && <p class="watch-note">Loading...</p>}
         {b && !b.ok && <p class="watch-note">The leaderboard didn't load. Try again in a moment.</p>}
         {b?.ok && !rows.length && <p class="watch-note">{tab === 'tonight' ? 'Nobody has won tonight yet. Be the first.' : 'No stars yet.'}</p>}
-        <ol class="board">
+        <ol class={`board from-${tab}`} key={tab}>
           {rows.map((r, i) => (
-            <li key={i} class={r.me ? 'me' : ''}>
+            <li key={i} class={r.me ? 'me' : ''} style={{ animationDelay: `${i * 28}ms` }}>
               <i class={`medal m${i + 1}`}>{i + 1}</i>
               <b>u/{r.by}</b>
               {r.size !== undefined && <small>{r.size} pieces</small>}
@@ -2690,12 +2747,12 @@ function WatchBuilds() {
   const saved = w ? runs[w.id] : undefined;
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="reel" role="dialog" aria-label="Watch builds">
+      <div class="card reel" role="dialog" aria-label="Watch builds">
         <button class="watch-x" aria-label="Close" onClick={close}>
           ×
         </button>
         <div
-          class="poster"
+          class="reel-map"
           onPointerDown={(e) => (from.current = e.clientX)}
           onPointerUp={(e) => {
             const dx = from.current === null ? 0 : e.clientX - from.current;
@@ -2703,25 +2760,12 @@ function WatchBuilds() {
             if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
           }}
         >
-          {w ? (
-            <Fragment key={w.id}>
-              <h1>WANTED</h1>
-              <p class="poster-who">
-                {who(w.by)}, {w.size} pieces
-              </p>
-              <div class="poster-pic">
-                {saved && <BuildMap run={saved.run} />}
-                {w.best && <span class="reel-tag">{w.by === HOUSE ? 'How last night was won' : `Build of the Day, Night ${w.night}`}</span>}
-              </div>
-              <Standing b={(saved?.beaten ?? w.beaten) as Beaten} mine={w.by === session.init?.userName} house={w.by === HOUSE} />
-              {why && <p class="poster-line">{why}</p>}
-            </Fragment>
-          ) : (
-            <>
-              <h1>WANTED</h1>
-              <p class="poster-line">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>
-            </>
-          )}
+          {saved && w && <BuildMap key={w.id} run={saved.run} />}
+          {w?.best && <span class="reel-tag">{w.by === HOUSE ? 'How last night was won' : `Build of the Day, Night ${w.night}`}</span>}
+        </div>
+        <div class="reel-info">
+          {w ? <Versus key={w.id} w={w} saved={saved} /> : <p class="watch-note">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>}
+          {why && <p class="watch-note">{why}</p>}
         </div>
         {at > 0 && (
           <button class="reel-arrow left" aria-label="Previous" onClick={() => go(-1)}>
@@ -2756,24 +2800,73 @@ function WatchBuilds() {
 }
 
 /** How a build stands as an open challenge. */
-function Standing(p: { b: Beaten; mine: boolean; house: boolean }) {
-  const { b } = p;
-  if (p.house) return <p class="poster-big">Beat it with fewer</p>;
+function Versus(p: { w: WatchItem; saved: SavedRun | undefined }) {
+  const { w, saved } = p;
+  const b = saved?.beaten ?? w.beaten;
+  const mine = w.by === session.init?.userName;
+  const house = w.by === HOUSE;
+  const lost = b.tries ? Math.round(((b.tries - b.n) / b.tries) * 100) : 0;
+  const used = new Map<string, number>();
+  for (const q of saved?.run.build.parts ?? []) used.set(q.type, (used.get(q.type) ?? 0) + 1);
+  const points = saved ? scoreFor(saved.result, saved.run.left) : null;
   return (
     <>
-      <p class="poster-big">{!b.tries ? 'Untried' : undefeated(b) ? 'Undefeated' : challengeLine(b)}</p>
-      {(!b.tries || undefeated(b)) && (
-        <p class="poster-line">
-          {challengeLine(b)}
-          {!b.tries && !p.mine ? '. Be the first' : ''}
-        </p>
+      <div class="vs">
+        <div class="vs-side them">
+          <small>{who(w.by)}</small>
+          <b>{w.size}</b>
+          <span>pieces</span>
+          <em>{points === null ? ' ' : `${points.toLocaleString('en-US')} points`}</em>
+        </div>
+        <i class="vs-mark" aria-hidden="true">
+          VS
+        </i>
+        <div class="vs-side you">
+          <small>{mine ? 'Them' : 'You'}</small>
+          <b>{w.size - 1}</b>
+          <span>or fewer</span>
+          <em>same kit, same night</em>
+        </div>
+      </div>
+      <div class="vs-used" aria-label="What it's built from">
+        {[...used].map(([t, n]) => (
+          <span key={t} title={SHORT[t] ?? partLabel(t)}>
+            <img src={icon(t)} alt={SHORT[t] ?? partLabel(t)} />
+            {n}
+          </span>
+        ))}
+      </div>
+      {!house && (
+        <>
+          <div class={`vs-meter ${b.tries ? '' : 'none'}`}>
+            {!b.tries ? (
+              <i style={{ width: '100%' }}>{mine ? 'Nobody has dared to try yet' : 'Nobody has dared to try. Be the first'}</i>
+            ) : (
+              <>
+                <i class="lost" style={{ width: `${lost}%` }}>
+                  {undefeated(b) ? `Undefeated: ${challengeLine(b).toLowerCase()}` : lost >= 30 ? `${lost}% lost` : ''}
+                </i>
+                {b.n > 0 && (
+                  <i class="won" style={{ width: `${100 - lost}%` }}>
+                    {100 - lost >= 30 ? `${b.n.toLocaleString('en-US')} beat it` : ''}
+                  </i>
+                )}
+              </>
+            )}
+          </div>
+          <p class="vs-best">
+            <IconCrown />
+            {b.best ? (
+              <span>
+                <b>{who(b.best.by)}</b> {b.best.score.toLocaleString('en-US')} points, {b.best.size} pieces
+              </span>
+            ) : (
+              <span>The record is open</span>
+            )}
+          </p>
+          {b.mine && <p class="vs-mine">{b.mine === 'won' ? 'You beat it' : 'It beat you'}</p>}
+        </>
       )}
-      {b.best && (
-        <p class="poster-line">
-          Best: <b>{who(b.best.by)}</b>, {b.best.score.toLocaleString('en-US')} points, {b.best.size} pieces
-        </p>
-      )}
-      {b.mine && <p class="poster-line">{b.mine === 'won' ? 'You beat it' : 'It beat you'}</p>}
     </>
   );
 }
@@ -2911,6 +3004,9 @@ function CrateArt() {
   );
 }
 
+/** How long the vote's result stays up (ms). */
+const VOTED_MS = 3000;
+
 /** All the vote says of each. */
 const HINT: Record<string, string> = { sprinter: 'Fast', screamer: 'Loud', mender: 'Kind', brute: 'Heavy', phantom: 'Unseen', bloater: 'Rotten', gnawer: 'Hungry', brood: 'Full', riot: 'Ready', digger: 'Below' };
 
@@ -2918,22 +3014,31 @@ const HINT: Record<string, string> = { sprinter: 'Fast', screamer: 'Loud', mende
 function Vote() {
   const v = useObs(session.vote);
   const [busy, setBusy] = useState(false);
+  const [cast, setCast] = useState(false);
+  // (it's seen for a moment, then it goes)
+  useEffect(() => {
+    if (!cast) return;
+    const t = setTimeout(() => session.voting.set(false), VOTED_MS);
+    return () => clearTimeout(t);
+  }, [cast]);
   if (!v || !session.init?.userName) return null;
   const most = Math.max(...v.counts);
-  const cast = async (c: number) => {
-    if (busy || v.mine === c) return;
+  const choose = async (c: number) => {
+    if (busy || v.mine !== null) return;
     setBusy(true);
     const next = await session.api.vote(c);
     setBusy(false);
-    if (next) session.vote.set(next);
-    else toast("That vote didn't take. Try again in a moment");
+    if (next) {
+      session.vote.set(next);
+      setCast(true);
+    } else toast("That vote didn't take. Try again in a moment");
   };
   return (
-    <div class="vote">
+    <div class={`vote ${v.mine !== null ? 'done' : ''}`}>
       <p>{v.mine === null ? 'Who leads tomorrow?' : 'Your vote is in'}</p>
       <div class="vote-row" role="group" aria-label="Vote for tomorrow's zombie">
         {v.leads.map((t, c) => (
-          <button key={t} class={`${v.mine === c ? 'mine' : ''} ${v.mine !== null && v.counts[c] === most ? 'top' : ''}`} disabled={busy} aria-pressed={v.mine === c} onClick={() => void cast(c)}>
+          <button key={t} class={`${v.mine === c ? 'mine' : ''} ${v.mine !== null && v.counts[c] === most ? 'top' : ''}`} disabled={busy || v.mine !== null} aria-pressed={v.mine === c} onClick={() => void choose(c)}>
             <img src={icon(t)} alt="" />
             <b>{zombieDef(t).label}</b>
             <i>{HINT[t] ?? '???'}</i>
@@ -2941,6 +3046,7 @@ function Vote() {
           </button>
         ))}
       </div>
+      {cast && <i class="vote-bar" style={{ animationDuration: `${VOTED_MS}ms` }} aria-hidden="true" />}
     </div>
   );
 }

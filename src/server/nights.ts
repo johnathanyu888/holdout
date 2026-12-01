@@ -212,7 +212,8 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left), r.size, r.seconds);
   // (won at all: the night's builds can be watched)
   if (ended && r.outcome === 'won' && (await db.hSetNX(userKey(who.id), `w${run.night}`, '1')) === 1) await db.hSet(userKey(who.id), { wins: String(Number(u.wins ?? 0) + 1) });
-  if (ended && r.outcome === 'won' && !veteran) await held(db, who.id, run.night, starsFor(run.night, r.outcome, r.size));
+  // (a veteran's keeps the streak, with no stars)
+  if (ended && r.outcome === 'won') await held(db, who.id, run.night, veteran ? 0 : starsFor(run.night, r.outcome, r.size));
   return { ok: true, first: settled, me: await standing(db, who.id, now) };
 }
 
@@ -376,12 +377,12 @@ export async function voteInfo(db: Store, userId: string | null, now: number): P
   return { night, leads: leadsFor(night), counts, mine: mine === undefined ? null : Number(mine) };
 }
 
-/** A winner's vote for who leads tomorrow (one each; it can be changed). Null if they haven't won tonight, or it's no choice. */
+/** A winner's vote for who leads tomorrow (one each, and that's it). Null if they haven't won tonight, or it's no choice. */
 export async function castVote(db: Store, who: Player, choice: unknown, now: number): Promise<VoteInfo | null> {
   if (choice !== 0 && choice !== 1 && choice !== 2) return null;
   const tonight = nightNumber(now);
   if ((await db.hGet(userKey(who.id), `w${tonight}`)) === undefined) return null;
-  await db.hSet(voteKey(tonight + 1), { [who.id]: String(choice) });
+  await db.hSetNX(voteKey(tonight + 1), who.id, String(choice));
   await db.expire(voteKey(tonight + 1), KEEP_NIGHT);
   return voteInfo(db, who.id, now);
 }

@@ -171,11 +171,11 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await nightReport(db, NIGHT, false)).toMatchObject({ held: 0, overrun: 1, best: null });
   });
 
-  it("the veteran's build counts for nothing, and spends the first try", async () => {
+  it("the veteran's build keeps the streak, counts for nothing else, and spends the first try", async () => {
     const db = fakeDb();
     const r = (await play(db, 'cat', run(NIGHT, good), { veteran: true }))!;
     expect(r.first).toBe(false);
-    expect(r.me).toMatchObject({ streak: 0, tonight: 0, tried: true });
+    expect(r.me).toMatchObject({ streak: 1, tonight: 0, tried: true });
     await play(db, 'cat', run(NIGHT, good));
     // (and one who's only looked at it)
     await play(db, 'dan', run(NIGHT, good), { peeked: true });
@@ -343,7 +343,7 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     await castVote(db, who('bob'), 2, now);
     expect(await castVote(db, who('cat'), 7, now)).toBeNull();
     expect(await castVote(db, who('cat'), 2, now)).toMatchObject({ night: NIGHT + 1, counts: [1, 0, 2], mine: 2, leads: leadsFor(NIGHT + 1) });
-    expect(await castVote(db, who('ann'), 1, now)).toMatchObject({ counts: [0, 1, 2] }); // changed
+    expect(await castVote(db, who('ann'), 1, now)).toMatchObject({ counts: [1, 0, 2], mine: 0 }); // once, and that's it
     await loadVariants(db, at(NIGHT + 1, 0));
     expect(variantOf(NIGHT + 1)).toBe(2);
     await db.hSet(`vote:${NIGHT + 1}`, { late: '0', later: '0', latest: '0' });

@@ -155,7 +155,7 @@ class MockApi implements ApiClient {
       const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size);
       const wins = this.me.wins + (res.outcome === 'won' && !this.me.won ? 1 : 0);
       const gain = Math.max(0, stars - this.me.tonight);
-      this.me = { ...this.me, wins, level: levelOf(wins, 0), streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
+      this.me = { ...this.me, wins, level: levelOf(wins, 0), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
       if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left), size: res.size, seconds: res.seconds, me: true };
     }
     return { ok: true, first, me: this.me };
@@ -227,7 +227,7 @@ class MockApi implements ApiClient {
   private votes: VoteInfo = { night: nightNumber(Date.now()) + 1, leads: leadsFor(nightNumber(Date.now()) + 1), counts: [14, 22, 9], mine: null };
   async vote(choice: number): Promise<VoteInfo | null> {
     const counts = [...this.votes.counts] as [number, number, number];
-    if (this.votes.mine !== null) counts[this.votes.mine as 0]--;
+    if (this.votes.mine !== null) return this.votes;
     counts[choice as 0]++;
     return (this.votes = { ...this.votes, counts, mine: choice });
   }
