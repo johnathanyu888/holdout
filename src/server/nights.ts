@@ -61,6 +61,7 @@ const firstKey = (n: number) => `first:${n}`;
 const bestKey = (n: number) => `best:${n}`;
 const bestRunKey = (n: number) => `bestrun:${n}`;
 const sharedKey = (n: number) => `shared:${n}`;
+const winKey = (n: number) => `win:${n}`;
 const boardKey = (n: number) => `board:${n}`;
 const beatKey = (id: string) => `beat:${id}`;
 const userKey = (id: string) => `user:${id}`;
@@ -175,6 +176,18 @@ export async function board(db: Store, userId: string | null, now: number): Prom
   return { ok: true, night, tonight, stars, mine: { tonight: a, stars: b } };
 }
 
+/** A player's best win of a night, to come back to. */
+async function keepWin(db: Store, userId: string, run: Run, score: number): Promise<void> {
+  const had = await db.hGet(winKey(run.night), userId);
+  if (had && (JSON.parse(had) as { score: number }).score >= score) return;
+  await db.hSet(winKey(run.night), { [userId]: JSON.stringify({ score, run }) });
+  await db.expire(winKey(run.night), KEEP_NIGHT);
+}
+export async function winOf(db: Store, userId: string, now: number): Promise<Run | null> {
+  const had = await db.hGet(winKey(nightNumber(now)), userId);
+  return had ? cleanRun((JSON.parse(had) as { run: unknown }).run) : null;
+}
+
 /**
  * A raid began, or ended. The first one a player begins in a night is their first try: it's
  * written down as it begins (with how it would go with no help), so leaving half way
@@ -220,6 +233,7 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left), r.size, r.seconds);
   // (won at all: the night's builds can be watched)
   if (ended && r.outcome === 'won' && (await db.hSetNX(userKey(who.id), `w${run.night}`, '1')) === 1) await db.hSet(userKey(who.id), { wins: String(Number(u.wins ?? 0) + 1) });
+  if (ended && r.outcome === 'won') await keepWin(db, who.id, run, scoreFor(r, run.left));
   // (a veteran's keeps the streak, with no stars)
   if (ended && r.outcome === 'won') await held(db, who.id, run.night, veteran ? 0 : starsFor(run.night, r.outcome, r.size));
   return { ok: true, first: settled, me: await standing(db, who.id, now) };

@@ -53,6 +53,11 @@ export interface ZombieView {
   lean: number;
   leanX: number;
   leanY: number;
+  /** Health last frame, and until when (s) an armoured one is sparking from a hit. */
+  hpWas: number;
+  clank: number;
+  /** Its plates are still on. */
+  plates: boolean;
 }
 
 export class ZombieLayer {
@@ -106,7 +111,7 @@ export class ZombieLayer {
     const hpFill = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0);
     const hpLost = s.add.image(-HP_W / 2, -40, HP_FILL_KEY).setOrigin(0, 0).setAlpha(0.55).setVisible(false);
     const hp = s.add.container(0, 0, [track, hpFill, hpLost]);
-    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, size: ZOMBIE_SCALE * k, solid: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing, lean: 0, leanX: 0, leanY: 0 };
+    return { root, body, armL, armR, shadow, hp, hpFill, hpLost, shown: 1, size: ZOMBIE_SCALE * k, solid: 1, phase: z.id * 1.7, lastX: Number.NaN, lastY: Number.NaN, facing, lean: 0, leanX: 0, leanY: 0, hpWas: z.hp, clank: 0, plates: z.hp > z.maxHp * 0.5 };
   }
 
   /** alpha = fraction of the way from the previous sim step to the current one. */
@@ -284,10 +289,92 @@ export class ZombieLayer {
         }
       } else if (cd / def.dig.every > 0.85) shake = 2;
     }
-    if (def.armor && z.hp > z.maxHp * def.armor.until) {
-      // plates on: a steel gleam round it
-      const k = (time * 0.6 + z.id * 0.3) % 1;
-      this.over.lineStyle(3, 0xcfe4f5, 0.75).beginPath().arc(x, y, 25, k * Math.PI * 2, k * Math.PI * 2 + 1.1).strokePath();
+    if (def.armor) {
+      const on = z.hp > z.maxHp * def.armor.until;
+      if (on) {
+        // five plates bolted round it, cracking as they take it; a hit on them sparks
+        const left = (z.hp / z.maxHp - def.armor.until) / (1 - def.armor.until);
+        if (z.hp < v.hpWas - 0.5) v.clank = time + 0.14;
+        for (let i = 0; i < 5; i++) {
+          const a = v.facing + (i - 2) * 0.62;
+          const px = x + Math.cos(a) * 25;
+          const py = y + Math.sin(a) * 25;
+          const tx = -Math.sin(a);
+          const ty = Math.cos(a);
+          const nx = Math.cos(a);
+          const ny = Math.sin(a);
+          const quad = (w: number, h: number) => [new Phaser.Math.Vector2(px + tx * w - nx * h, py + ty * w - ny * h), new Phaser.Math.Vector2(px + tx * w + nx * h, py + ty * w + ny * h), new Phaser.Math.Vector2(px - tx * w + nx * h, py - ty * w + ny * h), new Phaser.Math.Vector2(px - tx * w - nx * h, py - ty * w - ny * h)];
+          this.over.fillStyle(0x1e2328, 1).fillPoints(quad(9, 5.5), true);
+          this.over.fillStyle(time < v.clank ? 0xffffff : i % 2 ? 0x8e98a2 : 0xaeb6bf, 1).fillPoints(quad(7, 3.6), true);
+          if (left < 0.75 - i * 0.12) this.over.lineStyle(2, 0x1e2328, 1).lineBetween(px + tx * 5 - nx * 3, py + ty * 5 - ny * 3, px - tx * 3 + nx * 3, py - ty * 3 + ny * 3);
+        }
+        if (time < v.clank) {
+          this.over.lineStyle(3, 0xcfe4f5, 0.95).strokeCircle(x, y, 33);
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.05 + z.id;
+            this.over.lineStyle(2.4, 0xffe9a0, 1).lineBetween(x + Math.cos(a) * 30, y + Math.sin(a) * 30, x + Math.cos(a) * 42, y + Math.sin(a) * 42);
+          }
+        }
+        dial = [left, 0xcfe4f5];
+      } else if (v.plates) this.platesOff(x, y);
+      v.plates = on;
+    }
+    v.hpWas = z.hp;
+    if (def.split && !def.acid) {
+      // what's in it squirms, harder as it's hurt
+      const hurt = 1 - z.hp / z.maxHp;
+      for (let i = 0; i < 5; i++) {
+        const a = v.facing + Math.PI + (i - 2) * 0.55;
+        const far = 12 + (i % 2) * 5;
+        const r = 6.5 + 2.2 * Math.sin(time * (6 + 9 * hurt) + i * 1.9) + 3 * hurt;
+        const px = x + Math.cos(a) * far;
+        const py = y + Math.sin(a) * far;
+        this.over.fillStyle(0x3a1c2e, 0.95).fillCircle(px, py, r + 2);
+        this.over.fillStyle(0xe88fa0, 1).fillCircle(px, py, r);
+        this.over.fillStyle(0x7a2f4a, 0.9).fillCircle(px + Math.sin(time * 5 + i * 2) * r * 0.35, py + Math.cos(time * 4 + i) * r * 0.35, r * 0.42);
+        this.over.fillStyle(0xffd3da, 0.9).fillCircle(px - r * 0.35, py - r * 0.35, r * 0.25);
+      }
+      sx = sy = 1 + 0.12 * hurt + 0.03 * Math.sin(time * 8);
+      dial = [hurt, 0xf0b5ae];
+      if (hurt > 0.6) shake = 1.8;
+    }
+    if (z.type === 'crawler') {
+      // scuttling, dust kicked up behind it
+      sx = 1 + 0.14 * Math.sin(time * 26 + z.id);
+      sy = 1 - 0.1 * Math.sin(time * 26 + z.id);
+      const bx = -Math.cos(v.facing);
+      const by = -Math.sin(v.facing);
+      for (let i = 0; i < 4; i++) {
+        const k = (time * 3 + i * 0.25) % 1;
+        this.under.fillStyle(0xcdbb9a, 0.4 * (1 - k) * seen).fillCircle(x + bx * (8 + 26 * k) + Math.sin(i * 3 + z.id) * 5, y + by * (8 + 26 * k) + 6, 3 + 4 * k);
+      }
+    }
+    if (def.scream) {
+      // the ground its scream reaches, and it rears back to let it out
+      const k = (e.scream ?? 0) / def.scream.every;
+      const r = def.scream.range * 64;
+      this.under.lineStyle(2.5, 0xff7ab0, (0.14 + 0.3 * k) * seen).strokeCircle(x, y, r * (0.96 + 0.04 * Math.sin(time * 6)));
+      if (k > 0.8) {
+        sx = sy = 1 + 0.14 * Math.min(1, (k - 0.8) / 0.2);
+        shake = 1.6;
+      }
+      if ((e.stun ?? 0) > 0) {
+        // mid-scream: its mouth wide open
+        const mx = x + Math.cos(v.facing) * 12;
+        const my = y + Math.sin(v.facing) * 12;
+        this.over.fillStyle(0x2a0714, 1).fillCircle(mx, my, 8 + 2 * Math.sin(time * 40));
+        this.over.fillStyle(0xff5a8a, 1).fillCircle(mx, my, 4 + 1.5 * Math.sin(time * 40));
+      }
+    }
+    if ((e.rage ?? 0) > 0) {
+      // enraged: red streaks behind it, and steam
+      const bx = -Math.cos(v.facing);
+      const by = -Math.sin(v.facing);
+      for (let i = -1; i <= 1; i++) this.over.lineStyle(2.6, 0xff4a3d, 0.75).lineBetween(x - by * i * 10 + bx * 20, y + bx * i * 10 + by * 20, x - by * i * 10 + bx * (34 + 6 * Math.sin(time * 30 + i)), y + bx * i * 10 + by * (34 + 6 * Math.sin(time * 30 + i)));
+      for (const m of [-1, 1]) {
+        const k = (time * 2.6 + m * 0.25 + 1) % 1;
+        this.over.fillStyle(0xffd0c4, 0.75 * (1 - k)).fillCircle(x + m * (8 + 12 * k), y - 16 - 14 * k, 3 + 4 * k);
+      }
     }
     if (def.scream) dial = [(e.scream ?? 0) / def.scream.every, 0xff7ab0];
     if (def.acid) {
@@ -334,6 +421,25 @@ export class ZombieLayer {
       if (f >= 1) this.over.fillCircle(cx, cy, r * (0.74 + 0.1 * Math.sin(time * 18)));
       else if (f > 0.02) this.over.slice(cx, cy, r * 0.74, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false).fillPath();
     }
+  }
+
+  /** A riot's plates come off: five of them spin away, and it says so. */
+  private platesOff(x: number, y: number): void {
+    const s = this.scene;
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+      const p = s.add.rectangle(x, y, 18, 9, i % 2 ? 0x8e98a2 : 0xaeb6bf).setStrokeStyle(2.5, 0x1e2328).setRotation(a).setDepth(DEPTH.fx + 60);
+      s.tweens.add({ targets: p, x: x + Math.cos(a) * 66, y: y + Math.sin(a) * 66, angle: p.angle + 360, duration: 520, ease: 'Cubic.easeOut' });
+      s.tweens.add({ targets: p, alpha: 0, delay: 900, duration: 500, onComplete: () => p.destroy() });
+    }
+    const ring = s.add.circle(x, y, 44).setStrokeStyle(5, 0xcfe4f5, 1).setDepth(DEPTH.fx + 59).setScale(0.3);
+    s.tweens.add({ targets: ring, scale: 1.2, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
+    const t = s.add
+      .text(x, y - 60, 'PLATES OFF!', { fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif', fontStyle: '900', fontSize: '24px', color: '#ffd34d', stroke: '#1E2328', strokeThickness: 7 })
+      .setOrigin(0.5)
+      .setResolution(3)
+      .setDepth(DEPTH.fx + 410);
+    s.tweens.add({ targets: t, y: y - 92, alpha: 0, delay: 500, duration: 500, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 
   /** Health bar over a zombie: dark track, coloured fill (green, then amber, then red), eased. */

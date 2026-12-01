@@ -186,7 +186,7 @@ export class WorldScene extends Phaser.Scene {
       backToBuild: () => this.backToBuild(),
       restart: (keepKit) => this.restart(keepKit),
       playNight: (n, next, trial) => this.playNight(n, next, trial),
-      watch: (s) => this.watch(s),
+      watch: (s, back) => this.watch(s, back),
       beat: (s, improve) => this.beat(s, improve),
       home: () => this.home(),
       skipPractice: () => this.endPractice(),
@@ -330,7 +330,8 @@ export class WorldScene extends Phaser.Scene {
     session.caption.set(null);
     this.camera.fitSmooth(this.time.now, 700);
     if (session.rookie && this.beginPractice()) return;
-    session.phase.set('briefing');
+    // (won already: that's what they come back to)
+    session.phase.set(session.returning && session.bringBack() ? 'result' : 'briefing');
   }
 
   // ---- the practice -------------------------------------------------------------
@@ -639,9 +640,10 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Someone's raid, on its night. */
-  private watch(s: SavedRun): void {
+  private watch(s: SavedRun, back = false): void {
     this.leave();
     session.loadRun(s);
+    session.watchBack = back;
     this.scene.start('Boot');
   }
 
@@ -1223,7 +1225,11 @@ export class WorldScene extends Phaser.Scene {
     if (!raid?.done || session.practice.value) return;
     const breached = raid.sim.outcome === 'lost' && raid.sim.stats.breachBy !== null;
     if (breached && this.breach?.stage !== 'collapse') return;
-    if (!this.after) this.after = { sim: snapshot(raid.sim), acc: 0 };
+    if (!this.after) {
+      this.after = { sim: snapshot(raid.sim), acc: 0 };
+      // (nobody new comes: they'd only pile up)
+      this.after.sim.scheduleIdx = this.after.sim.schedule.length;
+    }
     const a = this.after;
     a.acc += Math.min(delta, 100);
     while (a.acc >= 100) {
@@ -1381,6 +1387,8 @@ export class WorldScene extends Phaser.Scene {
   private showResult(): void {
     const r = this.raid;
     if (!r) return;
+    // (last night's, or anyone's before tonight's been won: back to tonight)
+    if (session.watching.value && (session.watchBack || !session.me.value?.won)) return this.home();
     const lost = r.sim.outcome === 'lost';
     const kept = !lost ? this.victoryShot : null;
     this.victoryShot = null;

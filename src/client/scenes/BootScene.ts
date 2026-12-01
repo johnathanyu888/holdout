@@ -63,6 +63,7 @@ export class BootScene extends Phaser.Scene {
       setFlag('coach-done');
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);
       session.vote.set(session.init?.vote ?? null);
+      if (session.init?.win && session.night === session.tonight) session.haveWon(session.init.win);
       session.clock.reset(session.buildTime);
     }
     // opened to watch a build (a Watch button, or a link to one): that, instead of tonight

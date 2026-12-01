@@ -16,7 +16,7 @@ import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -307,6 +307,17 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     const b = (tries: number, n: number) => challengeLine({ tries, n, best: null });
     expect([b(1, 0), b(8, 0), b(8, 2), b(40, 12), b(3, 3)]).toEqual(['1 tried and lost', 'All 8 who tried lost', '75% lost', '12 players have beaten it', '3 players have beaten it']);
     expect([undefeated({ tries: 0, n: 0, best: null }), undefeated({ tries: 5, n: 0, best: null })]).toEqual([false, true]);
+  });
+
+  it('a win is kept, the best of them, to come back to that night', async () => {
+    const db = fakeDb();
+    expect(await winOf(db, 't2_ann', at(NIGHT))).toBeNull();
+    await play(db, 'ann', run(NIGHT, bad()));
+    expect(await winOf(db, 't2_ann', at(NIGHT))).toBeNull();
+    await play(db, 'ann', run(NIGHT, good, { left: 90 }));
+    await play(db, 'ann', run(NIGHT, good, { left: 5 }));
+    expect((await winOf(db, 't2_ann', at(NIGHT)))!.left).toBe(90);
+    expect(await winOf(db, 't2_ann', at(NIGHT + 1))).toBeNull();
   });
 
   it('a streak that is lost is told of once', async () => {

@@ -9594,3 +9594,156 @@ body {
     flex: 0 1 190px;
   }
 }
+
+/* ---- the title's letters are windows onto the map ------------------------------------------------------ */
+.map-intro-words b {
+  color: transparent;
+  background-size: clamp(420px, 110vw, 900px);
+  background-position: 46% 30%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: none;
+  padding-bottom: 0.08em;
+  filter: saturate(1.35) brightness(1.5) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 4px 0 rgba(5, 8, 14, 0.8));
+  max-width: 9em;
+}
+.at-snow .map-intro-words b,
+.map-intro.at-snow b {
+  filter: saturate(1.6) brightness(0.95) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 4px 0 rgba(5, 8, 14, 0.8));
+}
+
+/* ---- come back tomorrow: the week -------------------------------------------------------------------------- */
+.week {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 12px 10px 11px;
+  border-radius: 16px;
+  background: rgba(16, 21, 28, 0.9);
+}
+.week-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.week-row i {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  border-radius: 10px;
+  background: #252f3a;
+  color: #5a6672;
+  font-style: normal;
+  animation: week-in 360ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes week-in {
+  from { opacity: 0; transform: scale(0.5); }
+}
+.week-row svg {
+  width: 26px;
+  height: 26px;
+}
+.week-row u {
+  font-size: 16px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.week-row .on {
+  background: #4a2711;
+  color: #ff8a3d;
+}
+.week-row .on svg {
+  animation: week-flame 0.9s ease-in-out infinite alternate;
+}
+@keyframes week-flame {
+  from { transform: rotate(-3deg) scale(0.97); }
+  to { transform: rotate(4deg) scale(1.1); }
+}
+.week.blue .on,
+.week-row .on.blue { background: #12335f; color: #55c8ff; }
+.week.violet .on,
+.week-row .on.violet { background: #33165a; color: #c98bff; }
+.week-row .blue:not(.on) { color: #2f6ea0; }
+.week-row .violet:not(.on) { color: #7446a8; }
+.week-row .next {
+  background: #f2b544;
+  color: #25282c;
+  animation: week-in 360ms cubic-bezier(0.2, 1.5, 0.4, 1) both, week-next 1.9s ease-in-out 900ms infinite;
+}
+@keyframes week-next {
+  0%, 70%, 100% { rotate: 0deg; }
+  76% { rotate: -7deg; }
+  82% { rotate: 7deg; }
+  88% { rotate: -4deg; }
+}
+.week b {
+  font-size: 15.5px;
+  font-weight: 900;
+}
+.week span {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffc46b;
+}
+.bf-bottom:has(.week) {
+  gap: 15px;
+}
+
+/* ---- beside the draft ----------------------------------------------------------------------------------------- */
+.brief-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+#ui .parts-grid button {
+  font-weight: 400;
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .modal-wrap:has(> .briefing) {
+    gap: 16px;
+  }
+  .modal-wrap > .card.briefing {
+    flex: 0 1 560px;
+    min-width: 0;
+    width: auto;
+  }
+  .brief-side {
+    flex: 0 0 168px;
+    gap: 9px;
+  }
+  .brief-links {
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+  }
+  .brief-side .last-night {
+    text-align: center;
+  }
+  .week {
+    flex-direction: row;
+    justify-content: center;
+    gap: 12px;
+    padding: 5px 12px;
+  }
+  .week-row {
+    width: auto;
+    margin: 0;
+    grid-template-columns: repeat(7, 28px);
+  }
+  .week-row i {
+    height: 28px;
+  }
+  .week-row svg {
+    width: 19px;
+    height: 19px;
+  }
+  .bf-bottom:has(.week) {
+    gap: 6px;
+  }
+}

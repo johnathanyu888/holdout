@@ -2,6 +2,7 @@
 // The Phaser world and the Preact UI both read and write it; the world scene
 // registers the actions the UI calls (start raid, zoom...).
 
+import { buildSize } from '@shared/build/generate';
 import { validate } from '@shared/build/rules';
 import { covers, obstacleYield } from '@shared/build/rocks';
 import type { SimState } from '@shared/sim';
@@ -10,7 +11,7 @@ import type { CoachStep } from './coach';
 import type { Pick } from '@shared/build/draft';
 import { dayForNight, nightNumber, setVariant, variantOf } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
-import { RUN_VERSION, type Run, type RunInput, playerDay } from '@shared/run';
+import { RUN_VERSION, type Run, type RunInput, playRun, playerDay } from '@shared/run';
 import { MAX_LEVEL } from '@shared/unlocks';
 import type { Near } from '@shared/near';
 import type { BeatResponse, InitResponse, SavedRun, Standing, VoteInfo } from '@shared/types/api';
@@ -93,7 +94,7 @@ export interface Actions {
   /** Skips the practice. */
   skipPractice(): void;
   /** Watches someone's raid (a saved run), on its own night. */
-  watch(saved: SavedRun): void;
+  watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
   restart(keepKit?: boolean): void;
   zoomBy(f: number): void;
@@ -246,6 +247,8 @@ function createSession() {
     },
     /** Someone's raid being watched (null: the player's own game). */
     watching: new Obs<SavedRun | null>(null),
+    /** The raid being watched goes straight back to tonight when it's over. */
+    watchBack: false,
     /** Someone's build being beaten: the same night and kit, with fewer pieces (null: not now). */
     challenge: new Obs<SavedRun | null>(null),
     /** Never played before: the practice, a shorter draft and a starter circuit. */
@@ -333,6 +336,20 @@ function createSession() {
     improving: false,
     /** The player's own night, as they left it to look at someone else's: what they'd drafted, and how it went. */
     left: null as { picks: Pick[]; level: number; result: RaidResult | null; build: Contraption; cleared: string[]; repaired: number[] } | null,
+    /** A win of tonight's from before: it's what they come back to. */
+    haveWon(run: Run): void {
+      const r = playRun(run);
+      if (r.outcome !== 'won' || mode !== 'demo') return;
+      this.left = {
+        picks: [...run.picks],
+        level: run.level,
+        result: { outcome: 'won', reason: 'cleared', killed: r.killed, spawned: r.spawned, seconds: r.seconds, run, size: buildSize(run.build) },
+        build: run.build,
+        cleared: run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])),
+        repaired: [...run.repaired],
+      };
+      this.returning = true;
+    },
     /** Going back to it. */
     returning: false,
     /** Keeps their own night, before leaving it. */

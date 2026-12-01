@@ -72,6 +72,8 @@ export interface InitResponse {
   /** Which of its three waves tonight turned out to be. */
   variant?: number;
   vote?: VoteInfo | null;
+  /** The player's own win tonight, if they've won it: their best. */
+  win?: Run | null;
   post?: PostInfo | null;
 }
 

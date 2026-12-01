@@ -364,7 +364,7 @@ export function MapIntro() {
     <div class={`map-intro at-${scene}`} role="button" tabIndex={0} aria-label="Skip" style={{ animationDelay: `${INTRO_MS - OUT_MS}ms`, animationDuration: `${OUT_MS}ms` }} onClick={() => session.actions.skipOpening()}>
       <div class="map-intro-words">
         <span>{PLACE_NAME[scene]}</span>
-        <b>{day.mutationName}</b>
+        <b style={{ backgroundImage: ['canopy', 'map'].map((k) => `url(${new URL(`assets/${scene}/${k}_1_0.webp`, document.baseURI).href})`).join(', ') }}>{day.mutationName}</b>
         <em>
           Night {session.night}, {zombies} zombies
         </em>

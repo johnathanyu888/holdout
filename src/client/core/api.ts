@@ -147,6 +147,10 @@ class RedditApi implements ApiClient {
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
   private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, opened: 0, lost: 0, ...MockApi.kept() };
+  private win(): Run | null {
+    const w = local.load<Run>('win');
+    return w && this.me.won && w.night === nightNumber(Date.now()) ? w : null;
+  }
   /** What was kept from before, with a new night's own things cleared (and the streak, once a night's been missed). */
   private static kept(): Partial<Standing> {
     const was = local.load<Standing & { night?: number; held?: number }>('me');
@@ -165,7 +169,7 @@ class MockApi implements ApiClient {
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
-    return { userName: 'mock-user', postId: null, me: this.me, post: null, variant: 0, vote: this.votes };
+    return { userName: 'mock-user', postId: null, me: this.me, post: null, variant: 0, vote: this.votes, win: this.win() };
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {
@@ -173,6 +177,7 @@ class MockApi implements ApiClient {
     const first = r.stage === 'end' && !this.me.tried && !r.veteran && !r.peeked;
     const res = playRun(r.run);
     if (r.stage === 'end') {
+      if (res.outcome === 'won') local.save('win', r.run);
       const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size);
       const wins = this.me.wins + (res.outcome === 'won' && !this.me.won ? 1 : 0);
       const gain = Math.max(0, stars - this.me.tonight);

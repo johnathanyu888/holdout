@@ -13,7 +13,7 @@ import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
-import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList } from './nights';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -49,7 +49,8 @@ api.get('/init', async (c) => {
   const me = context.userId ? await standing(db, context.userId, Date.now()).catch(() => null) : null;
   const now = Date.now();
   const vote = await voteInfo(db, context.userId ?? null, now).catch(() => null);
-  return c.json<InitResponse>({ userName, postId: context.postId ?? null, me, variant: variantOf(nightNumber(now)), vote, post: (context.postData ?? null) as unknown as PostInfo | null });
+  const win = context.userId ? await winOf(db, context.userId, now).catch(() => null) : null;
+  return c.json<InitResponse>({ userName, postId: context.postId ?? null, me, variant: variantOf(nightNumber(now)), vote, win, post: (context.postData ?? null) as unknown as PostInfo | null });
 });
 
 // A raid began, or ended: first tries, stars and streaks (see nights.ts).

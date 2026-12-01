@@ -546,8 +546,9 @@ function Briefing() {
           )}
         </div>
       </div>
-      {!leaving && stage === 'picks' && <PlayedNote />}
       {!leaving && (
+        <div class="brief-side">
+          {stage === 'picks' && <PlayedNote />}
         <div class="brief-links">
           <LastNight />
           {session.mode === 'demo' && (
@@ -563,8 +564,9 @@ function Briefing() {
             </button>
           )}
         </div>
+          <NightButton />
+        </div>
       )}
-      {!leaving && <NightButton />}
     </div>
   );
 }
@@ -2286,6 +2288,7 @@ function Won({ r }: { r: RaidResult }) {
           <WonActions r={r} />
         )}
         {own && !session.trial && <WonFoot />}
+        {own && !session.trial && <Week />}
         {!seen && <NightButton plain />}
       </div>
     </div>
@@ -2378,7 +2381,7 @@ function Lost({ r }: { r: RaidResult }) {
                 </button>
               )}
             </div>
-            {!target && <LastNight />}
+
             <NightButton plain />
           </>
         )}
@@ -2451,7 +2454,37 @@ function WonActions(p: { r: RaidResult }) {
 /** What a challenge's link says. */
 const dare = (night: number, size?: number) => `I held Night ${night} of Holdout with ${size ?? '?'} pieces. Beat that.`;
 
-/** Under the buttons: where you came, and the streak. */
+/** The streak as a week of nights: the held ones burn, and the next is waiting. */
+function Week() {
+  const me = useObs(session.me);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!me || me.streak < 1) return null;
+  const lit = ((me.streak - 1) % 7) + 1;
+  const first = me.streak - lit; // (nights before this week)
+  const mins = Math.max(0, Math.ceil((nextNightAt(now) - now) / 60_000));
+  return (
+    <div class={`week ${first + 7 >= 30 ? 'violet' : first >= 6 ? 'blue' : ''}`}>
+      <div class="week-row" role="img" aria-label={`${me.streak} night streak`}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <i key={i} class={`${i < lit ? 'on' : i === lit ? 'next' : ''} ${first + i + 1 === 7 ? 'blue' : first + i + 1 === 30 ? 'violet' : ''}`} style={{ animationDelay: `${i * 90}ms` }}>
+            {i < lit || (i > lit && (first + i + 1 === 7 || first + i + 1 === 30)) ? <Flame /> : <u>{first + i + 1}</u>}
+          </i>
+        ))}
+      </div>
+      <b>Come back tomorrow to make it {me.streak + 1}</b>
+      <span>
+        {mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}
+        {mins % 60}m
+      </span>
+    </div>
+  );
+}
+
+/** Under the buttons: where you came. */
 function WonFoot() {
   const me = useObs(session.me); // (it's told of a win a moment after)
   const [b, setB] = useState<Board | null>(null);
@@ -2461,16 +2494,10 @@ function WonFoot() {
     return () => void (on = false);
   }, [me]);
   const mine = b?.ok ? b.mine.tonight : null;
-  if (!mine && !me) return null;
+  if (!mine) return null;
   return (
     <p class="bf-foot">
       {mine && <span>{mine.of === 1 ? 'First to win tonight' : `${nth(mine.rank)} of ${mine.of.toLocaleString('en-US')}`}</span>}
-      {me && me.streak > 0 && (
-        <span class="won-streak">
-          <Flame />
-          {me.streak} night streak
-        </span>
-      )}
     </p>
   );
 }
@@ -2742,7 +2769,7 @@ function LastNight() {
     const got = best ? await session.api.getRun(best.id) : null;
     setBusy(false);
     const saved = got?.ok ? got.saved : houseRun(session.tonight)?.saved;
-    if (saved) session.actions.watch(saved);
+    if (saved) session.actions.watch(saved, true);
     else toast("That build didn't load. Try again in a moment");
   };
   return (

@@ -416,6 +416,7 @@ export class FxLayer {
           break;
         case 'split':
           this.burst(e.x, e.y);
+          if (e.ids.length >= 4) this.callout('They hatch', e.x, e.y, '#f0b5ae');
           break;
         case 'spell':
           this.spell(e.kind, e.x, e.y, e.r);
