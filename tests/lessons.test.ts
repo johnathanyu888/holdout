@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS, type Lesson, lessonFree, lessonSim, lessonStep, lessonWorks } from '@shared/demo/lessons';
 import { CRATES } from '@shared/unlocks';
+import { homeFor } from '@shared/build/home';
+import { SEEDS } from '@shared/demo/calendar';
+import { dayForNight } from '@shared/demo/days';
 
 const play = (l: Lesson, at?: { x: number; y: number } | null) => {
   const st = lessonSim(l, at);
@@ -26,4 +29,15 @@ describe("the parts' own little fields", { timeout: 60_000 }, () => {
       expect(ok).toContain(`${l.part.x},${l.part.y}`);
       expect(ok.length).toBeLessThan(16);
     });
+});
+
+describe("a first night's house", () => {
+  it('has somewhere to stand every night, near the inlet', () => {
+    for (let n = 1; n <= SEEDS.length; n++) {
+      const day = dayForNight(n, 0);
+      const h = homeFor(n, day);
+      expect(h, `night ${n}`).not.toBeNull();
+      expect(Math.hypot(h!.x - day.inlet.x, h!.y - day.inlet.y)).toBeLessThan(6);
+    }
+  });
 });

@@ -520,5 +520,8 @@ describe('what went wrong', { timeout: 60_000 }, () => {
     expect(w.path.length).toBeGreaterThan(20);
     const end = w.path[w.path.length - 1]!;
     expect(Math.hypot(end.x - 8.5, end.y - 8.5)).toBeLessThan(1.2);
+    for (let i = 1; i < w.path.length; i++) expect(w.path[i]!.t).toBeGreaterThan(w.path[i - 1]!.t - 1);
+    // (and in order, all that broke on the way)
+    for (let i = 1; i < w.marks.length; i++) expect(w.marks[i]!.t).toBeGreaterThanOrEqual(w.marks[i - 1]!.t);
   });
 });

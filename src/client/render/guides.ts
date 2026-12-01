@@ -21,7 +21,6 @@ import { computeField, nextTile } from '@shared/sim/core/pathing';
 import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
-import { PART_SCALE, TEX } from '../core/assets';
 import { DEPTH } from './layers';
 import { LinkLayer } from './links';
 import { drawReach, reachColour, reaches } from './reach';
@@ -66,10 +65,8 @@ export interface GuideInput {
   hover: Tile | null;
   rot: number;
   showPaths: boolean;
-  /** The house is being placed: where it can go. */
-  housing?: ((x: number, y: number) => boolean) | null;
-  /** Somewhere good for it. */
-  homeSpot?: Tile | null;
+  /** The house is being placed. */
+  housing?: boolean;
   /** A trap is placed but nothing powers it: point at the inlet, where the wire should start. */
   wireHint?: boolean;
   /** The first-night guide's target tile (where to place the next thing). */
@@ -101,8 +98,6 @@ export class GuideLayer {
     this.under.clear();
     this.glow.clear();
     this.used = 0;
-    if (o.housing) this.drawHousing(o);
-    else this.home?.setVisible(false);
     if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
@@ -344,33 +339,6 @@ export class GuideLayer {
     g.fillStyle(0xffffff, 1).fillRoundedRect(bx - 2.3, by - 8.5, 4.6, 10.5, 1.8).fillCircle(bx, by + 6.2, 2.6);
   }
 
-  private home: Phaser.GameObjects.Image | null = null;
-  /** The house is being placed: the lawn darkens but for the tiles it can go on, and one bobs over a good one. */
-  private drawHousing(o: GuideInput): void {
-    const g = this.under;
-    const wave = (x: number, y: number) => 0.5 + 0.5 * Math.sin(o.time * 3.4 - (x + y) * 0.45);
-    for (let y = 0; y < GRID; y++)
-      for (let x = 0; x < GRID; x++) {
-        const t = tileOrigin(x, y);
-        if (!o.housing?.(x, y)) g.fillStyle(0x05080c, 0.62).fillRect(t.x, t.y, TILE, TILE);
-        else {
-          const k = wave(x, y);
-          g.fillStyle(0xffd34d, 0.1 + 0.16 * k).fillRoundedRect(t.x + 4, t.y + 4, TILE - 8, TILE - 8, 10);
-          g.lineStyle(3, 0xffe08a, 0.35 + 0.5 * k).strokeRoundedRect(t.x + 4, t.y + 4, TILE - 8, TILE - 8, 10);
-        }
-      }
-    const spot = !o.hover || !o.housing?.(o.hover.x, o.hover.y) ? o.homeSpot : null;
-    this.home ??= this.scene.add.image(0, 0, TEX.structures, 'home').setDepth(DEPTH.ghost + 12);
-    this.home.setVisible(!!spot);
-    if (!spot) return;
-    const at = tileToWorld(spot.x, spot.y);
-    const bob = Math.abs(Math.sin(o.time * 3.2));
-    this.g.fillStyle(0x000000, 0.3).fillEllipse(at.x, at.y + 14, TILE * (0.95 - 0.25 * bob), TILE * (0.42 - 0.1 * bob));
-    this.home.setPosition(at.x, at.y - 16 - 30 * bob).setScale(PART_SCALE * 1.15).setAlpha(0.92);
-    const y = at.y - 88 - 30 * bob;
-    for (const [w, c] of [[0, 0x0d1116], [4, 0xffd34d]] as const) this.g.fillStyle(c, 1).fillTriangle(at.x - 26 + w * 1.6, y - 16 + w, at.x + 26 - w * 1.6, y - 16 + w, at.x, y + 18 - w * 1.5);
-  }
-
   /** The guide's target tile: a gold square that pulses. */
   private drawCoachTile(t: Tile, time: number): void {
     const pulse = 0.5 + 0.5 * Math.sin(time * 5);
@@ -458,7 +426,6 @@ export class GuideLayer {
   destroy(): void {
     this.g.destroy();
     this.under.destroy();
-    this.home?.destroy();
     for (const t of this.labels) t.destroy();
   }
 }

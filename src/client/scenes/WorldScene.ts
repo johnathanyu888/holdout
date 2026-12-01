@@ -4,6 +4,7 @@
 
 import Phaser from 'phaser';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, tileOrigin, tileToWorld } from '@shared/grid';
+import { homeFor } from '@shared/build/home';
 import { checkHouse, placeWires, rotatePart } from '@shared/build/rules';
 import { dayForNight } from '@shared/demo/days';
 import { INTRO_MS } from '../ui/MapIntro';
@@ -24,6 +25,7 @@ import { EntityLayer } from '../render/entities';
 import { FxLayer } from '../render/fx';
 import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
+import { HousingLayer } from '../render/housing';
 import { SuggestLayer } from '../render/suggest';
 import { SurgeLayer } from '../render/surge';
 import { inletInUse, poweredTraps, wiring } from '@shared/build/connect';
@@ -38,7 +40,7 @@ import { AmbientLayer } from '../render/ambient';
 import { addWoodsShade } from '../render/woods';
 import { WhyShow } from '../render/whyShow';
 import { ZombieLayer } from '../render/zombies';
-import { type BuildTool, createTool } from '../tools/tools';
+import { type BuildTool, type ToolEnv, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
 import { workingFixtures } from '@shared/build/fixtures';
 import { buildSize } from '@shared/build/generate';
@@ -72,6 +74,7 @@ export class WorldScene extends Phaser.Scene {
   private zombies!: ZombieLayer;
   private fx!: FxLayer;
   private ghost!: GhostLayer;
+  private housing!: HousingLayer;
   private suggest!: SuggestLayer;
   /** The part wire's suggested for: the one just put down, or selected. */
   private suggestFor: number | null = null;
@@ -136,6 +139,7 @@ export class WorldScene extends Phaser.Scene {
     this.zombies = new ZombieLayer(this);
     this.fx = new FxLayer(this, this.zombies, this.entities);
     this.ghost = new GhostLayer(this);
+    this.housing = new HousingLayer(this);
     this.suggest = new SuggestLayer(this, day);
     this.suggestFor = null;
     this.guides = new GuideLayer(this, day);
@@ -466,6 +470,9 @@ export class WorldScene extends Phaser.Scene {
   /** Briefing -> Build. */
   private startBuild(): void {
     if (session.phase.value !== 'briefing') return; // (it's moved on meanwhile: another night)
+    // (a first night's house is there already, and stays)
+    const home = session.fixedHouse && !session.store.current.house ? homeFor(session.night, session.day) : null;
+    if (home) session.store.load({ ...session.store.current, house: home });
     session.phase.set('build');
     // ease back out to the whole lawn (after a lost night the camera is still on the wreck)
     this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS);
@@ -512,12 +519,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * Fight: the house goes down last. With no house yet, the player picks its tile
-   * (the house tool is in hand, valid tiles show), and the raid starts the moment
-   * it's placed. With a house already down (the sandbox keeps one), it starts now.
+   * The big button: with no house yet it's for placing that (the house tool is in hand, and
+   * the tiles it can go on show); with one, it's Fight, and the raid starts.
    */
   private startRaid(): void {
     if (session.phase.value !== 'build') return;
+    if (!session.store.current.house) return this.askHouse();
     // Nothing on the lawn would do anything: say so once, and let a second press through.
     const now = performance.now();
     if (session.mode === 'demo' && now > this.unpoweredOk && poweredTraps(session.day, session.store.current).size === 0) {
@@ -526,11 +533,10 @@ export class WorldScene extends Phaser.Scene {
       sfx.play('error');
       return;
     }
-    if (session.store.current.house) return this.beginRaid();
-    this.askHouse();
+    this.beginRaid();
   }
 
-  /** The house's tile is to be picked now: the night begins once it's down. */
+  /** The house's tile is to be picked now (once it's down they can fight; if time's up, that begins the night). */
   private askHouse(): void {
     if (session.placingHouse.value) return; // (being picked already)
     session.placingHouse.set(true);
@@ -551,11 +557,12 @@ export class WorldScene extends Phaser.Scene {
     return this.spot.at;
   }
 
-  /** Called when the build changes: the house just went down after Fight, so the night begins. */
+  /** Called when the build changes: the house just went down. */
   private houseLanded(): void {
     if (!session.placingHouse.value || !session.store.current.house || session.phase.value !== 'build') return;
     session.placingHouse.set(false);
-    this.beginRaid(false);
+    if (session.mustPlace || session.mode !== 'demo') return this.beginRaid(false);
+    sfx.play('powerOn');
   }
 
   /** zoom: the opening pull-back from the house (skipped when the view already eased out to pick the house). */
@@ -747,6 +754,8 @@ export class WorldScene extends Phaser.Scene {
     if (keepKit) session.draftPicks.set(picks);
     session.fillChallenge();
     session.clock.stop();
+    // (the lawn comes back to the middle behind the card)
+    this.camera.fitSmooth(this.time.now, 700);
     session.phase.set(session.mode === 'sandbox' ? 'build' : 'briefing');
   }
 
@@ -938,7 +947,7 @@ export class WorldScene extends Phaser.Scene {
   private applyTool(): void {
     const building = session.phase.value === 'build';
     const id = building ? session.tool.value : 'select';
-    this.tool = createTool(id, {
+    const env: ToolEnv = {
       day: session.day,
       store: session.store,
       rot: () => session.rot.value,
@@ -968,24 +977,54 @@ export class WorldScene extends Phaser.Scene {
       toast,
       putAway: () => session.tool.set('select'),
       pickingHouse: () => session.placingHouse.value,
+      houseStays: () => session.fixedHouse,
       guideTile: () => {
         const st = session.coach.value?.step;
         return st && (st.id === 'connect' || st.id === 'placeTrap') && st.tile ? st.tile : null;
       },
-    });
+    };
+    this.tool = createTool(id, env);
     // Double-tap a placed part to turn it (any tool, including right after placing it).
     const base = this.tool;
+    // a drag that starts on suggested wire lays wire along it, as the wire tool would
+    const wire = createTool('wire', { ...env, guideTile: () => null });
+    let laying = false;
     this.tool = {
       ...base,
+      capturesDragAt: (p) => this.suggestedAt(p.tile) || (base.capturesDragAt ? base.capturesDragAt(p) : base.capturesDrag),
+      onDragStart: (p) => {
+        laying = building && this.suggestedAt(p.tile);
+        (laying ? wire : base).onDragStart?.(p);
+      },
+      onDragMove: (p) => (laying ? wire : base).onDragMove?.(p),
+      onDragEnd: (p) => {
+        const put = session.tool.value;
+        const was = this.suggestFor;
+        (laying ? wire : base).onDragEnd?.(p);
+        // (what was in hand stays there, and it goes on being suggested)
+        if (laying) {
+          session.tool.set(put);
+          this.suggestFor = was;
+        }
+        laying = false;
+      },
+      onCancel: () => {
+        (laying ? wire : base).onCancel?.();
+        laying = false;
+      },
       onTap: (p) => {
         if (this.laySuggested(p)) return;
         // (it comes back if this tap puts a part down, or picks one)
         this.suggestFor = null;
         if (!this.doubleTapRotate(p)) base.onTap?.(p);
       },
-      ghost: (t) => (this.suggest.tap(t).length || (t && id.startsWith('part:') && [...session.store.current.parts, ...session.store.current.wires].some((q) => q.x === t.x && q.y === t.y)) ? null : base.ghost(t)),
+      ghost: (t) => laying ? wire.ghost(t) : (this.suggest.tap(t).length || (t && id.startsWith('part:') && [...session.store.current.parts, ...session.store.current.wires].some((q) => q.x === t.x && q.y === t.y)) ? null : base.ghost(t)),
     };
     this.router.setTool(this.tool);
+  }
+
+  private suggestedAt(t: Tile | null): boolean {
+    return this.suggestFor !== null && session.tool.value !== 'erase' && this.suggest.tap(t).length > 0;
   }
 
   /** A tap on wire that's suggested lays it. */
@@ -1117,13 +1156,16 @@ export class WorldScene extends Phaser.Scene {
       hover: this.hover?.tile ?? null,
       rot: session.rot.value,
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
-      housing: phase === 'build' && session.placingHouse.value ? (x, y) => !checkHouse(session.day, session.store.current, x, y) : null,
-      homeSpot: phase === 'build' && session.placingHouse.value ? this.homeSpot() : null,
+      housing: phase === 'build' && session.placingHouse.value,
       coachTile: session.coach.value?.step.tile ?? null,
       // The inlet pulses with a red "!" all through building until a trap is wired to it.
       wireHint: phase === 'build' && !session.practice.value && !session.coach.value && !inletInUse(session.day, session.store.current),
     });
 
+    const placing = phase === 'build' && session.placingHouse.value;
+    const free = (x: number, y: number) => !checkHouse(session.day, session.store.current, x, y);
+    const over = this.hover?.tile;
+    this.housing.draw(placing ? free : null, session.store.current, placing && !(over && free(over.x, over.y)) ? this.homeSpot() : null, t);
     const p = this.suggestFor;
     this.suggest.draw(session.store.current, phase === 'build' && p !== null && session.mode === 'demo' && !session.practice.value && !session.coach.value && !session.placingHouse.value && session.tool.value !== 'erase' ? p : null, t);
 

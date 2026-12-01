@@ -3,7 +3,7 @@
 // Which of its three waves it is, the players voted on (setVariant, from the server).
 
 import type { DayConfig } from '../types/day';
-import { PARS, SEEDS } from './calendar';
+import { HOMES, PARS, SEEDS } from './calendar';
 import { leadsOf, makeNight } from './nightGen';
 
 /** Night 1 (midnight UTC). */
@@ -34,6 +34,9 @@ export const leadsFor = (n: number): [string, string, string] => leadsOf(at(n) +
 
 /** How many pieces the veteran's build takes on night `n`. */
 export const parFor = (n: number): number => PARS[at(n)] ?? 40;
+
+/** Where the house stands on night `n`, when it's placed for the player. */
+export const homeOf = (n: number): readonly [number, number] => HOMES[at(n)] as readonly [number, number];
 
 /** The first week, for the dev night picker. */
 export const WEEK: DayConfig[] = Array.from({ length: 7 }, (_, i) => dayForNight(i + 1, 0));

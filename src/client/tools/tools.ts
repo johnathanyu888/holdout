@@ -55,6 +55,8 @@ export interface ToolEnv {
   putAway(): void;
   /** After Fight: picking the house's tile, so taps do nothing else. */
   pickingHouse?(): boolean;
+  /** The house can't be moved or taken away (it was placed for them). */
+  houseStays?(): boolean;
   /** The first-night guide's square for the item in hand (wire, then the trap): it can only go there. */
   guideTile?(): Tile | null;
 }
@@ -112,7 +114,7 @@ function withMove(env: ToolEnv, tool: BuildTool): BuildTool {
     if (!t) return null;
     const o = occupantAt(env.day, env.store.current, t.x, t.y);
     if (o.kind === 'part') return { kind: 'part', id: o.part.id, type: o.part.type, rot: o.part.rot };
-    if (o.kind === 'house') return { kind: 'house' };
+    if (o.kind === 'house' && !env.houseStays?.()) return { kind: 'house' };
     return null;
   };
   const valid = (h: Held, t: Tile) =>
@@ -390,6 +392,10 @@ function eraseTool(env: ToolEnv): BuildTool {
     let n = 0;
     let reason: string | null = null;
     for (const t of path) {
+      if (env.houseStays?.() && occupantAt(env.day, cur, t.x, t.y).kind === 'house') {
+        reason ??= 'Your house stays here tonight';
+        continue;
+      }
       const r = eraseAt(env.day, cur, t.x, t.y);
       if (r.ok) {
         cur = r.c;

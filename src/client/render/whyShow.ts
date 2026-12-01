@@ -1,11 +1,11 @@
-// "What went wrong?", shown on the lawn itself: the night dims, and what failed stands out of it.
-// Traps with no power flash with a broken plug, worn ones crack, snapped wires and broken walls
-// spark, and the one that got in walks its way to the house again and again, footprints behind it.
+// "What went wrong?", shown on the lawn itself: the night dims, and the raid runs again in a few
+// seconds. The one that got in walks its way to the house, footprints behind it; abilities go off
+// where and when they did; and whatever broke (traps, wire, walls) is whole until it breaks.
 
 import Phaser from 'phaser';
 import { FOREST_MAX, FOREST_MIN, TILE, tileToWorld } from '@shared/grid';
 import type { Contraption } from '@shared/types/build';
-import type { Wrong } from '@shared/why';
+import type { Mark, Wrong } from '@shared/why';
 import { PART_SCALE, TEX, ZOMBIE_SCALE, scaleFor } from '../core/assets';
 import { partView } from '../views/registry';
 import { NO_SIGNAL_KEY } from './fx';
@@ -13,19 +13,28 @@ import { DEPTH, tileUnitToWorld } from './layers';
 
 const RED = 0xff3b30;
 const TOP = DEPTH.fx + 9_200;
-/** The walk to the house (s), and the wait before it goes again. */
-const WALK = 3.4;
-const REST = 1.1;
+/** The raid takes this long to run by (s), and how long it stays as it ended. */
+const LEAST = 4;
+const MOST = 8;
+const REST = 1.5;
+/** How long an ability shows (s). */
+const SHOWS = 1.1;
+
+type At = { x: number; y: number };
 
 export class WhyShow {
   private readonly all: Phaser.GameObjects.GameObject[] = [];
   private readonly under: Phaser.GameObjects.Graphics;
   private readonly over: Phaser.GameObjects.Graphics;
-  private readonly traps: { img: Phaser.GameObjects.Image; x: number; y: number; scale: number; badge: Phaser.GameObjects.Image | null }[] = [];
+  private readonly traps: { img: Phaser.GameObjects.Image; x: number; y: number; scale: number; badge: Phaser.GameObjects.Image | null; broke: number | null; meant: boolean }[] = [];
   private walker: Phaser.GameObjects.Image | null = null;
   private home: Phaser.GameObjects.Image | null = null;
-  private readonly pts: { x: number; y: number }[];
-  private readonly far: number[] = [0];
+  /** Who's doing an ability (by mark). */
+  private readonly actors = new Map<Mark, Phaser.GameObjects.Image>();
+  private readonly pts: (At & { t: number })[];
+  private readonly t1: number;
+  private readonly span: number;
+  private readonly lasts: number;
   private t0 = -1;
   /** What it's all about (world px): the camera holds it. */
   readonly frame: { x: number; y: number; w: number; h: number };
@@ -42,43 +51,161 @@ export class WhyShow {
     this.under = keep(scene.add.graphics().setDepth(TOP));
     this.over = keep(scene.add.graphics().setDepth(TOP + 30));
 
-    for (const t of w.traps) {
+    // the raid's clock, run by fast
+    const ends = [...w.path.map((q) => q.t), ...w.marks.map((m) => m.t)];
+    const from = w.path.length && w.marks.length ? Math.min(...ends) : ends.length ? Math.min(...ends) : 0;
+    this.t1 = from;
+    this.span = Math.max(1, (ends.length ? Math.max(...ends) : 1) - from);
+    this.lasts = Math.max(LEAST, Math.min(MOST, this.span / 45));
+
+    const broke = w.marks.filter((m) => m.kind === 'part');
+    const tiles = [...w.traps];
+    for (const m of broke) if (!tiles.some((t) => t.x === Math.floor(m.x) && t.y === Math.floor(m.y))) tiles.push({ x: Math.floor(m.x), y: Math.floor(m.y) });
+    for (const t of tiles) {
       const p = parts.find((q) => q.x === t.x && q.y === t.y);
       if (!p) continue;
       const frame = partView(p.type).frame ?? p.type;
       const at = tileToWorld(p.x, p.y);
       const scale = scaleFor(frame);
       const img = keep(scene.add.image(at.x, at.y, TEX.parts, frame).setScale(scale).setAngle(p.rot * 90).setDepth(TOP + 5));
-      const badge = w.kind === 'power' || w.kind === 'cut' ? keep(scene.add.image(at.x, at.y - TILE * 0.62, NO_SIGNAL_KEY).setScale(0.75).setDepth(TOP + 25)) : null;
-      this.traps.push({ img, x: at.x, y: at.y, scale, badge });
+      const inWrong = w.traps.some((q) => q.x === t.x && q.y === t.y);
+      const badge = inWrong && (w.kind === 'power' || w.kind === 'cut') ? keep(scene.add.image(at.x, at.y - TILE * 0.62, NO_SIGNAL_KEY).setScale(0.75).setDepth(TOP + 25)) : null;
+      const m = broke.find((q) => Math.floor(q.x) === t.x && Math.floor(q.y) === t.y);
+      this.traps.push({ img, x: at.x, y: at.y, scale, badge, broke: m ? m.t : null, meant: inWrong && w.kind !== 'missed' && w.kind !== 'past' && w.kind !== 'worn' });
+    }
+    for (const m of w.marks) {
+      if (!m.who || m.self || m.kind === 'part' || m.kind === 'wire' || m.kind === 'wall') continue;
+      if (!scene.textures.get(TEX.parts).has(m.who)) continue;
+      this.actors.set(m, keep(scene.add.image(tileUnitToWorld(m.x), tileUnitToWorld(m.y), TEX.parts, m.who).setScale(ZOMBIE_SCALE).setDepth(TOP + 14).setVisible(false)));
     }
 
-    const raw = w.path.map((q) => ({ x: tileUnitToWorld(q.x), y: tileUnitToWorld(q.y) }));
+    const raw = w.path.map((q) => ({ x: tileUnitToWorld(q.x), y: tileUnitToWorld(q.y), t: q.t }));
     const house = c.house ? tileToWorld(c.house.x, c.house.y) : null;
-    if (house && raw.length) raw.push(house);
+    if (house && raw.length) raw.push({ ...house, t: this.t1 + this.span });
     this.pts = raw;
-    for (let i = 1; i < raw.length; i++) this.far.push((this.far[i - 1] as number) + Math.hypot((raw[i] as { x: number }).x - (raw[i - 1] as { x: number }).x, (raw[i] as { y: number }).y - (raw[i - 1] as { y: number }).y));
     if (house) this.home = keep(scene.add.image(house.x, house.y, TEX.structures, 'home').setScale(PART_SCALE).setDepth(TOP + 6));
     if (w.type && raw.length > 1) this.walker = keep(scene.add.image(0, 0, TEX.parts, scene.textures.get(TEX.parts).has(w.type) ? w.type : 'shambler').setScale(ZOMBIE_SCALE).setDepth(TOP + 15));
 
     // everything it touches, with some room round it
-    const at = [...this.traps, ...w.broke.map((b) => tileToWorld(b.x, b.y)), ...w.left.map((z) => ({ x: tileUnitToWorld(z.x), y: tileUnitToWorld(z.y) })), ...(raw.length ? raw : []), ...(house ? [house] : [])];
+    const world = (q: At) => ({ x: tileUnitToWorld(q.x), y: tileUnitToWorld(q.y) });
+    const at = [...this.traps, ...w.broke.map((b) => tileToWorld(b.x, b.y)), ...w.left.map(world), ...w.marks.map(world), ...raw, ...(house ? [house] : [])];
     const xs = at.map((q) => q.x);
     const ys = at.map((q) => q.y);
-    const m = TILE * 1.6;
+    const m = TILE * 1.4;
     const x = Math.min(...xs) - m;
     const y = Math.min(...ys) - m;
     this.frame = { x, y, w: Math.max(TILE * 8, Math.max(...xs) + m - x), h: Math.max(TILE * 8, Math.max(...ys) + m - y) };
   }
 
-  /** Where along the way it is, `d` world px from the start. */
-  private along(d: number): { x: number; y: number; a: number } {
+  /** Where the one that got in is, at this step. */
+  private walkAt(t: number): { x: number; y: number; a: number } {
     let i = 1;
-    while (i < this.far.length - 1 && (this.far[i] as number) < d) i++;
-    const p = this.pts[i - 1] as { x: number; y: number };
-    const q = this.pts[i] as { x: number; y: number };
-    const f = Math.max(0, Math.min(1, (d - (this.far[i - 1] as number)) / ((this.far[i] as number) - (this.far[i - 1] as number) || 1)));
+    while (i < this.pts.length - 1 && (this.pts[i] as { t: number }).t < t) i++;
+    const p = this.pts[i - 1] as At & { t: number };
+    const q = this.pts[i] as At & { t: number };
+    const f = Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t || 1)));
     return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, a: Math.atan2(q.y - p.y, q.x - p.x) };
+  }
+
+  private crack(x: number, y: number): void {
+    const o = this.over;
+    for (const [w, c] of [[7, 0x25282c], [3, 0xffffff]] as const) {
+      o.lineStyle(w, c, 1);
+      o.strokePoints([{ x: x - 4, y: y - 27 }, { x: x + 7, y: y - 11 }, { x: x - 6, y: y + 1 }, { x: x + 5, y: y + 13 }, { x: x - 3, y: y + 27 }]);
+      o.strokePoints([{ x: x - 6, y: y + 1 }, { x: x - 22, y: y + 9 }]);
+      o.strokePoints([{ x: x + 7, y: y - 11 }, { x: x + 22, y: y - 18 }]);
+    }
+  }
+
+  private cross(x: number, y: number): void {
+    const r = TILE * 0.22;
+    for (const [w, col] of [[12, 0x25282c], [6.5, RED]] as const) {
+      this.over.lineStyle(w, col, 1).lineBetween(x - r, y - r, x + r, y + r);
+      this.over.lineStyle(w, col, 1).lineBetween(x + r, y - r, x - r, y + r);
+    }
+  }
+
+  /** Bits flying out from (x, y), k from 0 to 1. */
+  private burst(x: number, y: number, k: number, colours: readonly number[], reach: number, n = 12): void {
+    if (k < 0 || k >= 1) return;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + x;
+      const d = reach * (1 - (1 - k) ** 2) * (0.55 + 0.45 * ((i * 7) % 5) / 4);
+      this.over.fillStyle(colours[i % colours.length] as number, 1 - k).fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d, 7 * (1 - k) + 1);
+    }
+  }
+
+  private ring(x: number, y: number, r: number, colour: number, a: number, w = 6): void {
+    if (a > 0 && r > 0) this.over.lineStyle(w, colour, a).strokeCircle(x, y, r);
+  }
+
+  /** An ability, k from 0 to 1 through it. */
+  private ability(m: Mark, k: number): void {
+    const x = tileUnitToWorld(m.x);
+    const y = tileUnitToWorld(m.y);
+    const tx = m.tx === undefined ? x : tileUnitToWorld(m.tx);
+    const ty = m.ty === undefined ? y : tileUnitToWorld(m.ty);
+    const o = this.over;
+    const out = 1 - k;
+    switch (m.kind) {
+      case 'blink':
+        for (let i = 0; i <= 6; i++) o.fillStyle(0xb79bff, 0.55 * out * (0.35 + (0.65 * i) / 6)).fillCircle(x + ((tx - x) * i) / 6, y + ((ty - y) * i) / 6, 10 + i * 2.4);
+        this.ring(x, y, TILE * (0.2 + 0.6 * k), 0xb79bff, out);
+        this.ring(tx, ty, TILE * (0.8 - 0.5 * k), 0xe6dcff, out);
+        break;
+      case 'smash': {
+        const r = (m.r ?? 1.5) * TILE;
+        this.under.fillStyle(0xff8a3c, 0.3 * out).fillCircle(x, y, r * Math.sqrt(k));
+        this.ring(x, y, r * Math.sqrt(k), 0xffb03a, out, 11 * out + 2);
+        this.burst(x, y, k, [0xffb03a, 0xd9d4c8, 0x8a8178], r * 1.05, 16);
+        break;
+      }
+      case 'chew':
+      case 'bite': {
+        // jaws, closing on it three times
+        const open = Math.abs(Math.cos(k * Math.PI * 3)) * 22;
+        for (const s of [-1, 1]) {
+          const pts = [-26, -13, 0, 13, 26].map((dx, i) => ({ x: tx + dx, y: ty + s * (open + (i % 2 ? 4 : 15)) }));
+          o.lineStyle(11, 0x25282c, out).strokePoints(pts);
+          o.lineStyle(6, 0xffffff, out).strokePoints(pts);
+        }
+        if (m.kind === 'bite') this.burst(tx, ty, k, [0xffe27a, 0xff7a5a], TILE * 0.8, 9);
+        break;
+      }
+      case 'acid': {
+        const r = (m.r ?? 1.2) * TILE * Math.min(1, k * 2.4);
+        for (let i = 0; i < 5; i++) this.under.fillStyle(0x9be23a, 0.17 * (0.5 + 0.5 * out)).fillCircle(x, y, r * (1 - i * 0.13));
+        this.burst(x, y, k, [0xc6f25a, 0x7fb52c], TILE * 1.2, 14);
+        break;
+      }
+      case 'dig':
+      case 'surface':
+        this.under.fillStyle(0x5a3d22, 0.75 * out).fillEllipse(x, y + 6, TILE * 0.95, TILE * 0.6);
+        this.burst(x, y, k, [0x8a5f35, 0x5a3d22, 0xb98a55], TILE * 0.95, 14);
+        break;
+      case 'bolt':
+        for (let i = 0; i < 4; i++) o.lineStyle(5, 0xff5a4f, out).lineBetween(x - 46 - i * 9 + k * 40, y - 24 + i * 16, x - 14 - i * 9 + k * 40, y - 24 + i * 16);
+        this.ring(x, y, TILE * (0.4 + 0.35 * k), 0xff5a4f, out);
+        break;
+      case 'scream':
+        for (let i = 0; i < 3; i++) {
+          const q = k * 1.4 - i * 0.2;
+          if (q > 0 && q < 1) this.ring(x, y, (m.r ?? 3) * TILE * q, 0xff6ab0, 1 - q, 8);
+        }
+        break;
+      case 'heal':
+        this.ring(x, y, (m.r ?? 2) * TILE * Math.sqrt(k), 0x7fe6a0, out, 7);
+        for (const s of [-1, 0, 1]) {
+          const px = x + s * 26;
+          const py = y - 20 - 40 * k + Math.abs(s) * 14;
+          for (const [w, c] of [[12, 0x25282c], [7, 0x7fe6a0]] as const) o.lineStyle(w, c, out).lineBetween(px - 9, py, px + 9, py).lineBetween(px, py - 9, px, py + 9);
+        }
+        break;
+      case 'split':
+        this.burst(x, y, k, [0x8fc46a, 0x6e9a4e, 0xd9efb0], TILE * 1.1, 14);
+        this.ring(x, y, TILE * (0.3 + 0.7 * k), 0x8fc46a, out);
+        break;
+    }
   }
 
   /** `t`: seconds. */
@@ -88,43 +215,30 @@ export class WhyShow {
     const g = this.under.clear();
     const o = this.over.clear();
     const beat = 0.5 + 0.5 * Math.sin(s * 6);
+    const into = s % (this.lasts + REST);
+    const u = Math.min(1, into / this.lasts);
+    /** The raid's step now, and how long ago (s, as it's shown) a step was. */
+    const step = this.t1 + this.span * u;
+    const since = (at: number) => into - ((at - this.t1) / this.span) * this.lasts;
 
     for (const p of this.traps) {
-      const meant = this.w.kind !== 'missed' && this.w.kind !== 'past';
-      // (the ones that did nothing wrong are only there to be walked past)
-      for (let i = 0; i < 7; i++) g.fillStyle(meant ? RED : 0x8fb7d8, (meant ? 0.12 : 0.05) * (0.5 + 0.5 * beat)).fillCircle(p.x, p.y, TILE * (0.95 + 0.14 * beat) * (1 - i * 0.09));
-      p.img.setTint(meant ? Phaser.Display.Color.GetColor(255, Math.round(120 + 110 * beat), Math.round(110 + 110 * beat)) : 0xaab4be).setScale(p.scale * (meant ? 1 + 0.05 * beat : 1));
+      const gone = p.broke !== null && step >= p.broke;
+      const ago = p.broke === null ? 9 : since(p.broke);
+      const lit = p.meant || gone;
+      for (let i = 0; i < 7; i++) g.fillStyle(lit ? RED : 0x8fb7d8, (lit ? 0.12 : 0.05) * (0.5 + 0.5 * beat)).fillCircle(p.x, p.y, TILE * (0.95 + 0.14 * beat) * (1 - i * 0.09));
+      p.img.setTint(gone ? (ago < 0.16 ? 0xffffff : 0x8a8f96) : p.meant ? Phaser.Display.Color.GetColor(255, Math.round(120 + 110 * beat), Math.round(110 + 110 * beat)) : p.broke !== null ? 0xffffff : 0xaab4be);
+      p.img.setScale(p.scale * (gone && ago < 0.3 ? 1 + 0.35 * (1 - ago / 0.3) : p.meant ? 1 + 0.05 * beat : 1));
       if (p.badge) p.badge.setScale(0.75 + 0.12 * beat);
-      if (this.w.kind === 'worn') {
-        const c = (k: number) => {
-          o.lineStyle(k ? 3 : 7, k ? 0xffffff : 0x25282c, 1);
-          o.strokePoints([{ x: p.x - 4, y: p.y - 27 }, { x: p.x + 7, y: p.y - 11 }, { x: p.x - 6, y: p.y + 1 }, { x: p.x + 5, y: p.y + 13 }, { x: p.x - 3, y: p.y + 27 }]);
-          o.strokePoints([{ x: p.x - 6, y: p.y + 1 }, { x: p.x - 22, y: p.y + 9 }]);
-          o.strokePoints([{ x: p.x + 7, y: p.y - 11 }, { x: p.x + 22, y: p.y - 18 }]);
-        };
-        c(0);
-        c(1);
+      if (gone) {
+        this.crack(p.x, p.y);
+        this.burst(p.x, p.y, ago / 0.8, [0xffe27a, 0xff7a5a, 0xc9d0d8], TILE * 1.15, 14);
+        this.ring(p.x, p.y, TILE * (0.4 + 0.9 * Math.min(1, ago / 0.5)), RED, 1 - ago / 0.5);
       }
-      if (this.w.kind === 'stone')
+      if (this.w.kind === 'stone' && p.meant)
         for (let i = 0; i < 3; i++) {
           o.lineStyle(4, 0x25282c, 1).strokeCircle(p.x - 20 + i * 20, p.y - TILE * 0.66, 8);
           o.lineStyle(2.5, 0xffffff, 0.5 + 0.5 * beat).strokeCircle(p.x - 20 + i * 20, p.y - TILE * 0.66, 8);
         }
-    }
-
-    for (const b of this.w.broke) {
-      const c = tileToWorld(b.x, b.y);
-      for (let i = 0; i < 6; i++) g.fillStyle(RED, 0.13 * (0.4 + 0.6 * beat)).fillCircle(c.x, c.y, TILE * 0.8 * (1 - i * 0.1));
-      const r = TILE * 0.24;
-      for (const [w, col] of [[13, 0x25282c], [7, RED]] as const) {
-        o.lineStyle(w, col, 1).lineBetween(c.x - r, c.y - r, c.x + r, c.y + r);
-        o.lineStyle(w, col, 1).lineBetween(c.x + r, c.y - r, c.x - r, c.y + r);
-      }
-      for (let i = 0; i < 6; i++) {
-        const k = (s * 1.3 + i / 6 + b.x * 0.3) % 1;
-        const a = i * 2.4 + b.y;
-        o.fillStyle(i % 2 ? 0xffe27a : 0xff7a5a, 1 - k).fillCircle(c.x + Math.cos(a) * TILE * 0.75 * k, c.y + Math.sin(a) * TILE * 0.75 * k, 5 * (1 - k));
-      }
     }
 
     for (const z of this.w.left) {
@@ -134,19 +248,48 @@ export class WhyShow {
       for (let i = 0; i < 5; i++) g.fillStyle(RED, 0.12 * (0.5 + 0.5 * beat)).fillCircle(x, y, TILE * 0.7 * (1 - i * 0.1));
     }
 
-    const total = this.far[this.far.length - 1] as number;
-    if (this.pts.length > 1) {
-      const u = Math.min(1, (s % (WALK + REST)) / WALK);
-      const d = total * u;
-      for (let q = 0, n = 0; q < d; q += 26, n++) {
-        const f = this.along(q);
-        const side = n % 2 ? 9 : -9;
-        g.fillStyle(RED, 0.9).fillEllipse(f.x - Math.sin(f.a) * side, f.y + Math.cos(f.a) * side, 13, 13);
-        g.fillStyle(0xff8f80, 0.8).fillEllipse(f.x - Math.sin(f.a) * side, f.y + Math.cos(f.a) * side, 6, 6);
+    for (const m of this.w.marks) {
+      const ago = since(m.t);
+      const on = step >= m.t && ago >= 0;
+      this.actors.get(m)?.setVisible(false);
+      if (!on) continue;
+      const x = tileUnitToWorld(m.x);
+      const y = tileUnitToWorld(m.y);
+      if (m.kind === 'wire' || m.kind === 'wall') {
+        for (let i = 0; i < 5; i++) g.fillStyle(RED, 0.1 * (0.4 + 0.6 * beat)).fillCircle(x, y, TILE * 0.62 * (1 - i * 0.12));
+        this.cross(x, y);
+        this.burst(x, y, ago / 0.8, m.kind === 'wire' ? [0xffe27a, 0xff7a5a] : [0xb98a55, 0x8a8178, 0xd9d4c8], TILE, 12);
+      } else if (m.kind !== 'part' && ago < SHOWS) {
+        const k = ago / SHOWS;
+        this.actors
+          .get(m)
+          ?.setVisible(true)
+          .setAlpha(Math.min(1, (1 - k) * 2.2))
+          .setPosition(m.kind === 'blink' && m.tx !== undefined && m.ty !== undefined && k > 0.35 ? tileUnitToWorld(m.tx) : x, m.kind === 'blink' && m.tx !== undefined && m.ty !== undefined && k > 0.35 ? tileUnitToWorld(m.ty) : y)
+          .setRotation(m.tx === undefined || m.ty === undefined ? Math.sin(s * 8) * 0.1 : Math.atan2(m.ty - m.y, m.tx - m.x));
+        this.ability(m, k);
       }
-      const now = this.along(d);
-      for (let i = 0; i < 6; i++) g.fillStyle(RED, 0.13).fillCircle(now.x, now.y, TILE * 0.85 * (1 - i * 0.1));
-      this.walker?.setPosition(now.x, now.y).setRotation(now.a + Math.sin(s * 8) * 0.08).setVisible(u < 1);
+    }
+
+    if (this.pts.length > 1) {
+      // its footprints so far, and itself
+      let last: At | null = null;
+      let n = 0;
+      for (let i = 1; i < this.pts.length; i++) {
+        const q = this.pts[i] as At & { t: number };
+        if (q.t > step) break;
+        if (last && Math.hypot(q.x - last.x, q.y - last.y) < 24) continue;
+        const p = this.pts[i - 1] as At;
+        const a = Math.atan2(q.y - p.y, q.x - p.x);
+        const side = n++ % 2 ? 9 : -9;
+        g.fillStyle(RED, 0.9).fillEllipse(q.x - Math.sin(a) * side, q.y + Math.cos(a) * side, 13, 13);
+        g.fillStyle(0xff8f80, 0.8).fillEllipse(q.x - Math.sin(a) * side, q.y + Math.cos(a) * side, 6, 6);
+        last = q;
+      }
+      const here = (this.pts[0] as { t: number }).t <= step;
+      const now = this.walkAt(step);
+      if (here) for (let i = 0; i < 6; i++) g.fillStyle(RED, 0.13).fillCircle(now.x, now.y, TILE * 0.85 * (1 - i * 0.1));
+      this.walker?.setPosition(now.x, now.y).setRotation(now.a + Math.sin(s * 8) * 0.08).setVisible(here && u < 1);
       const in_ = u >= 1;
       this.home?.setTint(in_ ? (Math.floor(s * 8) % 2 ? 0xff6a5a : 0xffffff) : 0xffffff).setScale(PART_SCALE * (in_ ? 1 + 0.06 * beat : 1));
       if (in_ && this.home) for (let i = 0; i < 7; i++) g.fillStyle(RED, 0.12 * beat).fillCircle(this.home.x, this.home.y, TILE * 1.2 * (1 - i * 0.1));

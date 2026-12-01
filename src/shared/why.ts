@@ -13,6 +13,22 @@ interface At {
   y: number;
 }
 
+/** Something that happened on the way: an ability going off, or something breaking. */
+export interface Mark {
+  /** When (steps). */
+  t: number;
+  kind: 'bolt' | 'blink' | 'smash' | 'chew' | 'bite' | 'acid' | 'dig' | 'surface' | 'scream' | 'heal' | 'split' | 'part' | 'wire' | 'wall';
+  /** Where (tile units; a part, wire or wall: its middle). */
+  x: number;
+  y: number;
+  /** What it was aimed at, how far it reached, and who did it (and whether that's the one that got in). */
+  tx?: number;
+  ty?: number;
+  r?: number;
+  who?: string;
+  self?: boolean;
+}
+
 export interface Wrong {
   /** What it was: no traps at all, none with power, some cut off by a snapped wire, worn out, out of stone; a wall broken; or one that just got by (met by a trap, or not). */
   kind: 'bare' | 'power' | 'cut' | 'worn' | 'stone' | 'wall' | 'missed' | 'past' | 'dawn';
@@ -21,15 +37,19 @@ export interface Wrong {
   /** What broke: wires or walls (tiles). */
   broke: At[];
   /** The way the one that got in came (tile units), and what it was. */
-  path: At[];
+  path: (At & { t: number })[];
   type: string | null;
   /** The ones still out there (tile units), at dawn. */
   left: At[];
+  /** Abilities and breakages, in order. */
+  marks: Mark[];
 }
 
 const attacks = (type: string) => type !== 'piston' && hasPartDef(type) && partDef(type).kind === 'action';
 /** Where each one's been is kept this often (steps). */
 const EVERY = 2;
+/** The most abilities that are kept for showing (breakages all are). */
+const MOST = 26;
 
 export class LossWatch {
   private readonly hit = new Set<number>();
@@ -37,7 +57,9 @@ export class LossWatch {
   private readonly walls: At[] = [];
   private readonly wired: Set<number>;
   private readonly powered: number;
-  private readonly trails = new Map<number, At[]>();
+  private readonly trails = new Map<number, (At & { t: number })[]>();
+  private readonly kinds = new Map<number, string>();
+  private readonly marks: (Mark & { id?: number })[] = [];
 
   constructor(
     private readonly day: DayConfig,
@@ -58,13 +80,41 @@ export class LossWatch {
       else if (e.type === 'worn') this.worn.add(e.partId);
       else if (e.type === 'wallBroken') this.walls.push({ x: e.x, y: e.y });
     }
+    if (st) this.mark(events, st);
     if (!st || (st.tick % EVERY && st.outcome === 'running')) return;
     for (const z of st.zombies) {
       if (z.dead) continue;
       const t = this.trails.get(z.id);
-      if (t) t.push({ x: z.x, y: z.y });
-      else this.trails.set(z.id, [{ x: z.x, y: z.y }]);
+      if (t) t.push({ x: z.x, y: z.y, t: st.tick });
+      else this.trails.set(z.id, [{ x: z.x, y: z.y, t: st.tick }]);
     }
+  }
+
+  private mark(events: readonly SimEvent[], st: SimState): void {
+    for (const z of st.zombies) if (!this.kinds.has(z.id)) this.kinds.set(z.id, z.type);
+    const t = st.tick;
+    const by = (id: number) => ({ id, ...(this.kinds.has(id) ? { who: this.kinds.get(id) as string } : {}) });
+    for (const e of events) {
+      if (e.type === 'spawn') this.kinds.set(e.id, e.zombieType);
+      else if (e.type === 'ability') this.marks.push({ t, kind: e.name, x: e.x, y: e.y, ...(e.tx !== undefined && e.ty !== undefined ? { tx: e.tx, ty: e.ty } : {}), ...(e.r !== undefined ? { r: e.r } : {}), ...by(e.id) });
+      else if (e.type === 'scream' || e.type === 'heal') this.marks.push({ t, kind: e.type, x: e.x, y: e.y, r: e.r, ...by(e.id) });
+      else if (e.type === 'split') this.marks.push({ t, kind: 'split', x: e.x, y: e.y, who: 'brood' });
+      else if (e.type === 'worn') {
+        const p = st.parts.find((q) => q.id === e.partId);
+        if (p) this.marks.push({ t, kind: 'part', x: p.x + 0.5, y: p.y + 0.5 });
+      } else if (e.type === 'wireBroken') this.marks.push({ t, kind: 'wire', x: e.x + 0.5, y: e.y + 0.5 });
+      else if (e.type === 'wallBroken') this.marks.push({ t, kind: 'wall', x: e.x + 0.5, y: e.y + 0.5 });
+    }
+  }
+
+  /** What there is to show of the raid: everything that broke, and the abilities nearest to why it was lost. */
+  private shown(breach: number | null): Mark[] {
+    const broke = this.marks.filter((m) => m.kind === 'part' || m.kind === 'wire' || m.kind === 'wall');
+    // (the one that got in comes first, then what did damage, then the latest)
+    const worth = (m: Mark & { id?: number }) =>
+      (m.id !== undefined && m.id === breach ? 1e6 : 0) + (['smash', 'chew', 'bite', 'acid'].includes(m.kind) && broke.some((b) => Math.abs(b.t - m.t) < 40 && Math.hypot(b.x - (m.tx ?? m.x), b.y - (m.ty ?? m.y)) < (m.r ?? 1) + 1) ? 1e5 : 0) + m.t;
+    const acts = this.marks.filter((m) => !broke.includes(m)).sort((a, b) => worth(b) - worth(a)).slice(0, MOST);
+    return [...broke, ...acts].sort((a, b) => a.t - b.t).map(({ id, ...m }) => ({ ...m, ...(id !== undefined && id === breach ? { self: true } : {}) }));
   }
 
   /** What went wrong, once the raid is lost. */
@@ -77,6 +127,7 @@ export class LossWatch {
       broke,
       path,
       type: one?.type ?? null,
+      marks: this.shown(st.stats.breachBy),
       left: one ? [] : st.zombies.filter((z) => !z.dead).map((z) => ({ x: z.x, y: z.y })),
     });
     const traps = st.parts.filter((p) => attacks(p.type));

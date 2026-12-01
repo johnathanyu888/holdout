@@ -9947,3 +9947,62 @@ body {
     display: grid;
   }
 }
+
+#ui .fight-saw .fs-home {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+}
+/* the gallery fades out into the part's details */
+.parts-foot {
+  position: relative;
+}
+.parts-foot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 46px;
+  background: linear-gradient(transparent, rgba(3, 12, 24, 0.85));
+  pointer-events: none;
+}
+#ui .parts-foot {
+  border-top: 0;
+}
+#ui .parts-grid {
+  padding-bottom: 46px;
+}
+/* a phone's draft: smaller cards */
+@media (max-width: 520px) {
+  .card.briefing .draft-cards {
+    gap: 26px;
+    padding: 6px 2px 4px;
+  }
+  .card.briefing .draft-card {
+    min-height: 84px;
+    padding: 9px 12px;
+  }
+  .card.briefing .offer-item,
+  .card.briefing .offer:has(.offer-plus) .offer-item {
+    gap: 3px;
+  }
+  .card.briefing .offer-item img,
+  .card.briefing .offer:has(.offer-plus) .offer-item img {
+    width: 36px;
+    height: 36px;
+  }
+  .card.briefing .draft-or {
+    width: 26px;
+    height: 26px;
+    font-size: 10px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .parts-foot::before {
+    display: none;
+  }
+  #ui .parts-grid {
+    padding-bottom: 12px;
+  }
+}

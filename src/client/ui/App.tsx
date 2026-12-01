@@ -885,10 +885,9 @@ function Tray() {
           </button>
         ) : (
           <button class="fight-saw" onClick={() => session.actions.startRaid()}>
-            <img class="fs-saw" src={icon('saw_blade')} alt="" />
+            <img class={c.house ? 'fs-saw' : 'fs-home'} src={icon(c.house ? 'saw_blade' : 'home')} alt="" />
             <span class="fs-text">
-              <b>Fight!</b>
-              {!c.house && <small>Your house goes down first</small>}
+              <b>{c.house ? 'Fight!' : 'Place house'}</b>
             </span>
           </button>
         )}
@@ -952,7 +951,7 @@ function VeteranButton() {
       session.store.commit(c);
       sfx.play('powerOn');
     };
-    const it = generateDefence(session.day, { ...session.store.current, house: null }, total, { exact: true, firstWin: true, wired: true });
+    const it = generateDefence(session.day, { ...session.store.current, house: session.fixedHouse ? session.store.current.house : null }, total, { exact: true, firstWin: true, wired: true });
     const tick = () => {
       if (session.loads !== on) return; // (another night was picked meanwhile)
       // work in short slices, so the game keeps moving meanwhile (one step per timer is slow wherever timers get throttled)
@@ -1215,7 +1214,7 @@ function HousePrompt() {
       <img src={icon('home')} alt="" />
       <span>
         <b>{late ? "Time's up! Place your house" : 'Place your house'}</b>
-        Tap any glowing tile. The night starts once it's down.
+        {late ? "Tap any glowing tile. The night starts once it's down." : 'Tap any glowing tile.'}
       </span>
       {!late && (
         <button class="hp-back" onClick={() => session.actions.cancelHouse()}>

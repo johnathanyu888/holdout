@@ -11,6 +11,7 @@ import type { CoachStep } from './coach';
 import type { Pick } from '@shared/build/draft';
 import { dayForNight, nightNumber, setVariant, variantOf } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
+import { HOUSE_FIXED } from '@shared/build/home';
 import { RUN_VERSION, type Run, type RunInput, playRun, playerDay } from '@shared/run';
 import { MAX_LEVEL } from '@shared/unlocks';
 import type { Near } from '@shared/near';
@@ -330,6 +331,10 @@ function createSession() {
       cleared.set(s.run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])));
       repaired.set([...s.run.repaired]);
       store.load(structuredClone(s.run.build));
+    },
+    /** A first night's: the house is placed for them, and it stays. */
+    get fixedHouse(): boolean {
+      return mode === 'demo' && level < HOUSE_FIXED;
     },
     /** The build clock's run out, so the house has to go down now. */
     get mustPlace(): boolean {
