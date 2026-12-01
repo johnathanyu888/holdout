@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="48" height="24">
+  <!-- Riot: a riot helmet with a visor, and steel plates strapped over a dark uniform. The arm; the shoulder is the left-middle point (0, 12). Top-down, faces east (+x). -->
+<rect x="1.5" y="5" width="14" height="14" rx="5" fill="#AEB6BF" stroke="#1E2328" stroke-width="2.5"/>
+<rect x="11" y="7.5" width="25" height="9" rx="4.5" fill="#3F4A5C" stroke="#1E2328" stroke-width="2.5"/>
+<circle cx="37" cy="12" r="6.6" fill="#8FC46A" stroke="#1E2328" stroke-width="2.5"/>
+<path d="M42 7.5 L46 6 M43.5 12 L47 12 M42 16.5 L46 18" stroke="#1E2328" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

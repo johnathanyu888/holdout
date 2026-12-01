@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Digger: a miner, an ochre helmet with a lamp and muddy claws. The game adds the arms and animates the walk. Top-down, faces east (+x). -->
+<path d="M30 26 C40 21 52 22 57 30 C61 38 61 58 57 66 C52 74 40 75 30 70 C24 66 22 58 22 48 C22 38 24 30 30 26 Z" fill="#8A6B4A" stroke="#1E2328" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M30 30 C26 34 25 41 25 48 C25 55 26 62 30 66 C33 60 34 54 34 48 C34 42 33 36 30 30 Z" fill="#6B5136"/>
+<path d="M38 24 V72 M46 23 V73" stroke="#5C7FA3" stroke-width="5"/>
+<g fill="#4C3A28"><ellipse cx="32" cy="58" rx="4" ry="2.6"/><ellipse cx="42" cy="38" rx="3.4" ry="2.4"/><ellipse cx="51" cy="60" rx="3" ry="2"/></g>
+<circle cx="58" cy="48" r="15" fill="#E0A83A" stroke="#1E2328" stroke-width="3.5"/>
+<path d="M44 48 H74" stroke="#B98523" stroke-width="5"/>
+<path d="M47 41 A13 13 0 0 1 57 36" fill="none" stroke="#FFDF8A" stroke-width="3" stroke-linecap="round"/>
+<circle cx="70" cy="48" r="6" fill="#4A5260" stroke="#1E2328" stroke-width="2.6"/><circle cx="71" cy="48" r="3.4" fill="#FFF3B0"/>
+</svg>

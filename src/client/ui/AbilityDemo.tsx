@@ -327,6 +327,61 @@ const SCENES: Record<string, (s: Stage) => void> = {
       zombie(s, 'crawler', side < 0 ? lerp(-10, s.cx - 22, clamp(k)) : lerp(s.w + 10, s.cx + 22, clamp(k)), 38 + i * 8, -side, { alpha: k > 1 ? 0 : 1 });
     }
   },
+  brood(s) {
+    house(s);
+    const t = s.t;
+    const x = lerp(s.w + 16, s.w - 62, seg(t, 0, 2.2));
+    saw(s, s.w - 62, 50, true);
+    const dead = t >= 3.2;
+    const k = seg(t, 3.2, 3.9);
+    if (!dead) zombie(s, 'brood', x, 50, -1, { hp: 1 - seg(t, 2, 3.2), shake: seg(t, 2, 3.2) * 1.2 });
+    burst(s, s.w - 62, 50, k, '#f0b5ae', 30, 14, 3);
+    if (dead)
+      for (let i = 0; i < 4; i++) {
+        const g = seg(t, 3.3, 3.8);
+        const go = seg(t, 4, 6);
+        zombie(s, 'crawler', lerp(s.w - 62 + Math.cos(i * 1.6 + 0.7) * 16 * g, s.cx + 24, go), lerp(50 + Math.sin(i * 1.6 + 0.7) * 16 * g, 50 + (i - 1.5) * 5, go), -1, {});
+      }
+    shout(s, 'THEY HATCH!', s.w - 62, 26, seg(t, 3.2, 4.8), '#f0b5ae');
+  },
+  riot(s) {
+    house(s);
+    walkers(s);
+    const t = s.t;
+    const sx = s.w - 60;
+    saw(s, sx, 50, true);
+    const x = t < 2 ? lerp(s.w + 14, sx, seg(t, 0, 2)) : sx;
+    const off = t >= 3.8;
+    const hp = t < 3.8 ? 1 - 0.5 * seg(t, 2, 3.8) : 0.5 - 0.5 * seg(t, 3.8, 4.8);
+    if (t < 5) zombie(s, 'riot', x, 50, -1, { hp, still: t > 2, shake: t > 2 ? 0.7 : 0 });
+    if (!off) ring(s, x, 50, 15, '#cfe4f5', t > 2 ? 0.5 + 0.4 * Math.sin(t * 20) : 0.5);
+    burst(s, sx, 50, seg(t, 3.8, 4.5), '#aeb6bf', 26, 9, 4);
+    if (t > 2 && !off) shout(s, 'HALF DAMAGE', sx, 26, seg(t, 2.1, 3.7), '#cfe4f5');
+    shout(s, 'PLATES OFF!', sx, 26, seg(t, 3.8, 5.2), '#ffd34d');
+    burst(s, sx, 50, seg(t, 5, 5.6), '#8fc46a', 22);
+  },
+  digger(s) {
+    house(s);
+    const t = s.t;
+    const sx = s.w - 62;
+    saw(s, sx, 50, true);
+    const x = lerp(s.w + 14, s.cx + 26, seg(t, 0, 6));
+    const under = t > 1.6 && t < 4;
+    burst(s, x, 54, seg(t, 1.6, 2.2), '#7a5c3c', 18);
+    burst(s, x, 54, seg(t, 4, 4.6), '#9a7850', 20);
+    if (under) {
+      s.g.fillStyle = '#4c3a28';
+      s.g.beginPath();
+      s.g.ellipse(x, 53, 11, 8, 0, 0, 7);
+      s.g.fill();
+      s.g.fillStyle = '#8a6b4a';
+      s.g.beginPath();
+      s.g.ellipse(x - 1, 51, 8, 5.5, 0, 0, 7);
+      s.g.fill();
+    } else zombie(s, 'digger', x, 50, -1, {});
+    shout(s, 'DIG!', x, 28, seg(t, 1.6, 3), '#f0c878');
+    walkers(s);
+  },
   gnawer(s) {
     house(s);
     const t = s.t;
@@ -368,6 +423,9 @@ const SHOWS: Record<string, string> = {
   bloater: 'Bursts: acid eats traps and wire',
   crawler: 'Small and very quick',
   gnawer: 'Bites wire, gets shocked',
+  brood: 'Dies, and four crawlers hatch',
+  riot: 'Half damage till its plates break',
+  digger: 'Digs under your traps',
 };
 
 export function AbilityDemo(p: { types: string[]; place: string }) {

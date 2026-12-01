@@ -3,9 +3,9 @@
 // again here before it counts. Storage is Redis (a small slice of it, so tests can
 // stand in for it); anything about one night goes after a while.
 
-import { nightNumber } from '../shared/demo/days';
+import { dayForNight, leadsFor, nightNumber, setVariant } from '../shared/demo/days';
 import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
-import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, WatchItem } from '../shared/types/api';
+import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem } from '../shared/types/api';
 
 /** The part of Redis this uses. */
 export interface Store {
@@ -190,7 +190,7 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left), r.size, r.seconds);
   // (won at all: the night's builds can be watched)
   if (ended && r.outcome === 'won') await db.hSet(userKey(who.id), { [`w${run.night}`]: '1' });
-  if (ended && r.outcome === 'won' && !veteran) await held(db, who.id, run.night, starsFor(run.night, run.picks, r.outcome, r.size));
+  if (ended && r.outcome === 'won' && !veteran) await held(db, who.id, run.night, starsFor(run.night, r.outcome, r.size));
   return { ok: true, first: settled, me: await standing(db, who.id, now) };
 }
 
@@ -235,6 +235,7 @@ export async function beaten(db: Store, id: string): Promise<Beaten> {
 /** A try at someone's build: their night and their kit, won with fewer pieces. Null if it isn't a try at it at all. */
 export async function beatRun(db: Store, who: Player, id: unknown, raw: unknown, now: number): Promise<{ beaten: boolean; n: number } | null> {
   const saved = typeof id === 'string' ? await getRun(db, id) : null;
+  if (saved) setVariant(saved.run.night, saved.run.variant);
   const run = cleanRun(raw);
   if (!saved || !run || run.night !== saved.run.night || run.picks.join() !== saved.run.picks.join()) return null;
   if (!(await maySee(db, who.id, run.night, now))) return null;
@@ -266,13 +267,13 @@ const item = async (db: Store, s: SavedRun, best = false): Promise<WatchItem> =>
   spawned: s.result.spawned,
   size: s.result.size,
   seconds: s.result.seconds,
-  stars: s.veteran ? 0 : starsFor(s.run.night, s.run.picks, s.result.outcome, s.result.size),
+  stars: s.veteran ? 0 : starsFor(s.run.night, s.result.outcome, s.result.size),
   beaten: (await beaten(db, s.id)).n,
   ...(best ? { best: true } : {}),
 });
 
-/** A night's shared builds (newest first), with the Build of the Day of the night before. */
-export async function watchList(db: Store, night: number): Promise<WatchItem[]> {
+/** A night's shared builds (newest first; none unless `all`), with the Build of the Day of the night before. */
+export async function watchList(db: Store, night: number, all = true): Promise<WatchItem[]> {
   const out: WatchItem[] = [];
   const last = await db.get(`report:${night - 1}`);
   const best = last ? (JSON.parse(last) as NightReport).best : null;
@@ -280,9 +281,52 @@ export async function watchList(db: Store, night: number): Promise<WatchItem[]> 
     const s = await getRun(db, best.runId);
     if (s) out.push(await item(db, s, true));
   }
+  if (!all) return out;
   const ids = await db.zRange(sharedKey(night), 0, LISTED - 1, { by: 'rank', reverse: true });
   for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(await item(db, s));
   return out;
+}
+
+// ---- the vote for tomorrow -----------------------------------------------------------
+
+const voteKey = (n: number) => `vote:${n}`;
+
+async function countVotes(db: Store, night: number): Promise<[number, number, number]> {
+  const counts: [number, number, number] = [0, 0, 0];
+  for (const v of Object.values(await db.hGetAll(voteKey(night)))) if (v === '0' || v === '1' || v === '2') counts[Number(v) as 0 | 1 | 2]++;
+  return counts;
+}
+
+/** Which wave each night is, settled the first time anyone asks once it's begun (the most votes; the first if it's a tie, or nobody voted). */
+export async function loadVariants(db: Store, now: number): Promise<void> {
+  const tonight = nightNumber(now);
+  for (const n of [tonight - 1, tonight]) {
+    if (n < 1) continue;
+    let v = await db.hGet('chosen', String(n));
+    if (v === undefined) {
+      const c = await countVotes(db, n);
+      const most = c.indexOf(Math.max(...c));
+      await db.hSetNX('chosen', String(n), String(most));
+      v = (await db.hGet('chosen', String(n))) ?? '0';
+    }
+    setVariant(n, Number(v));
+  }
+}
+
+export async function voteInfo(db: Store, userId: string | null, now: number): Promise<VoteInfo> {
+  const night = nightNumber(now) + 1;
+  const [counts, mine] = await Promise.all([countVotes(db, night), userId ? db.hGet(voteKey(night), userId) : undefined]);
+  return { night, leads: leadsFor(night), counts, mine: mine === undefined ? null : Number(mine) };
+}
+
+/** A winner's vote for who leads tomorrow (one each; it can be changed). Null if they haven't won tonight, or it's no choice. */
+export async function castVote(db: Store, who: Player, choice: unknown, now: number): Promise<VoteInfo | null> {
+  if (choice !== 0 && choice !== 1 && choice !== 2) return null;
+  const tonight = nightNumber(now);
+  if ((await db.hGet(userKey(who.id), `w${tonight}`)) === undefined) return null;
+  await db.hSet(voteKey(tonight + 1), { [who.id]: String(choice) });
+  await db.expire(voteKey(tonight + 1), KEEP_NIGHT);
+  return voteInfo(db, who.id, now);
 }
 
 // ---- the night's end ---------------------------------------------------------------
@@ -291,7 +335,7 @@ export async function watchList(db: Store, night: number): Promise<WatchItem[]> 
 export async function nightReport(db: Store, night: number, keep: boolean): Promise<NightReport> {
   const done = keep ? await db.get(`report:${night}`) : undefined;
   if (done) return JSON.parse(done) as NightReport;
-  const rep: NightReport = { night, held: 0, overrun: 0, killed: 0, deadliest: null, best: null };
+  const rep: NightReport = { night, name: dayForNight(night).mutationName, held: 0, overrun: 0, killed: 0, deadliest: null, best: null };
   const by = new Map<string, number>();
   const seen = new Set<string>(); // (a scan can give the same field twice)
   let cursor = 0;

@@ -47,8 +47,8 @@ function showNews(p: PostInfo): void {
     if (r.deadliest) box.append(el('p', 'news-line', `Deadliest zombie: the ${r.deadliest.type}`));
     if (r.best) box.append(el('p', 'news-line', `Build of the Day: u/${r.best.by}, ${r.best.size} pieces`));
   }
-  (document.getElementById('tonight') as HTMLElement).textContent = `Night ${r.night}: ${dayForNight(r.night).mutationName}, ${nightDate(r.night)}`;
-  (document.querySelector('.pitch') as HTMLElement).textContent = `Tonight: ${dayForNight(night).mutationName}. Everyone gets the same map, zombies and kit.`;
+  (document.getElementById('tonight') as HTMLElement).textContent = `Night ${r.night}: ${r.name}, ${nightDate(r.night)}`;
+  (document.querySelector('.pitch') as HTMLElement).textContent = `Everyone gets the same map, zombies and kit.`;
   play.textContent = 'Play tonight';
   if (r.best) {
     const watch = document.getElementById('watch') as HTMLButtonElement;
@@ -64,7 +64,7 @@ try {
 }
 if (import.meta.env.DEV) {
   const kind = new URLSearchParams(location.search).get('news') as PostInfo['kind'] | null;
-  if (kind) showNews({ kind, night: 2, report: { night: 2, held: 312, overrun: 1204, killed: 21850, deadliest: { type: 'sprinter', n: 640 }, best: { runId: 'abc123', by: 'some_player_name', score: 1184, size: 31, seconds: 44.2 } } });
+  if (kind) showNews({ kind, night: 2, report: { night: 2, name: 'Amber Rush', held: 312, overrun: 1204, killed: 21850, deadliest: { type: 'sprinter', n: 640 }, best: { runId: 'abc123', by: 'some_player_name', score: 1184, size: 31, seconds: 44.2 } } });
 }
 
 // (outside Reddit there's no Devvit context, so this is best-effort)
@@ -74,7 +74,8 @@ try {
     hello.textContent = `Ready, u/${context.username}?`;
     void fetch('/api/init')
       .then((r) => r.json())
-      .then(({ me }: InitResponse) => {
+      .then(({ me, variant }: InitResponse) => {
+        if (variant && !document.body.classList.contains('has-news')) (document.getElementById('tonight') as HTMLElement).textContent = `Night ${night}: ${dayForNight(night, variant).mutationName}`;
         if (me?.streak) hello.textContent = `u/${context.username}: ${me.streak} night streak, ${me.stars} ${me.stars === 1 ? 'star' : 'stars'}`;
       })
       .catch(() => {});

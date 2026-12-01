@@ -8,10 +8,10 @@ import type { SimState } from '@shared/sim';
 import { sfx } from './audio';
 import type { CoachStep } from './coach';
 import type { Pick } from '@shared/build/draft';
-import { dayForNight, nightNumber } from '@shared/demo/days';
+import { dayForNight, nightNumber, setVariant, variantOf } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
 import { RUN_VERSION, type Run, type RunInput, playerDay } from '@shared/run';
-import type { InitResponse, SavedRun, Standing } from '@shared/types/api';
+import type { InitResponse, SavedRun, Standing, VoteInfo } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import { type ApiClient, createApi, local } from './api';
@@ -193,14 +193,33 @@ function createSession() {
     init: null as InitResponse | null,
     /** The player's stars and streak (null: signed out, or not known yet). */
     me: new Obs<Standing | null>(null),
+    /** Tomorrow's vote. */
+    vote: new Obs<VoteInfo | null>(null),
+    /** Build time beyond the night's own: a first night's help, or a streak's (10s a night, a minute at most). */
+    get bonusTime(): number {
+      if (this.trial || mode !== 'demo') return 0;
+      return this.rookie ? 60 : Math.min(60, 10 * (this.me.value?.streak ?? 0));
+    },
+    get buildTime(): number {
+      return day.buildSeconds + this.bonusTime;
+    },
+    /** Tonight, as it was voted (it's known once the server's answered). */
+    settleTonight(variant: number): void {
+      setVariant(this.tonight, variant);
+      if (mode !== 'demo' || this.trial || !variant) return;
+      baseDay = dayForNight(this.tonight);
+      for (const k of Object.keys(day)) delete (day as unknown as Record<string, unknown>)[k];
+      Object.assign(day, structuredClone(baseDay));
+      applyKit();
+    },
     /** Someone's raid being watched (null: the player's own game). */
     watching: new Obs<SavedRun | null>(null),
     /** Someone's build being beaten: the same night and kit, with fewer pieces (null: not now). */
     challenge: new Obs<SavedRun | null>(null),
     /** Never played before: the practice, a shorter draft and a starter circuit. */
     rookie: false,
-    /** The practice is on: 'watch' they come, 'flip' the lever now, 'on' it's running. */
-    practice: new Obs<'watch' | 'flip' | 'on' | null>(null),
+    /** The practice: place the saw, lay the wire, flip the lever, then it's running. */
+    practice: new Obs<'trap' | 'wire' | 'flip' | 'on' | null>(null),
     /** Where the practice's lever is on screen. */
     practiceAt: new Obs<{ x: number; y: number } | null>(null),
     /** The leaderboard is open. */
@@ -228,6 +247,7 @@ function createSession() {
       return {
         v: RUN_VERSION,
         night: this.night,
+        variant: variantOf(this.night),
         picks: [...draftPicks.value],
         repaired: [...repaired.value],
         cleared: clearedIdx(),
@@ -238,12 +258,14 @@ function createSession() {
     },
     /** Someone's night and kit, with nothing built, to beat them on it. */
     loadChallenge(s: SavedRun): void {
+      setVariant(s.run.night, s.run.variant);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.challenge.set(s);
       draftPicks.set([...s.run.picks]);
     },
     /** Fills the night in with someone's raid, ready to be played again. */
     loadRun(s: SavedRun): void {
+      setVariant(s.run.night, s.run.variant);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.watching.set(s);
       draftPicks.set([...s.run.picks]);
@@ -284,7 +306,7 @@ function createSession() {
       draftPicks.set([]);
       clock.hold(false);
       clock.stop();
-      clock.reset(day.buildSeconds);
+      clock.reset(this.buildTime);
     },
     store,
     /** Map machines the player has repaired (indices into day.fixtures). */

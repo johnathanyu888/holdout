@@ -22,7 +22,7 @@ const JAWS = 54;
 /** Radians of walk cycle per world px walked. */
 const STRIDE = 0.11;
 /** How big each kind draws (a shambler is 1). */
-const SIZE: Record<string, number> = { sprinter: 0.95, brute: 1.28, bloater: 1.18, crawler: 0.68 };
+const SIZE: Record<string, number> = { sprinter: 0.95, brute: 1.28, bloater: 1.18, crawler: 0.68, brood: 1.12, riot: 1.08 };
 const SHADOW_KEY = 'zombie-shadow';
 const HP_TRACK_KEY = 'zombie-hp-track';
 const HP_FILL_KEY = 'zombie-hp-fill';
@@ -267,6 +267,27 @@ export class ZombieLayer {
       dial = [k, 0xb79bff];
       this.under.fillStyle(0x8e6be0, (0.16 + 0.1 * k) * seen).fillEllipse(x, y + 4, 46 + 14 * k, 36 + 10 * k);
       if (k > 0.85) shake = 1.5;
+    }
+    if (def.dig) {
+      const under = (e.under ?? 0) > 0;
+      dial = under ? null : [cd / def.dig.every, 0xe0a83a];
+      if (under) {
+        // a mound of earth moving along, crumbs flying off it
+        sx = sy = 0.62;
+        this.over.fillStyle(0x4c3a28, 1).fillEllipse(x, y + 3, 46, 34);
+        this.over.fillStyle(0x7a5c3c, 1).fillEllipse(x - 2, y - 1, 36, 25);
+        this.over.fillStyle(0x9a7850, 1).fillEllipse(x - 6, y - 5, 16, 9);
+        for (let i = 0; i < 4; i++) {
+          const k = (time * 2.4 + i * 0.25) % 1;
+          const a = i * 1.7 + z.id;
+          this.over.fillStyle(0x6b5136, 1 - k).fillCircle(x + Math.cos(a) * 26 * k, y - 8 - 14 * k + 22 * k * k, 4 * (1 - k * 0.5));
+        }
+      } else if (cd / def.dig.every > 0.85) shake = 2;
+    }
+    if (def.armor && z.hp > z.maxHp * def.armor.until) {
+      // plates on: a steel gleam round it
+      const k = (time * 0.6 + z.id * 0.3) % 1;
+      this.over.lineStyle(3, 0xcfe4f5, 0.75).beginPath().arc(x, y, 25, k * Math.PI * 2, k * Math.PI * 2 + 1.1).strokePath();
     }
     if (def.scream) dial = [(e.scream ?? 0) / def.scream.every, 0xff7ab0];
     if (def.acid) {

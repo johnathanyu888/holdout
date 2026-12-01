@@ -1,11 +1,12 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
-import { Wizard } from './Wizard';
+import { BuildMap } from './BuildMap';
+import { houseRun } from '../core/houseRun';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { configurePart } from '@shared/build/rules';
-import { INLET_MAX_LOAD, INLET_STRENGTH, hasPartDef, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
+import { INLET_STRENGTH, hasPartDef, inletMax, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
 
 import { useObs } from '../core/observable';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
@@ -15,6 +16,7 @@ import { buildSteps, nextHint } from '@shared/build/connect';
 import { WAVE_MAX, WAVE_MAX_KIND, WEEK, dayForNight, nextNightAt, nightDate, nightWith } from '@shared/demo/days';
 import type { DayConfig } from '@shared/types/day';
 import type { Contraption } from '@shared/types/build';
+import { HOUSE } from '@shared/demo/house';
 import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { parSize, scoreFor, starsFor, twoStarSize } from '@shared/run';
@@ -59,19 +61,19 @@ export function App() {
       {phase === 'opening' && <OpeningCaption />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && !practice && <Tray />}
-      {phase === 'build' && <HousePrompt />}
+      {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
       {phase === 'raid' && !session.watching.value && !practice && <RaidActions />}
       {phase === 'raid' && !practice && <Sighting />}
       <ReplayBars />
       {(phase === 'build' || phase === 'raid') && !practice && <Inspector />}
-      {phase === 'build' && <InletCard />}
-      {phase === 'build' && <RockCard />}
-      {phase === 'build' && <CardHint />}
+      {phase === 'build' && !practice && <InletCard />}
+      {phase === 'build' && !practice && <RockCard />}
+      {phase === 'build' && !practice && <CardHint />}
       {phase === 'build' && <CoachFinger />}
-      {phase === 'build' && <CoachSkip />}
-      {phase === 'build' && session.mode === 'demo' && <NextHint />}
-      {phase === 'build' && session.mode === 'demo' && <TimeWarning />}
+      {phase === 'build' && !practice && <CoachSkip />}
+      {phase === 'build' && session.mode === 'demo' && !practice && <NextHint />}
+      {phase === 'build' && session.mode === 'demo' && !practice && <TimeWarning />}
       {phase === 'raid' && !practice && <RaidBar />}
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
@@ -192,7 +194,7 @@ function TopBar() {
   const building = phase === 'build';
 
   let clock: preact.ComponentChildren = null;
-  if (building && session.mode === 'demo')
+  if (building && session.mode === 'demo' && !practiceOn)
     clock = (
       <div class="clock-group">
         <div class={`pill clock ${left <= 30 ? 'warn' : ''} ${warping ? 'warping' : ''}`} title="Build time left">
@@ -213,10 +215,10 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT U/${target.by.toUpperCase()}` : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `${session.trial ? 'DEMO ' : ''}NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${target.result.size - 1} pieces` : `Under ${target.result.size} pieces`) : session.watching.value ? `u/${session.watching.value.by}` : session.day.mutationName}
+          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${target.result.size - 1} pieces` : `Under ${target.result.size} pieces`) : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
@@ -227,7 +229,7 @@ function TopBar() {
             <IconTrophy />
           </IconBtn>
         )}
-        {building && (
+        {building && !practiceOn && (
           <>
             <IconBtn title="Undo (Ctrl+Z)" disabled={!session.store.canUndo} onClick={() => session.store.undo()}>
               <IconUndo />
@@ -351,72 +353,16 @@ function ComingWhisper() {
 
 const BRIEFING_SECONDS = 30;
 
-/** The opening's lines, over the dusk; a tap anywhere skips ahead. */
+/** The opening's one line, over the dusk; a tap anywhere skips it. */
 function OpeningCaption() {
-  const [i, setI] = useState(0);
-  const line = INTRO[i];
-  const [typed, setTyped] = useState(0);
-  // the words type out; a tap finishes the line, the next tap moves on
-  useEffect(() => {
-    setTyped(0);
-    if (!line) return;
-    const t = setInterval(() => {
-      setTyped((n) => {
-        if (n >= line.text.length) {
-          clearInterval(t);
-          return n;
-        }
-        if (n % 2 === 0) sfx.play('type', { pitch: line.who === 'zombie' ? 0.5 : 1 });
-        return n + 1;
-      });
-    }, 28);
-    if (line.who === 'zombie') sfx.play('roar', { vol: 1 });
-    return () => clearInterval(t);
-  }, [i]);
-  if (!line) return null;
-  const next = () => {
-    if (typed < line.text.length) return setTyped(line.text.length);
-    if (i + 1 < INTRO.length) setI(i + 1);
-    else session.actions.skipOpening();
-  };
   return (
-    <div class="intro" role="button" tabIndex={0} onClick={next}>
-      <div class={`intro-speaker ${line.who}`} key={line.who}>
-        {line.who === 'zombie' ? <img src={icon('shambler')} alt="" /> : <SurvivorPortrait />}
-      </div>
-      <div class={`intro-bubble ${line.who}`} key={i}>
-        <b>{line.who === 'zombie' ? 'Zombie' : '???'}</b>
-        <span>{line.text.slice(0, typed)}</span>
-        {typed >= line.text.length && <i class="intro-next">{i + 1 < INTRO.length ? 'Tap' : 'Tap to begin'}</i>}
-      </div>
-      <button
-        class="intro-skip"
-        onClick={(e) => {
-          e.stopPropagation();
-          session.actions.skipOpening();
-        }}
-      >
-        Skip
-      </button>
+    <div class="opening-line" role="button" tabIndex={0} onClick={() => session.actions.skipOpening()}>
+      <p>
+        They come every night.
+        <b>Wire the traps.</b>
+      </p>
     </div>
   );
-}
-
-/** The opening's lines: very short, the why and the goal. */
-const INTRO: { who: 'mags' | 'zombie'; text: string }[] = [
-  { who: 'mags', text: 'Psst. You! When the sun goes down, THEY come for the house.' },
-  { who: 'mags', text: 'Lucky for you, I built every trap, wire and spark out there. Brilliant, no?' },
-  { who: 'zombie', text: 'RAAUGH.' },
-  { who: 'mags', text: '...Yes, yes. Wire them up. Fry every last one before they reach the door!' },
-];
-
-/**
- * The mad wizard who designed the traps and circuits: a tall starry hat with a
- * lightning bolt, wild white hair, goggles, a big beard and wide crazy eyes,
- * with a little spark crackling off the hat. Drawn inline (no atlas art for people).
- */
-function SurvivorPortrait() {
-  return <Wizard />;
 }
 
 const RANK_NAME: Record<string, string> = {
@@ -551,7 +497,14 @@ function Briefing() {
               </div>
               <div class="yard-chips">
                 <span>{z} zombies</span>
-                <span>{fmtClock(day.buildSeconds)} to build</span>
+                <span>
+                  {fmtClock(session.buildTime)} to build{session.bonusTime ? (session.rookie ? ' (first night)' : ` (+${session.bonusTime}s streak)`) : ''}
+                </span>
+                {day.quirk && (
+                  <span class="quirk">
+                    {day.quirk.name}: {day.quirk.text.toLowerCase()}
+                  </span>
+                )}
                 <StarGoal />
               </div>
               <div class="yard-types">
@@ -584,6 +537,7 @@ function Briefing() {
           )}
         </div>
       </div>
+      {!leaving && <LastNight />}
       {!leaving && <NightButton />}
     </div>
   );
@@ -599,6 +553,9 @@ const ZOMBIE_TEXT: Record<string, string> = {
   bloater: 'Tough. Bursts into acid that eats traps and wire, and 2 crawlers.',
   crawler: 'Small and very quick. One good hit finishes it.',
   gnawer: 'Stops to bite through wire. Live wire shocks it.',
+  brood: 'Four crawlers come out when it dies.',
+  riot: 'Half damage until its plates come off, at half health.',
+  digger: 'Goes underground: traps miss it. Then it comes up.',
 };
 
 /**
@@ -856,7 +813,7 @@ function Tray() {
   };
   return (
     <div class="tray-wrap">
-      {session.mode === 'demo' && !placing && !session.challenge.value && <VeteranButton />}
+      {import.meta.env.DEV && session.mode === 'demo' && !placing && !session.challenge.value && <VeteranButton />}
       <div class="hotbar" ref={hotbarRef}>
         {tip && (
           <div
@@ -1012,7 +969,7 @@ function VeteranButton() {
 
 /** The demo's way into another night: any of the week's, with any wave. */
 function NightButton(p: { plain?: boolean }) {
-  if (session.mode !== 'demo') return null;
+  if (!import.meta.env.DEV || session.mode !== 'demo') return null; // (for testing: not in the game)
   return (
     <button class={`veteran night-btn ${p.plain ? 'plain' : ''}`} onClick={() => session.picking.set(true)}>
       <span class="vet-star">★</span>
@@ -1022,7 +979,7 @@ function NightButton(p: { plain?: boolean }) {
   );
 }
 
-const PICK_TYPES = ['shambler', 'sprinter', 'screamer', 'mender', 'brute', 'phantom', 'bloater', 'crawler', 'gnawer'];
+const PICK_TYPES = ['shambler', 'sprinter', 'screamer', 'mender', 'brute', 'phantom', 'bloater', 'crawler', 'gnawer', 'brood', 'riot', 'digger'];
 const countsOf = (d: DayConfig): Record<string, number> => Object.fromEntries(d.spawns.zombies.map((z) => [z.type, z.count]));
 
 /**
@@ -1178,6 +1135,9 @@ const NP_TEXT: Record<string, string> = {
   bloater: 'Bursts into acid',
   crawler: 'Small, very quick',
   gnawer: 'Bites through wire',
+  brood: 'Hatches crawlers',
+  riot: 'Takes half damage',
+  digger: 'Digs under traps',
 };
 
 /** A place's picture: its lawn and what's round it (baked). */
@@ -1359,7 +1319,7 @@ function placeCard(anchor: { x: number; y: number; size: number }, w: number, h:
 
 /**
  * The power inlet's card: steady but weak (strength 6), and it only powers the
- * INLET_MAX_LOAD action parts it reaches strongest. Shows how many are in use.
+ * few action parts it reaches strongest. Shows how many are in use.
  */
 function InletCard() {
   const sel = useObs(session.selected);
@@ -1376,12 +1336,12 @@ function InletCard() {
       <div class="insp-body">
         <div class="insp-title">
           Power inlet
-          <span class={`insp-power ${used < INLET_MAX_LOAD ? 'ok' : 'bad'}`}>
-            {used} of {INLET_MAX_LOAD} in use
+          <span class={`insp-power ${used < inletMax(session.day) ? 'ok' : 'bad'}`}>
+            {used} of {inletMax(session.day)} in use
           </span>
         </div>
         <div class="insp-sub">
-          Always on but weak ({INLET_STRENGTH}). Runs the {INLET_MAX_LOAD} nearest wired traps.
+          Always on but weak ({INLET_STRENGTH}). Runs the {inletMax(session.day)} nearest wired traps.
         </div>
       </div>
     </div>
@@ -1728,7 +1688,7 @@ function Inspector() {
             : s >= def.needs && (pv.loaded.includes(selPart.id) || pv.leverPowered.includes(selPart.id))
           ? { text: `Powered, ${pct}`, ok: true }
           : s >= def.needs
-            ? { text: `Inlet full (${INLET_MAX_LOAD} of ${INLET_MAX_LOAD})`, ok: false }
+            ? { text: `Inlet full (${inletMax(session.day)} of ${inletMax(session.day)})`, ok: false }
             : s > 0
               ? { text: `Too weak (${s} of ${def.needs})`, ok: false }
               : { text: 'No power yet', ok: false };
@@ -2204,9 +2164,9 @@ function Result() {
             <div class="eyebrow">
               NIGHT {session.night} {seen ? (won ? 'WON' : 'LOST') : won ? 'SURVIVED' : 'OVERRUN'}
             </div>
-            <h1>{seen ? `u/${seen.by} ${won ? 'won.' : 'lost.'}` : target && won ? (beat ? `You beat u/${target.by}!` : 'Held, but not beaten.') : won ? 'You held out.' : 'They got in.'}</h1>
+            <h1>{seen ? `${who(seen.by)} ${won ? 'won.' : 'lost.'}` : target && won ? (beat ? `You beat ${who(target.by)}!` : 'Held, but not beaten.') : won ? 'You held out.' : 'They got in.'}</h1>
           </div>
-          {won && demo && !r.veteran && !seen?.veteran && r.run && r.size !== undefined && starRow(starsFor(r.run.night, r.run.picks, 'won', r.size))}
+          {won && demo && !r.veteran && !seen?.veteran && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size))}
         </div>
         <figure class="snapshot">
           <div class="snap-photo">
@@ -2251,7 +2211,7 @@ function Result() {
         {won && target && (
           <p class="won-line">
             <span>
-              {r.size} pieces to u/{target.by}'s {target.result.size}
+              {r.size} pieces to {who(target.by)}'s {target.result.size}
               {beat && r.beat?.beaten ? `. ${r.beat.n} ${r.beat.n === 1 ? 'player has' : 'players have'} beaten it` : ''}
             </span>
           </p>
@@ -2295,7 +2255,7 @@ function Result() {
               </button>
               {target ? (
                 <button class="retry-link" onClick={() => session.actions.watch(target)}>
-                  or watch u/{target.by} again
+                  or watch {who(target.by)} again
                 </button>
               ) : (
                 <button class="retry-link" onClick={() => session.actions.restart(false)}>
@@ -2306,6 +2266,8 @@ function Result() {
           )}
         </div>
         <div class="res-foot">
+          {!won && demo && !seen && !target && <LastNight />}
+          {won && demo && !seen && !session.trial && <Vote />}
           {won && demo && !seen && !session.trial && <NextNight />}
           {!seen && <NightButton plain />}
         </div>
@@ -2462,16 +2424,18 @@ function Leaderboard() {
   );
 }
 
-/** A player's first minute: flip the lever, watch it work. */
+/** A player's first minute: place, wire, flip, watch. */
 function Practice() {
   const state = useObs(session.practice);
   const at = useObs(session.practiceAt);
   if (!state) return null;
   return (
     <>
-      <div class="coach-banner practice-say" key={state} role="status">
-        {state === 'watch' ? 'Here they come. A saw stands in their way' : state === 'flip' ? 'No power! Tap the lever' : 'Power, wire, trap. Now build your own'}
-      </div>
+      {(state === 'flip' || state === 'on') && (
+        <div class="coach-banner practice-say" key={state} role="status">
+          {state === 'flip' ? 'Now tap the lever: power on!' : 'Trap, wire, power. Now build your own'}
+        </div>
+      )}
       {state === 'flip' && at && <i class="practice-ring" style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-hidden="true" />}
       <button class="coach-skip" onClick={() => session.actions.skipPractice()}>
         Skip
@@ -2504,7 +2468,7 @@ function StreakChip() {
 function PlayedNote() {
   const me = useObs(session.me);
   if (!me?.tried || session.trial || session.mode !== 'demo') return null;
-  return <p class="played-note">You've already played tonight, but you can play again (demo).</p>;
+  return <p class="played-note">You've already played tonight, but you can play again.</p>;
 }
 
 const starRow = (n: number) => (
@@ -2523,8 +2487,8 @@ function StarGoal() {
   if (session.mode !== 'demo') return null;
   return (
     <>
-      <span class="goal">3 stars: under {parSize(session.night, session.draftPicks.value)} pieces</span>
-      {!session.trial && me && !me.tried && !session.peeked && <span class="goal">First try: in the running for Build of the Day</span>}
+      <span class="goal">3 stars: under {parSize(session.night)} pieces</span>
+      {!session.trial && me && !me.tried && !session.peeked && <span class="goal">First try counts</span>}
     </>
   );
 }
@@ -2534,8 +2498,8 @@ function WonLine() {
   const r = session.result.value;
   const me = useObs(session.me);
   if (!r?.run || r.size === undefined) return null;
-  const par = parSize(r.run.night, r.run.picks);
-  const n = starsFor(r.run.night, r.run.picks, 'won', r.size);
+  const par = parSize(r.run.night);
+  const n = starsFor(r.run.night, 'won', r.size);
   const next = r.veteran
     ? "Veteran builds don't count for stars or your streak"
     : n === 3
@@ -2572,62 +2536,155 @@ function WhyLost(p: { why: string }) {
   );
 }
 
-/** The builds there are to watch: the Build of the Day, and tonight's shared ones. */
+const who = (by: string) => (by === HOUSE ? HOUSE : `u/${by}`);
+
+/** Anyone can watch how last night was won: its Build of the Day (the house's own build till there's one). */
+function LastNight() {
+  if (session.mode !== 'demo') return null;
+  return (
+    <button class="last-night" onClick={() => session.watchList.set(true)}>
+      <IconPlay />
+      Watch last night's best build
+    </button>
+  );
+}
+
+/**
+ * The builds there are to watch, one at a time: a big map of it, who built it, how it did,
+ * and two buttons. Swipe (or the arrows) for the next. Tonight's only once it's won;
+ * last night's best is there for anyone.
+ */
 function WatchBuilds() {
   const [list, setList] = useState<WatchList | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [runs, setRuns] = useState<Record<string, SavedRun>>({});
+  const [i, setI] = useState(0);
   const [why, setWhy] = useState<string | null>(null);
   const close = () => session.watchList.set(false);
+  const items = list?.items ?? [];
+  const at = Math.min(i, Math.max(0, items.length - 1));
+  const w = items[at];
+  const go = (by: number) => setI(Math.max(0, Math.min(items.length - 1, at + by)));
   useEffect(() => {
     let on = true;
-    void session.api.watchList().then((l) => on && setList(l));
+    session.clock.hold(true);
+    void session.api.watchList().then((l) => {
+      if (!on) return;
+      // (nobody's build from last night yet: the house's own)
+      const house = l.items.some((q) => q.best) ? null : houseRun(session.tonight);
+      if (house) setRuns((r) => ({ ...r, [house.saved.id]: house.saved }));
+      setList(house ? { ...l, ok: true, items: [house.item, ...l.items] } : l);
+    });
+    return () => {
+      on = false;
+      session.clock.hold(false);
+    };
+  }, []);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.key === 'Escape') close();
+      if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === 'ArrowRight') go(1);
     };
     window.addEventListener('keydown', onKey, true);
-    return () => {
-      on = false;
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, []);
-  const watch = async (id: string) => {
-    if (busy) return;
-    setBusy(id);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+  // this one's build, and the next one's ready for the swipe
+  useEffect(() => {
     setWhy(null);
-    const got = await session.api.getRun(id);
-    setBusy(null);
-    if (got.ok) return session.actions.watch(got.saved);
-    setWhy(got.reason);
-  };
-  const note = why ?? (list && !list.ok ? list.reason : list && !list.items.length ? 'Nobody has shared a build tonight yet. Be the first.' : null);
+    for (const q of [items[at], items[at + 1]]) {
+      if (!q || runs[q.id]) continue;
+      void session.api.getRun(q.id).then((g) => {
+        if (g.ok) setRuns((r) => ({ ...r, [q.id]: g.saved }));
+        else if (q.id === w?.id) setWhy(g.reason);
+      });
+    }
+  }, [list, at]);
+  const from = useRef<number | null>(null);
+  const saved = w ? runs[w.id] : undefined;
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="card watch-list" role="dialog" aria-label="Watch builds">
-        <div class="watch-head">
-          <h1 class="stage-title">Watch builds</h1>
+      <div class="card reel" role="dialog" aria-label="Watch builds">
+        <div
+          class="reel-map"
+          onPointerDown={(e) => (from.current = e.clientX)}
+          onPointerUp={(e) => {
+            const dx = from.current === null ? 0 : e.clientX - from.current;
+            from.current = null;
+            if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+          }}
+        >
+          {saved && <BuildMap key={saved.id} run={saved.run} />}
+          {w?.best && <span class="reel-tag">{w.by === HOUSE ? 'How last night was won' : `Build of the Day, Night ${w.night}`}</span>}
           <button class="watch-x" aria-label="Close" onClick={close}>
             ×
           </button>
-        </div>
-        {!list && <p class="watch-note">Loading...</p>}
-        {note && <p class="watch-note">{note}</p>}
-        <div class="watch-items">
-          {list?.items.map((w) => (
-            <button key={w.id} class={`watch-item ${w.best ? 'best' : ''}`} disabled={!!busy} onClick={() => watch(w.id)}>
-              <span class="watch-who">
-                {w.best && <em>Build of the Day, Night {w.night}</em>}
-                <b>u/{w.by}</b>
-                <small>
-                  {w.outcome === 'won' ? `Won, ${w.size} pieces, ${w.seconds.toFixed(1)}s` : `Lost, ${w.killed}/${w.spawned} killed`}
-                  {w.beaten > 0 && `, beaten ${w.beaten}×`}
-                </small>
-              </span>
-              {w.outcome === 'won' && starRow(w.stars)}
-              <span class="watch-go">{busy === w.id ? '...' : 'Watch'}</span>
+          {at > 0 && (
+            <button class="reel-arrow left" aria-label="Previous" onClick={() => go(-1)}>
+              ‹
             </button>
-          ))}
+          )}
+          {at < items.length - 1 && (
+            <button class="reel-arrow right" aria-label="Next" onClick={() => go(1)}>
+              ›
+            </button>
+          )}
         </div>
+        <div class="reel-info">
+          {w ? (
+            <>
+              <div class="reel-who">
+                <b>{who(w.by)}</b>
+                {starRow(w.stars)}
+              </div>
+              <p class="reel-how">
+                {w.outcome === 'won' ? 'Won' : 'Lost'}, {w.size} pieces, {w.seconds.toFixed(1)}s{w.by === HOUSE ? '' : w.beaten ? `, beaten ${w.beaten}×` : ', unbeaten'}
+              </p>
+              {why && <p class="watch-note">{why}</p>}
+              <div class="reel-btns">
+                <button class="big-btn" disabled={!saved} onClick={() => saved && session.actions.watch(saved)}>
+                  Watch
+                </button>
+                <button class="reel-beat" disabled={!saved} onClick={() => saved && session.actions.beat(saved)}>
+                  Beat it
+                </button>
+              </div>
+              <p class="reel-foot">{list?.locked ? "Win tonight to see tonight's builds" : items.length > 1 ? `${at + 1} of ${items.length}` : ''}</p>
+            </>
+          ) : (
+            <p class="watch-note">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Tomorrow's vote: winners pick who leads it. */
+function Vote() {
+  const v = useObs(session.vote);
+  const [busy, setBusy] = useState(false);
+  if (!v || !session.init?.userName) return null;
+  const most = Math.max(...v.counts);
+  const cast = async (c: number) => {
+    if (busy || v.mine === c) return;
+    setBusy(true);
+    const next = await session.api.vote(c);
+    setBusy(false);
+    if (next) session.vote.set(next);
+    else toast("That vote didn't take. Try again in a moment");
+  };
+  return (
+    <div class="vote">
+      <p>{v.mine === null ? 'Who leads tomorrow?' : 'Your vote is in'}</p>
+      <div class="vote-row" role="group" aria-label="Vote for tomorrow's zombie">
+        {v.leads.map((t, c) => (
+          <button key={t} class={`${v.mine === c ? 'mine' : ''} ${v.mine !== null && v.counts[c] === most ? 'top' : ''}`} disabled={busy} aria-pressed={v.mine === c} onClick={() => void cast(c)}>
+            <img src={icon(t)} alt="" />
+            <b>{zombieDef(t).label}</b>
+            {v.mine !== null && <small>{v.counts[c]}</small>}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -2644,7 +2701,7 @@ function NextNight() {
   const wait = mins <= 0 ? 'now' : `in ${mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}${mins % 60}m`;
   return (
     <p class="next-night">
-      Next: <b>{dayForNight(session.night + 1).mutationName}</b>, {wait}
+      Night {session.night + 1} falls {wait}
     </p>
   );
 }

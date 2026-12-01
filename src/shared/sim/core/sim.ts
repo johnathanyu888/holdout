@@ -24,7 +24,7 @@ import { seedRng } from './rng';
 import { buildSchedule } from './spawn';
 import {
   FULL_POWER,
-  INLET_MAX_LOAD,
+  inletMax,
   INLET_STRENGTH,
   SOURCE_STRENGTH,
   powerMul,
@@ -137,7 +137,7 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     stats: { spawned: 0, killed: 0, breachBy: null, combos: 0 },
     activate: [],
     commands: [],
-    spells: { lightning: 1, freeze: 1 },
+    spells: day.quirk?.id === 'moonlit' ? { lightning: 2, freeze: 2 } : { lightning: 1, freeze: 1 },
     overCool: 0,
   };
   const pv = powerPreview(day, c);
@@ -194,7 +194,7 @@ function makeCtx(st: SimState, events: SimEvent[], births: Birth[]): SimCtx {
   const wear = (p: SimPart, amount: number) => {
     const dur = hasPartDef(p.type) ? partDef(p.type).durability : undefined;
     if (!dur || p.s.worn || amount <= 0) return;
-    p.s.wear = (p.s.wear ?? 0) + amount;
+    p.s.wear = (p.s.wear ?? 0) + amount * (st.day.quirk?.id === 'brittle' ? 1.35 : 1);
     if ((p.s.wear ?? 0) >= dur) {
       p.s.worn = 1;
       p.active = false;
@@ -227,7 +227,10 @@ function makeCtx(st: SimState, events: SimEvent[], births: Birth[]): SimCtx {
       } else if (p?.type === 'piston' && base >= 30) {
         combo = 'Slam';
       }
-      const amount = Math.max(1, Math.round(base * m * bonus));
+      // plates on: it takes only some of it
+      const armor = zombieDef(z.type).armor;
+      const plate = armor && z.hp > z.maxHp * armor.until ? armor.mul : 1;
+      const amount = Math.max(1, Math.round(base * m * bonus * plate));
       if (p) wear(p, amount * m * (over ? SPELLS.overcharge.wear : 1));
       if (combo) {
         // named once a second per zombie and combo, so a saw's every-step cuts don't spam it
@@ -318,6 +321,8 @@ export function spawnZombie(
       y += dy * WALK_IN_TILES;
     }
   }
+  const q = st.day.quirk?.id;
+  const hp = Math.round(def.hp * (q === 'frenzy' ? 0.85 : q === 'thick' ? 1.15 : 1));
   const z: Zombie = {
     id: st.nextZombieId++,
     type,
@@ -325,9 +330,9 @@ export function spawnZombie(
     y,
     px: x,
     py: y,
-    hp: def.hp,
-    maxHp: def.hp,
-    speed: def.speed,
+    hp,
+    maxHp: hp,
+    speed: def.speed * (q === 'frenzy' ? 1.14 : q === 'thick' ? 0.92 : q === 'mud' ? 0.88 : 1),
     radius: def.radius,
     slowMul: 1,
     vx: 0,
@@ -702,6 +707,18 @@ function abilities(st: SimState, ctx: SimCtx, events: SimEvent[]): void {
       }
     }
 
+    if (def.dig && due(z, def.dig.every) && !(z.ext.stun ?? 0) && !z.ext.bash) {
+      z.ext.cd = 0;
+      z.ext.phased = def.dig.dur;
+      z.ext.under = def.dig.dur;
+      events.push({ type: 'ability', name: 'dig', id: z.id, x: z.x, y: z.y });
+    }
+    if ((z.ext.under ?? 0) > 0) {
+      z.ext.under = (z.ext.under ?? 0) - 1;
+      z.ext.stun = 0;
+      if (!z.ext.under) events.push({ type: 'ability', name: 'surface', id: z.id, x: z.x, y: z.y });
+    }
+
     if (def.smash && due(z, def.smash.every) && !(z.ext.stun ?? 0)) {
       const sm = def.smash;
       const near = (x: number, y: number) => dist(x + 0.5 - z.x, y + 0.5 - z.y) <= sm.range;
@@ -1011,7 +1028,7 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
     // Walking on a wire wears it; a broken wire carries no power.
     const wk = key(tx0, ty0);
     if (st.wire[wk]) {
-      st.wireHp[wk] = (st.wireHp[wk] ?? 0) - 1;
+      st.wireHp[wk] = (st.wireHp[wk] ?? 0) - (st.day.quirk?.id === 'mud' ? 2 : 1);
       if ((st.wireHp[wk] as number) <= 0) {
         st.wire[wk] = 0;
         events.push({ type: 'wireBroken', x: tx0, y: ty0, live: (st.powerC[wk] ?? 0) > 0 || (st.powerT[wk] ?? 0) > 0 });
@@ -1133,7 +1150,7 @@ export function powerPreview(
     })
     .filter((r) => r.s > 0 && r.s >= r.needs)
     .sort((a, b) => b.s - a.s || a.id - b.id);
-  const loaded = reach.slice(0, INLET_MAX_LOAD).map((r) => r.id);
+  const loaded = reach.slice(0, inletMax(day)).map((r) => r.id);
   // Parts a lever (not the inlet) powers: no slot needed, no limit.
   const leverPowered: number[] = levers.flatMap((l) => touched(l).map((q) => q.id));
   if (levers.length) {

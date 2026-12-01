@@ -6,15 +6,14 @@ import { type Pick, draftedKit, withBattery } from './build/draft';
 import { buildSize } from './build/generate';
 import { obstacleYield } from './build/rocks';
 import { validate } from './build/rules';
-import { WEEK, dayForNight } from './demo/days';
-import { PAR } from './demo/par';
+import { dayForNight, parFor, variantOf } from './demo/days';
 import { GRID } from './grid';
 import { type RaidCommand, type SimState, createSim, hasPartDef, step } from './sim';
 import { ballChain } from './sim/parts/wrecking_ball';
 import type { Contraption, PlacedPart, Rot } from './types/build';
 import type { DayConfig } from './types/day';
 
-export const RUN_VERSION = 1;
+export const RUN_VERSION = 2;
 
 /** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
 export interface RunInput {
@@ -26,6 +25,8 @@ export interface RunInput {
 export interface Run {
   v: number;
   night: number;
+  /** Which of the night's three waves it was. */
+  variant: number;
   picks: Pick[];
   /** Map machines repaired, and rocks and trees cleared (indices into the night's own lists). */
   repaired: number[];
@@ -64,7 +65,7 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
   return day;
 }
 
-export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night), r.picks, r.repaired, r.cleared);
+export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared);
 
 // ---- what comes from outside, checked ---------------------------------------------
 
@@ -154,7 +155,9 @@ export function cleanRun(raw: unknown): Run | null {
   if (!isObj(raw) || raw.v !== RUN_VERSION) return null;
   const night = int(raw.night, 1, 100_000);
   if (night === null) return null;
-  const base = dayForNight(night);
+  const variant = int(raw.variant, 0, 2);
+  if (variant === null || variant !== variantOf(night)) return null;
+  const base = dayForNight(night, variant);
   const rounds = base.draft?.rounds.length ?? 0;
   const picks = all(raw.picks, rounds, (v) => int(v, 0, 1) as Pick | null);
   const repaired = all(raw.repaired, 20, (v) => int(v, 0, (base.fixtures?.length ?? 0) - 1));
@@ -162,7 +165,7 @@ export function cleanRun(raw: unknown): Run | null {
   const build = cleanBuild(raw.build);
   const inputs = all(raw.inputs, 400, cleanInput);
   if (!picks || picks.length !== rounds || !repaired || !cleared || !build || !inputs) return null;
-  const run: Run = { v: RUN_VERSION, night, picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
+  const run: Run = { v: RUN_VERSION, night, variant, picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
   // repairs and clearing come off the build clock
   const spent =
     run.repaired.reduce((n, i) => n + (base.fixtures?.[i]?.repairSeconds ?? 0), 0) + run.cleared.reduce((n, i) => n + (base.obstacles?.[i]?.clearSeconds ?? 0), 0);
@@ -204,7 +207,7 @@ export function playRun(run: Run): RunResult {
 
 /** A short name for what was built (to tell whether two runs are the same build). */
 export function buildHash(run: Run): string {
-  const s = JSON.stringify([run.night, run.picks, run.repaired, run.cleared, run.build]);
+  const s = JSON.stringify([run.night, run.variant, run.picks, run.repaired, run.cleared, run.build]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
@@ -212,18 +215,15 @@ export function buildHash(run: Run): string {
 
 // ---- how well ---------------------------------------------------------------------
 
-/** How big the veteran's build is with this kit: what three stars have to beat. */
-export function parSize(night: number, picks: readonly Pick[]): number {
-  const mask = picks.reduce((n: number, p, i) => n | (p << i), 0);
-  return PAR[(Math.max(1, night) - 1) % WEEK.length]?.[mask] ?? 60;
-}
+/** How big the veteran's build is on this night: what three stars have to beat. */
+export const parSize = (night: number): number => parFor(night);
 /** Two stars: no bigger than this. */
 export const twoStarSize = (par: number): number => Math.round(par * 1.25);
 
 /** 0 lost; 1 held; 2 held with a small build; 3 with one smaller than the veteran's. */
-export function starsFor(night: number, picks: readonly Pick[], outcome: 'won' | 'lost', size: number): 0 | 1 | 2 | 3 {
+export function starsFor(night: number, outcome: 'won' | 'lost', size: number): 0 | 1 | 2 | 3 {
   if (outcome !== 'won') return 0;
-  const par = parSize(night, picks);
+  const par = parSize(night);
   return size < par ? 3 : size <= twoStarSize(par) ? 2 : 1;
 }
 

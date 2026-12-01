@@ -14,6 +14,8 @@ export interface PostInfo {
 /** How a night went for everyone, by first tries. */
 export interface NightReport {
   night: number;
+  /** What the night was called. */
+  name: string;
   held: number;
   overrun: number;
   /** Zombies killed, all told. */
@@ -29,6 +31,14 @@ export interface BestBuild {
   score: number;
   size: number;
   seconds: number;
+}
+
+/** Tomorrow's vote: the kinds, how many for each, and the player's own (null: not voted). */
+export interface VoteInfo {
+  night: number;
+  leads: [string, string, string];
+  counts: [number, number, number];
+  mine: number | null;
 }
 
 /** The player, so far. */
@@ -52,6 +62,9 @@ export interface InitResponse {
   /** Post id the game is running in (null in mock mode). */
   postId: string | null;
   me?: Standing | null;
+  /** Which of its three waves tonight turned out to be. */
+  variant?: number;
+  vote?: VoteInfo | null;
   post?: PostInfo | null;
 }
 
@@ -91,6 +104,8 @@ export interface WatchItem {
 
 export interface WatchList {
   ok: boolean;
+  /** Tonight's aren't shown yet: tonight has to be won first. */
+  locked?: boolean;
   reason?: string;
   items: WatchItem[];
 }

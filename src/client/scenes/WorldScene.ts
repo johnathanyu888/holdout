@@ -38,7 +38,7 @@ import { hotbarTools } from '../ui/slots';
 import { workingFixtures } from '@shared/build/fixtures';
 import { buildSize } from '@shared/build/generate';
 import type { SpawnEntry } from '@shared/sim';
-import { type Starter, starter, switchedOn } from '@shared/build/starter';
+import { type Starter, starter } from '@shared/build/starter';
 import { playerDay } from '@shared/run';
 import { local } from '../core/api';
 import type { SavedRun } from '@shared/types/api';
@@ -355,7 +355,8 @@ export class WorldScene extends Phaser.Scene {
     at(200, () => sfx.play('heartbeat', { vol: 0.7 }));
     at(1100, () => sfx.play('heartbeat', { vol: 0.85 }));
     at(2000, () => sfx.play('heartbeat', { vol: 1 }));
-    // the lines are in the speech bubbles now; a tap (or Skip) ends the opening
+    // one line, then on (a tap skips it)
+    at(3600, () => this.endOpening());
   }
 
   /** Ends (or skips) the opening: lurkers fade, captions go, the briefing comes up. */
@@ -376,49 +377,66 @@ export class WorldScene extends Phaser.Scene {
   private first: Starter | null = null;
   private practiceEnds: number | null = null;
 
-  /** A player's first minute: three shamblers come at a circuit that only needs its lever flipping. */
+  /** A player's first minute: they place the saw, lay its wire and flip its lever, and three shamblers find out. */
   private beginPractice(): boolean {
     const day = playerDay(session.baseDay, (session.baseDay.draft?.rounds ?? []).map(() => 0 as const), [], []);
     this.first = starter(day);
     if (!this.first) return false;
-    session.store.load(structuredClone(this.first.build));
-    session.practice.set('watch');
+    const { build, saw } = this.first;
+    session.store.load({ ...structuredClone(build), parts: build.parts.filter((p) => p.x !== saw.x || p.y !== saw.y), wires: [] });
+    session.practice.set('trap');
     session.phase.set('build');
-    this.beginRaid(false, { day, schedule: this.first.schedule });
-    if (this.raid) this.raid.speed = 2;
+    session.tool.set('part:saw_blade');
     return true;
   }
 
-  /** Each frame of it: they're held still at the saw's edge till the lever's flipped. */
+  /** Each frame of it: what's done so far decides what's asked for. */
   private tickPractice(time: number): void {
-    const raid = this.raid;
     const first = this.first;
     const state = session.practice.value;
-    if (!raid || !first || !state) return;
-    if (state === 'watch' && raid.sim.zombies.some((z) => Math.hypot(z.x - first.saw.x - 0.5, z.y - first.saw.y - 0.5) < 2.4)) {
-      raid.paused = true;
-      raid.speed = 1;
+    if (!first || !state) return;
+    const c = session.store.current;
+    const wire = first.build.wires.find((w) => !c.wires.some((q) => q.x === w.x && q.y === w.y));
+    if (state === 'trap' && c.parts.some((p) => p.x === first.saw.x && p.y === first.saw.y)) {
+      session.practice.set('wire');
+      session.tool.set('wire');
+    } else if (state === 'wire' && !wire) {
       session.practice.set('flip');
-      sfx.play('heartbeat', { vol: 0.9 });
+      session.tool.set('select');
     }
-    const o = tileToWorld(first.lever.x, first.lever.y);
-    const p = worldToScreen(this.camera.current, this.camera.size, o.x, o.y);
-    const at = { x: Math.round(p.x), y: Math.round(p.y) };
-    const cur = session.practiceAt.value;
-    if (!cur || cur.x !== at.x || cur.y !== at.y) session.practiceAt.set(at);
-    if (raid.done) {
+    // the tile to do it on, and where it is on screen
+    const now = session.practice.value;
+    const tile = now === 'trap' ? first.saw : now === 'wire' ? (wire ?? null) : null;
+    if (now === 'trap' && session.tool.value !== 'part:saw_blade') session.tool.set('part:saw_blade');
+    if (now === 'wire' && session.tool.value !== 'wire') session.tool.set('wire');
+    const on = (t: { x: number; y: number }) => {
+      const o = tileToWorld(t.x, t.y);
+      const p = worldToScreen(this.camera.current, this.camera.size, o.x, o.y);
+      return { x: Math.round(p.x), y: Math.round(p.y) };
+    };
+    const cur = session.coach.value;
+    if (tile) {
+      const at = on(tile);
+      if (!cur || cur.at?.x !== at.x || cur.at?.y !== at.y || cur.step.tile?.x !== tile.x || cur.step.tile?.y !== tile.y)
+        session.coach.set({ step: { id: now === 'trap' ? 'placeTrap' : 'connect', text: now === 'trap' ? 'Place a saw here' : 'Wire carries power: lay it here', tile }, at });
+    } else if (cur) session.coach.set(null);
+    const lever = on(first.lever);
+    const was = session.practiceAt.value;
+    if (!was || was.x !== lever.x || was.y !== lever.y) session.practiceAt.set(lever);
+    if (this.raid?.done) {
       this.practiceEnds ??= time + 1900;
       if (time >= this.practiceEnds) this.endPractice();
     }
   }
 
   private flipPractice(): void {
-    if (session.practice.value === null || session.practice.value === 'on' || !this.raid || !this.first) return;
-    this.raid.paused = false;
-    this.raid.speed = 1;
-    this.raid.sim.activate.push(this.first.lever.id);
+    const first = this.first;
+    if (session.practice.value !== 'flip' || !first) return;
+    session.store.load({ ...session.store.current, parts: session.store.current.parts.map((p) => (p.id === first.lever.id ? { ...p, config: { on: 1 } } : p)) });
     session.practice.set('on');
     sfx.play('powerOn');
+    this.beginRaid(false, { day: playerDay(session.baseDay, (session.baseDay.draft?.rounds ?? []).map(() => 0 as const), [], []), schedule: first.schedule });
+    if (this.raid) this.raid.speed = 2;
   }
 
   private endPractice(): void {
@@ -426,18 +444,12 @@ export class WorldScene extends Phaser.Scene {
     this.practiceEnds = null;
     session.practice.set(null);
     session.practiceAt.set(null);
+    session.coach.set(null);
+    session.tool.set('select');
     this.endRaidVisuals();
     session.store.load({ house: null, parts: [], wires: [], walls: [], nextId: 1 });
     this.camera.fitSmooth(this.time.now, 600);
     session.phase.set('briefing');
-  }
-
-  /** A first build starts with that same circuit down (switched on), if the kit has the parts. */
-  private giveStarter(): void {
-    const s = starter(session.day);
-    if (!s) return;
-    session.store.load(switchedOn(s));
-    toast('Your first circuit is down. Add more, then press Fight');
   }
 
   /** Screen space the HUD covers at the top and bottom, for fitting the lawn. */
@@ -470,7 +482,6 @@ export class WorldScene extends Phaser.Scene {
     // ease back out to the whole lawn (after a lost night the camera is still on the wreck)
     this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS);
     if (session.mode === 'demo') session.clock.start();
-    if (session.rookie && !session.trial) this.giveStarter();
   }
 
   // ---- the first-night guide --------------------------------------------------------
@@ -481,6 +492,7 @@ export class WorldScene extends Phaser.Scene {
    * so the finger can sit on it. Finishing the circuit ends the guide for good.
    */
   private updateCoach(): void {
+    if (session.practice.value) return; // (it points for itself)
     // (it steps aside while the house is being placed after Fight)
     const on = session.phase.value === 'build' && session.mode === 'demo' && !session.trial && !readFlag('coach-done') && !session.placingHouse.value;
     let step = on ? coachStep(session.day, session.store.current, session.tool.value) : null;
@@ -723,7 +735,7 @@ export class WorldScene extends Phaser.Scene {
     session.tutorial.set(null);
     session.selected.set(null);
     session.tool.set('select');
-    session.clock.reset(session.day.buildSeconds);
+    session.clock.reset(session.buildTime);
   }
 
   private endRaidVisuals(): void {
@@ -993,6 +1005,7 @@ export class WorldScene extends Phaser.Scene {
       this.beginRaid();
     }
 
+    if (session.practice.value) this.tickPractice(time);
     if (this.raid) {
       const events = this.raid.update(delta);
       if (events.length) this.fx.consume(events, time);
@@ -1011,8 +1024,7 @@ export class WorldScene extends Phaser.Scene {
         this.told = this.raid.sim.tick;
         this.publishRaid();
       }
-      if (session.practice.value) this.tickPractice(time);
-      else if (this.raid.done && phase === 'raid') {
+      if (this.raid.done && phase === 'raid' && !session.practice.value) {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
         else {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
@@ -1063,7 +1075,7 @@ export class WorldScene extends Phaser.Scene {
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
       coachTile: session.coach.value?.step.tile ?? null,
       // The inlet pulses with a red "!" all through building until a trap is wired to it.
-      wireHint: phase === 'build' && !session.coach.value && !inletInUse(session.day, session.store.current),
+      wireHint: phase === 'build' && !session.practice.value && !session.coach.value && !inletInUse(session.day, session.store.current),
     });
 
     // Ghost preview (build only), hover and selection outlines.

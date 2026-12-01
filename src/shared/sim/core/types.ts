@@ -21,6 +21,8 @@ export const INLET_STRENGTH = 6;
 export const SOURCE_STRENGTH = 10;
 /** The inlet powers at most this many action parts (the ones it reaches strongest). */
 export const INLET_MAX_LOAD = 3;
+/** How many traps tonight's inlet runs (a quirk can change it). */
+export const inletMax = (day: DayConfig): number => (day.quirk?.id === 'surge' ? 5 : day.quirk?.id === 'blackout' ? 0 : INLET_MAX_LOAD);
 /**
  * Strength that counts as full power (a sensor one wire tile away). Damage and
  * wear scale with strength / FULL_POWER.
@@ -254,6 +256,10 @@ export interface ZombieDef {
   bolt?: { every: number; wind: number; dur: number; mul: number };
   /** Blinks: every `every` steps it jumps `tiles` ahead along its path (over whatever is there), and nothing touches it for `ghost` steps. */
   blink?: { every: number; tiles: number; ghost: number };
+  /** Digs: every `every` steps it goes under the ground for `dur`: it walks on, and nothing touches it. */
+  dig?: { every: number; dur: number };
+  /** Plated: takes only `mul` of the damage till it's down to `until` of its health, then the plates are off. */
+  armor?: { mul: number; until: number };
   /** Smashes: every `every` steps, if a trap or wall is within `range` tiles, it slams the ground: those traps stop for `jam` steps and the walls lose `wall`. */
   smash?: { every: number; range: number; jam: number; wall: number };
   /** Chews: beside a wire it stops for `steps` and bites `bite` out of it (the soundest one in reach), at most `max` times. A live wire shocks it for `shock`. */

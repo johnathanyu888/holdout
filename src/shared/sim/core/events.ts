@@ -17,7 +17,7 @@ export type SimEvent =
   | { type: 'scream'; id: number; x: number; y: number; r: number }
   | { type: 'heal'; id: number; x: number; y: number; r: number; amount: number; to: { x: number; y: number }[] }
   /** A zombie's ability going off: at (x, y), toward (tx, ty) if it has somewhere to. */
-  | { type: 'ability'; name: 'bolt' | 'blink' | 'smash' | 'chew' | 'bite' | 'acid'; id: number; x: number; y: number; tx?: number; ty?: number; r?: number; live?: boolean }
+  | { type: 'ability'; name: 'bolt' | 'blink' | 'smash' | 'chew' | 'bite' | 'acid' | 'dig' | 'surface'; id: number; x: number; y: number; tx?: number; ty?: number; r?: number; live?: boolean }
   /** Acid ate at a trap or a wire (tile x, y), taking this share of what it can take (0 to 1). */
   | { type: 'corrode'; x: number; y: number; f: number; wire: boolean }
   /** Set alight by a flamethrower. */

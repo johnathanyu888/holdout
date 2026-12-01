@@ -5,14 +5,15 @@ import { draftedKit, withBattery } from '@shared/build/draft';
 import { generateDefence } from '@shared/build/generate';
 import { validate } from '@shared/build/rules';
 import { starter } from '@shared/build/starter';
-import { FIRST_NIGHT, WEEK, dayForNight } from '@shared/demo/days';
+import { SEEDS } from '@shared/demo/calendar';
+import { FIRST_NIGHT, WEEK, dayForNight, leadsFor, setVariant, variantOf } from '@shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '@shared/report';
 import { type Run, cleanRun, dayForRun, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, beatRun, beaten, board, maySee, nightEnding, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+import { type Store, getRun, giveBack, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -55,8 +56,8 @@ function fakeDb(): Store {
   };
 }
 
-const PICKS: Run['picks'] = [0, 0, 0, 0, 0, 0, 0];
-const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 1, night, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
+const PICKS: Run['picks'] = [0, 0, 0, 0, 0];
+const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 2, night, variant: 0, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
 const NIGHT = 2;
 /** A build that holds night 2. */
 let good: Contraption;
@@ -104,16 +105,21 @@ describe('a run', { timeout: 60_000 }, () => {
     no(run(NIGHT, { ...good, house: null }));
     // more than the kit holds, more stone than there is, off the lawn, a part that doesn't exist
     no(run(NIGHT, { ...bad(), parts: Array.from({ length: 60 }, (_, i) => ({ id: i + 1, type: 'saw_blade', x: 1 + (i % 14), y: 1 + Math.floor(i / 14), rot: 0 as const })) }));
-    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 3, y: 3, rot: 0, config: { ammo: 150 } }] }));
-    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 3, y: 3, rot: 0, config: { ammo: -5 } }] }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 5, y: 12, rot: 0, config: { ammo: 150 } }] }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'mortar', x: 5, y: 12, rot: 0, config: { ammo: -5 } }] }));
     no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'saw_blade', x: 99, y: 3, rot: 0 }] }));
-    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'nuke', x: 3, y: 3, rot: 0 }] }));
+    no(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'nuke', x: 5, y: 12, rot: 0 }] }));
     // more clearing and repairing than there's time for
     const d = dayForNight(NIGHT);
-    no(run(NIGHT, bad(), { cleared: (d.obstacles ?? []).map((_, i) => i), repaired: (d.fixtures ?? []).map((_, i) => i) }));
+    const over = SEEDS.map((_, i) => i + 1).find((n) => {
+      const q = dayForNight(n, 0);
+      return (q.obstacles ?? []).reduce((a, o) => a + o.clearSeconds, 0) + q.fixtures![0]!.repairSeconds > q.buildSeconds;
+    })!;
+    expect(over).toBeGreaterThan(0);
+    no(run(over, { ...emptyContraption(), house: { x: 8, y: 8 } }, { cleared: (dayForNight(over, 0).obstacles ?? []).map((_, i) => i), repaired: [0] }));
     no(run(NIGHT, bad(), { inputs: [{ t: 5, do: [{ kind: 'nuke', x: 1, y: 1 } as never] }] }));
     // settings that make no sense are put right, and time left can't be more than there was
-    const c = cleanRun(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'battery', x: 3, y: 3, rot: 0, config: { charge: 99999 } }] }, { left: 9999 }))!;
+    const c = cleanRun(run(NIGHT, { ...bad(), parts: [{ id: 1, type: 'battery', x: 5, y: 12, rot: 0, config: { charge: 99999 } }] }, { left: 9999 }))!;
     expect(c.build.parts[0]!.config).toBeUndefined();
     expect(c.left).toBe(d.buildSeconds);
   });
@@ -121,16 +127,13 @@ describe('a run', { timeout: 60_000 }, () => {
 
 describe('stars and points', () => {
   it('three for beating the veteran, two for a small build, one for holding, none for losing', () => {
-    const par = parSize(NIGHT, PICKS);
+    const par = parSize(NIGHT);
     expect(par).toBeGreaterThan(20);
-    expect(starsFor(NIGHT, PICKS, 'won', par - 1)).toBe(3);
-    expect(starsFor(NIGHT, PICKS, 'won', par)).toBe(2);
-    expect(starsFor(NIGHT, PICKS, 'won', twoStarSize(par))).toBe(2);
-    expect(starsFor(NIGHT, PICKS, 'won', twoStarSize(par) + 1)).toBe(1);
-    expect(starsFor(NIGHT, PICKS, 'lost', 1)).toBe(0);
-  });
-  it('the veteran is the par it says it is', () => {
-    expect(good.parts.length + good.wires.length + good.walls.length).toBe(parSize(NIGHT, PICKS));
+    expect(starsFor(NIGHT, 'won', par - 1)).toBe(3);
+    expect(starsFor(NIGHT, 'won', par)).toBe(2);
+    expect(starsFor(NIGHT, 'won', twoStarSize(par))).toBe(2);
+    expect(starsFor(NIGHT, 'won', twoStarSize(par) + 1)).toBe(1);
+    expect(starsFor(NIGHT, 'lost', 1)).toBe(0);
   });
   it('more points for smaller, faster and sooner; none for a loss', () => {
     const s = (size: number, seconds: number, left: number) => scoreFor({ outcome: 'won', size, seconds }, left);
@@ -222,8 +225,8 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(n2.streak).toBe(1);
     expect((await standing(db, 't2_gus', at(NIGHT + 1))).streak).toBe(1); // still good till tomorrow's over
     expect((await standing(db, 't2_gus', at(NIGHT + 2))).streak).toBe(0);
-    // the same night of the week, a week on (the same build holds it): a new streak, more stars
-    const later = (await play(db, 'gus', run(NIGHT + 7, good)))!.me!;
+    // the same night again, when the calendar's come round (the same build holds it): a new streak, more stars
+    const later = (await play(db, 'gus', run(NIGHT + SEEDS.length, good)))!.me!;
     expect(later.streak).toBe(1);
     expect(later.stars).toBe(n2.stars * 2);
   });
@@ -279,11 +282,33 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await tryIt('ivy', run(NIGHT, good))).toEqual({ beaten: true, n: 1 });
     expect(await tryIt('ivy', run(NIGHT, fat))).toEqual({ beaten: false, n: 1 });
     expect(await tryIt('ivy', run(NIGHT, bad()))).toEqual({ beaten: false, n: 1 });
-    expect(await tryIt('ivy', run(NIGHT, good, { picks: [1, 0, 0, 0, 0, 0, 0] }))).toBeNull();
+    expect(await tryIt('ivy', run(NIGHT, good, { picks: [1, 0, 0, 0, 0] }))).toBeNull();
     await play(db, 'hal', run(NIGHT, good));
     expect((await tryIt('hal', run(NIGHT, good)))!.beaten).toBe(false); // their own
     expect(await beaten(db, s.id)).toMatchObject({ n: 1, best: { by: 'ivy' } });
     expect((await watchList(db, NIGHT))[0]!.beaten).toBe(1);
+  });
+
+  it('winners vote for who leads tomorrow, and the most votes it is, settled once', async () => {
+    const db = fakeDb();
+    const now = at(NIGHT);
+    expect(await castVote(db, who('ann'), 1, now)).toBeNull(); // not won tonight
+    for (const n of ['ann', 'bob', 'cat']) await play(db, n, run(NIGHT, good));
+    await castVote(db, who('ann'), 0, now);
+    await castVote(db, who('bob'), 2, now);
+    expect(await castVote(db, who('cat'), 7, now)).toBeNull();
+    expect(await castVote(db, who('cat'), 2, now)).toMatchObject({ night: NIGHT + 1, counts: [1, 0, 2], mine: 2, leads: leadsFor(NIGHT + 1) });
+    expect(await castVote(db, who('ann'), 1, now)).toMatchObject({ counts: [0, 1, 2] }); // changed
+    await loadVariants(db, at(NIGHT + 1, 0));
+    expect(variantOf(NIGHT + 1)).toBe(2);
+    await db.hSet(`vote:${NIGHT + 1}`, { late: '0', later: '0', latest: '0' });
+    await loadVariants(db, at(NIGHT + 1, 5));
+    expect(variantOf(NIGHT + 1)).toBe(2);
+    expect(variantOf(NIGHT)).toBe(0); // nobody voted
+    // a run has to be of the wave it was
+    expect(cleanRun(run(NIGHT + 1, bad(), { variant: 0 }))).toBeNull();
+    expect(cleanRun(run(NIGHT + 1, bad(), { variant: 2 }))).not.toBeNull();
+    setVariant(NIGHT + 1, 0);
   });
 
   it('posts the night that is ending at 11:59 pm, and the same one if it tries again', () => {

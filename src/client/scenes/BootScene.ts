@@ -58,8 +58,11 @@ export class BootScene extends Phaser.Scene {
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);
       if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) session.rookie = true;
-      // (the practice and the starter circuit teach it now)
+      // (the practice teaches it now)
       setFlag('coach-done');
+      if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);
+      session.vote.set(session.init?.vote ?? null);
+      session.clock.reset(session.buildTime);
     }
     // opened to watch a build (a Watch button, or a link to one): that, instead of tonight
     if (!this.opened && session.mode === 'demo') {

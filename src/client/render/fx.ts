@@ -1044,6 +1044,14 @@ export class FxLayer {
         sfx.play('smash');
         break;
       }
+      case 'dig':
+        this.callout('Dig', e.x, e.y, '#f0c878');
+        puff(x, y, 0x7a5c3c, 12, 34);
+        sfx.play('digIn');
+        break;
+      case 'surface':
+        puff(x, y, 0x9a7850, 14, 38);
+        break;
       case 'chew':
         this.callout('Chew', e.x, e.y, '#ffd34d');
         sfx.play('chew');

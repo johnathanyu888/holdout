@@ -16,7 +16,7 @@
 import Phaser from 'phaser';
 import { GRID, TILE, key, tileOrigin, tileToWorld, type Tile } from '@shared/grid';
 import { covers } from '@shared/build/rocks';
-import { FIELD_INF, INLET_MAX_LOAD, hasPartDef, partDef, powerMul, type PowerIn } from '@shared/sim';
+import { FIELD_INF, hasPartDef, inletMax, partDef, powerMul, type PowerIn } from '@shared/sim';
 import { computeField, nextTile } from '@shared/sim/core/pathing';
 import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
@@ -288,11 +288,12 @@ export class GuideLayer {
     // Three bulbs on the inlet itself, along its bottom edge: lit = a slot in use.
     const r = 5;
     const gap = 5;
-    const span = INLET_MAX_LOAD * 2 * r + (INLET_MAX_LOAD - 1) * gap;
+    const slots = inletMax(this.day);
+    const span = slots * 2 * r + (slots - 1) * gap;
     const left = ic.x - span / 2 + r;
     const by0 = ic.y + TILE * 0.3;
     g.fillStyle(0x0d1116, 0.9).fillRoundedRect(ic.x - span / 2 - 4, by0 - r - 3, span + 8, 2 * r + 6, r + 3);
-    for (let i = 0; i < INLET_MAX_LOAD; i++) {
+    for (let i = 0; i < slots; i++) {
       const lit = i < loaded.length;
       const bx0 = left + i * (2 * r + gap);
       if (lit) g.fillStyle(CYAN, 0.35).fillCircle(bx0, by0, r + 3);

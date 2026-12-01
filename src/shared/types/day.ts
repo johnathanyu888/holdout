@@ -3,6 +3,7 @@
 
 import type { Tile } from '../grid';
 import type { Draft } from '../build/draft';
+import type { Quirk } from '../demo/nightGen';
 
 export interface Materials {
   wire: number;
@@ -38,6 +39,8 @@ export interface DayConfig {
   mutationBlurb: string;
   /** Tonight's zombie for the briefing: its rank (common to legendary) and its one ability. */
   mutation?: { zombie: string; rank: Rank; ability: { name: string; text: string } };
+  /** Tonight's odd rule, if it has one. */
+  quirk?: Quirk;
   /** Where the night is set (scripts/scenes.ts); the meadow if it says nothing. Looks only. */
   scene?: SceneName;
   /** The map's one power inlet (always on, strength 6, powers at most 3 action parts). */

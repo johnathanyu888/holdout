@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="48" height="24">
+  <!-- Digger: a miner, an ochre helmet with a lamp and muddy claws. The arm; the shoulder is the left-middle point (0, 12). Top-down, faces east (+x). -->
+<rect x="1.5" y="5" width="14" height="14" rx="5" fill="#8A6B4A" stroke="#1E2328" stroke-width="2.5"/>
+<rect x="11" y="7.5" width="25" height="9" rx="4.5" fill="#A58A68" stroke="#1E2328" stroke-width="2.5"/>
+<circle cx="37" cy="12" r="6.6" fill="#C9B08A" stroke="#1E2328" stroke-width="2.5"/>
+<path d="M41 6 L47 3.5 M43.5 12 L48.5 12 M41 18 L47 20.5" stroke="#E6D9BF" stroke-width="3" stroke-linecap="round"/>
+</svg>

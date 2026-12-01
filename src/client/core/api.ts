@@ -2,9 +2,9 @@
 // answers locally (in memory + localStorage) so the game runs in a plain browser
 // tab with `npm run dev`, with no Reddit needed.
 
-import { nightNumber } from '@shared/demo/days';
+import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
-import type { ApiMode, BeatResponse, Board, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, WatchItem, WatchList } from '@shared/types/api';
+import type { ApiMode, BeatResponse, Board, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
@@ -21,6 +21,8 @@ export interface ApiClient {
   board(): Promise<Board>;
   /** Tells the server about a try at someone's build (null: it couldn't be told). */
   beat(id: string, run: Run): Promise<BeatResponse | null>;
+  /** Votes for who leads tomorrow (null: it didn't take). */
+  vote(choice: number): Promise<VoteInfo | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
   sendLink(id: string, title: string): Promise<void>;
   /** Opens a page on Reddit. */
@@ -96,6 +98,15 @@ class RedditApi implements ApiClient {
     }
   }
 
+  async vote(choice: number): Promise<VoteInfo | null> {
+    try {
+      const res = await postJson('/api/vote', { choice });
+      return res.ok ? ((await res.json()) as VoteInfo) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async sendLink(id: string, title: string): Promise<void> {
     const { showShareSheet } = await import('@devvit/web/client');
     await showShareSheet({ data: id, title, text: title });
@@ -126,7 +137,7 @@ class MockApi implements ApiClient {
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
-    return { userName: 'mock-user', postId: null, me: this.me, post: null };
+    return { userName: 'mock-user', postId: null, me: this.me, post: null, variant: 0, vote: this.votes };
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {
@@ -134,7 +145,7 @@ class MockApi implements ApiClient {
     const first = r.stage === 'end' && !this.me.tried && !r.veteran && !r.peeked;
     const res = playRun(r.run);
     if (r.stage === 'end') {
-      const stars = r.veteran ? 0 : starsFor(r.run.night, r.run.picks, res.outcome, res.size);
+      const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size);
       const gain = Math.max(0, stars - this.me.tonight);
       this.me = { streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
       if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left), size: res.size, seconds: res.seconds, me: true };
@@ -159,7 +170,7 @@ class MockApi implements ApiClient {
       spawned: s.result.spawned,
       size: s.result.size,
       seconds: s.result.seconds,
-      stars: starsFor(s.run.night, s.run.picks, s.result.outcome, s.result.size),
+      stars: starsFor(s.run.night, s.result.outcome, s.result.size),
       beaten: 0,
     }));
     return { ok: true, items };
@@ -183,6 +194,14 @@ class MockApi implements ApiClient {
     const saved = this.saved.find((s) => s.id === id);
     const r = playRun(run);
     return saved ? { ok: true, beaten: r.outcome === 'won' && r.size < saved.result.size, n: 1 } : null;
+  }
+
+  private votes: VoteInfo = { night: nightNumber(Date.now()) + 1, leads: leadsFor(nightNumber(Date.now()) + 1), counts: [14, 22, 9], mine: null };
+  async vote(choice: number): Promise<VoteInfo | null> {
+    const counts = [...this.votes.counts] as [number, number, number];
+    if (this.votes.mine !== null) counts[this.votes.mine as 0]--;
+    counts[choice as 0]++;
+    return (this.votes = { ...this.votes, counts, mine: choice });
   }
 
   async sendLink(id: string): Promise<void> {

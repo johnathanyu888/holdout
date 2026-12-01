@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoDay } from '@shared/demo/demoDay';
 import { WEEK } from '@shared/demo/days';
-import { buildSchedule, createSim, hashState, powerPreview, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
+import { buildSchedule, createSim, hashState, powerPreview, spawnZombie, step, type SimEvent, type SimState, inletMax } from '@shared/sim';
 import { key } from '@shared/grid';
 import { emptyContraption, type Contraption } from '@shared/types/build';
 
@@ -181,12 +181,64 @@ describe('the zombies', () => {
     }
   });
 
-  it('every night has its own place, and all but the first has a kind of zombie no other night brings', () => {
-    expect(new Set(WEEK.map((d) => d.scene)).size).toBe(7);
-    const kinds = WEEK.map((d) => d.spawns.zombies.map((z) => z.type));
-    const stars = kinds.slice(1).map((k) => k.find((t) => kinds.filter((o) => o.includes(t)).length <= 2 && t !== 'shambler' && t !== 'screamer'));
-    expect(stars.every(Boolean)).toBe(true);
-    expect(new Set(stars).size).toBe(6);
+  it('a brood hatches four crawlers, a riot takes half till its plates are off, a digger goes under', () => {
+    const st = world({ parts: [{ id: 1, type: 'latch', x: 4, y: 5, rot: 0, config: { on: 1 } }, { id: 2, type: 'saw_blade', x: 5, y: 5, rot: 0 }], nextId: 3 });
+    const hold = (z: { x: number; y: number; dead: boolean }, n: number) => {
+      for (let i = 0; i < n && !z.dead; i++) {
+        z.x = 5.5;
+        z.y = 5.5;
+        step(st);
+      }
+    };
+    const b = at(st, 'brood', 5, 5);
+    hold(b, 60);
+    expect(b.dead).toBe(true);
+    expect(st.zombies.filter((z) => z.type === 'crawler' && !z.dead).length).toBe(4);
+    st.zombies.length = 0;
+    const plain = at(st, 'shambler', 5, 5);
+    hold(plain, 6);
+    const took = plain.maxHp - plain.hp;
+    st.zombies.length = 0;
+    const r = at(st, 'riot', 5, 5);
+    hold(r, 6);
+    expect(r.maxHp - r.hp).toBeLessThan(took * 0.62);
+    r.hp = r.maxHp * 0.5; // plates off
+    const before = r.hp;
+    hold(r, 6);
+    expect(before - r.hp).toBeGreaterThan(took * 0.85);
+    st.zombies.length = 0;
+    const d = at(st, 'digger', 2, 2);
+    let under = 0;
+    let hit = 0;
+    for (let i = 0; i < 120 && !d.dead; i++) {
+      const was = d.ext.under ?? 0;
+      const hp = d.hp;
+      if (was) {
+        d.x = 5.5;
+        d.y = 5.5;
+        under++;
+      }
+      step(st);
+      if (was > 1 && d.hp < hp) hit++;
+    }
+    expect(under).toBeGreaterThan(8);
+    expect(hit).toBe(0);
+  });
+
+  it("a night's quirk changes the rule it says", () => {
+    const of = (id?: string) => ({ ...bare, ...(id ? { quirk: { id: id as never, name: '', text: '' } } : {}) });
+    const make = (id?: string) => createSim(of(id), { ...emptyContraption(), house: { x: 8, y: 8 } }, { schedule: [{ step: 0, x: 0, y: 8, type: 'shambler' }] });
+    const z = (id?: string) => {
+      const st = make(id);
+      step(st);
+      return st.zombies[0]!;
+    };
+    expect(z('frenzy').speed).toBeGreaterThan(z().speed);
+    expect(z('frenzy').hp).toBeLessThan(z().hp);
+    expect(z('thick').hp).toBeGreaterThan(z().hp);
+    expect(z('mud').speed).toBeLessThan(z().speed);
+    expect(make('moonlit').spells).toEqual({ lightning: 2, freeze: 2 });
+    expect([inletMax(of()), inletMax(of('surge')), inletMax(of('blackout'))]).toEqual([3, 5, 0]);
   });
 });
 

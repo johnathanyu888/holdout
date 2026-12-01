@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Riot: a riot helmet with a visor, and steel plates strapped over a dark uniform. The game adds the arms and animates the walk. Top-down, faces east (+x). -->
+<path d="M30 25 C41 20 53 22 58 30 C62 38 62 58 58 66 C53 74 41 76 30 71 C24 67 21 58 21 48 C21 38 24 29 30 25 Z" fill="#3F4A5C" stroke="#1E2328" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M28 31 C24 36 24 43 24 48 C24 53 24 60 28 65 C31 60 32 54 32 48 C32 42 31 36 28 31 Z" fill="#2E3747"/>
+<path d="M36 20 C46 18 55 22 57 30 C56 35 50 37 44 36 C38 35 34 31 33 26 C33 23 34 21 36 20 Z" fill="#AEB6BF" stroke="#1E2328" stroke-width="3" stroke-linejoin="round"/>
+<path d="M36 76 C46 78 55 74 57 66 C56 61 50 59 44 60 C38 61 34 65 33 70 C33 73 34 75 36 76 Z" fill="#AEB6BF" stroke="#1E2328" stroke-width="3" stroke-linejoin="round"/>
+<rect x="30" y="40" width="20" height="16" rx="4" fill="#8E98A2" stroke="#1E2328" stroke-width="3"/>
+<path d="M34 44 H45" stroke="#C9D0D8" stroke-width="2.6" stroke-linecap="round"/><path d="M38 23 C44 21 49 23 52 26" fill="none" stroke="#EEF2F5" stroke-width="2.6" stroke-linecap="round"/>
+<g fill="#4A5260"><circle cx="33" cy="52" r="1.6"/><circle cx="47" cy="52" r="1.6"/></g>
+<circle cx="60" cy="48" r="15" fill="#2E3747" stroke="#1E2328" stroke-width="3.5"/>
+<path d="M49 41 A13 13 0 0 1 58 36" fill="none" stroke="#5A6880" stroke-width="3" stroke-linecap="round"/>
+<path d="M66 35 C74 39 77 44 77 48 C77 52 74 57 66 61 C69 53 69 43 66 35 Z" fill="#7FC3E6" stroke="#1E2328" stroke-width="2.8" stroke-linejoin="round"/>
+<path d="M70 41 C72 44 72 46 72 47" fill="none" stroke="#E4F6FF" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

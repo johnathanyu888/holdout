@@ -8,12 +8,12 @@ import { serve } from '@hono/node-server';
 import { context, createServer, getServerPort, reddit, redis } from '@devvit/web/server';
 import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
-import { dayForNight, nightNumber } from '../shared/demo/days';
+import { dayForNight, nightNumber, variantOf } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
-import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, WatchList } from '../shared/types/api';
-import { type Player, type Store, beatRun, beaten, board, dropThread, getRun, getThread, giveBack, maySee, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, watchList } from './nights';
+import type { BeatResponse, Board, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -33,6 +33,12 @@ async function player(): Promise<Player | null> {
 
 const api = new Hono();
 
+// (which wave tonight is, and last night was: everything below goes by it)
+api.use('*', async (_c, next) => {
+  await loadVariants(db, Date.now()).catch((error) => console.error(`Loading the waves failed: ${error}`));
+  await next();
+});
+
 api.get('/init', async (c) => {
   let userName: string | null = null;
   try {
@@ -41,7 +47,9 @@ api.get('/init', async (c) => {
     // signed out, or the Reddit API is unavailable: the game plays on anonymously
   }
   const me = context.userId ? await standing(db, context.userId, Date.now()).catch(() => null) : null;
-  return c.json<InitResponse>({ userName, postId: context.postId ?? null, me, post: (context.postData ?? null) as unknown as PostInfo | null });
+  const now = Date.now();
+  const vote = await voteInfo(db, context.userId ?? null, now).catch(() => null);
+  return c.json<InitResponse>({ userName, postId: context.postId ?? null, me, variant: variantOf(nightNumber(now)), vote, post: (context.postData ?? null) as unknown as PostInfo | null });
 });
 
 // A raid began, or ended: first tries, stars and streaks (see nights.ts).
@@ -64,8 +72,8 @@ api.get('/watch', async (c) => {
   const now = Date.now();
   const night = nightNumber(now);
   try {
-    if (!(await maySee(db, context.userId ?? null, night, now))) return c.json<WatchList>({ ok: false, reason: context.userId ? FIRST : 'Log in to Reddit to watch builds.', items: [] });
-    return c.json<WatchList>({ ok: true, items: await watchList(db, night) });
+    const all = await maySee(db, context.userId ?? null, night, now);
+    return c.json<WatchList>({ ok: true, ...(all ? {} : { locked: true }), items: await watchList(db, night, all) });
   } catch (error) {
     console.error(`Listing builds failed: ${error}`);
     return c.json<WatchList>({ ok: false, reason: "The builds didn't load. Try again in a moment.", items: [] }, 500);
@@ -90,6 +98,19 @@ api.get('/board', async (c) => {
   } catch (error) {
     console.error(`The leaderboard failed: ${error}`);
     return c.json<Board>({ ok: false, night: 0, tonight: [], stars: [], mine: { tonight: null, stars: null } }, 500);
+  }
+});
+
+// A winner's vote for who leads tomorrow.
+api.post('/vote', async (c) => {
+  try {
+    const who = await player();
+    const body = (await c.req.json().catch(() => null)) as { choice?: unknown } | null;
+    const v = who && (await castVote(db, who, body?.choice, Date.now()));
+    return v ? c.json<VoteInfo>(v) : c.json({ ok: false }, 400);
+  } catch (error) {
+    console.error(`A vote failed: ${error}`);
+    return c.json({ ok: false }, 500);
   }
 });
 
@@ -206,6 +227,10 @@ async function postNight(night: number, trying = false): Promise<string[]> {
 }
 
 const internal = new Hono();
+internal.use('*', async (_c, next) => {
+  await loadVariants(db, Date.now()).catch((error) => console.error(`Loading the waves failed: ${error}`));
+  await next();
+});
 
 // At 11:59 pm UTC, as the night ends, and again a little after in case that failed (each post is made once).
 internal.post('/scheduler/midnight', async (c) => {
