@@ -1,6 +1,6 @@
-// "Share my result": the comment's text. It starts as a line made from the result, and
-// the player can edit it before it's posted (as them). The server tidies their words
-// (cleanShareText), and makes the line itself from the raid (played again there) if there are none.
+// "Share result": the comment's text. The first lines are the game's own, made by the server
+// from the raid (played again there), so they can't say anything that didn't happen. Under
+// them goes the player's note, if they write one, tidied (cleanShareText).
 
 import { dayForNight } from './demo/days';
 import type { Run, RunResult } from './run';
@@ -11,6 +11,8 @@ export interface ShareRequest {
   killed: number;
   spawned: number;
   seconds: number;
+  /** The veteran's build, or made from it. */
+  veteran?: boolean;
   /** What was on the field: part type to count, plus wire and wall tiles. */
   built: Record<string, number>;
 }
@@ -46,15 +48,15 @@ export function shareText(s: ShareRequest): string {
   const name = dayForNight(s.night).mutationName;
   const head =
     s.outcome === 'won'
-      ? `Held out on Night ${s.night} (${name}): ${s.killed}/${s.spawned} zombies down in ${s.seconds.toFixed(1)}s.`
-      : `Overrun on Night ${s.night} (${name}) after ${s.seconds.toFixed(1)}s: ${s.killed}/${s.spawned} zombies down.`;
+      ? `Won Night ${s.night} (${name}): ${s.killed}/${s.spawned} zombies down in ${s.seconds.toFixed(1)}s${s.veteran ? ', with the veteran build' : ''}.`
+      : `Lost Night ${s.night} (${name}) after ${s.seconds.toFixed(1)}s: ${s.killed}/${s.spawned} zombies down.`;
   const list = NAMES.filter(([t]) => s.built[t]).map(([t, one, many]) => `${s.built[t]} ${s.built[t] === 1 ? one : many}`);
   const watch = 'Watch it in the game, under Watch builds.';
   return list.length ? `${head}\n\nMy build: ${list.join(', ')}. ${watch}` : `${head}\n\n${watch}`;
 }
 
-/** The longest comment a player can share. */
-export const SHARE_MAX = 600;
+/** The longest note a player can add. */
+export const SHARE_MAX = 300;
 
 /** The player's own words, tidied: no control characters, no towers of blank lines, not too long. Null if nothing's left. */
 export function cleanShareText(raw: unknown): string | null {
@@ -68,4 +70,10 @@ export function cleanShareText(raw: unknown): string | null {
     .slice(0, SHARE_MAX)
     .trim();
   return text || null;
+}
+
+/** The whole comment: the game's lines, then the player's note. */
+export function shareComment(s: ShareRequest, note: unknown): string {
+  const words = cleanShareText(note);
+  return words ? `${shareText(s)}\n\n${words}` : shareText(s);
 }

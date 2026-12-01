@@ -73,6 +73,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     stars: Number(u.stars ?? 0),
     tonight: Number(u[`s${night}`] ?? 0),
     tried: first !== undefined,
+    won: u[`w${night}`] !== undefined,
   };
 }
 
@@ -93,7 +94,7 @@ async function held(db: Store, userId: string, night: number, stars: number): Pr
   }
   if (Object.keys(set).length) await db.hSet(key, set);
   // (the older nights' own stars are in the total)
-  const old = Object.keys(u).filter((f) => /^s\d+$/.test(f) && Number(f.slice(1)) < night - 14);
+  const old = Object.keys(u).filter((f) => /^[sw]\d+$/.test(f) && Number(f.slice(1)) < night - 14);
   if (old.length) await db.hDel(key, old);
 }
 
@@ -144,6 +145,8 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   }
   const settled = first && ended && !entry.v;
   if (settled && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left), r.size);
+  // (won at all: the night's builds can be watched)
+  if (ended && r.outcome === 'won') await db.hSet(userKey(who.id), { [`w${run.night}`]: '1' });
   if (ended && r.outcome === 'won' && !veteran) await held(db, who.id, run.night, starsFor(run.night, run.picks, r.outcome, r.size));
   return { ok: true, first: settled, me: await standing(db, who.id, now) };
 }
@@ -158,8 +161,9 @@ async function save(db: Store, by: string, run: Run, veteran = false): Promise<S
   return saved;
 }
 
-/** Saves a run its player is sharing, and lists it with its night's. */
-export async function shareRun(db: Store, who: Player, run: Run, now: number, veteran = false): Promise<SavedRun> {
+/** Saves a run its player is sharing, and lists it with its night's. Null if it didn't really win (it's played again here). */
+export async function shareRun(db: Store, who: Player, run: Run, now: number, veteran = false): Promise<SavedRun | null> {
+  if (playRun(run).outcome !== 'won') return null;
   const saved = await save(db, who.name, run, veteran);
   await db.zAdd(sharedKey(run.night), { member: saved.id, score: now });
   await db.expire(sharedKey(run.night), KEEP_NIGHT);
@@ -178,10 +182,10 @@ export async function getRun(db: Store, id: string): Promise<SavedRun | null> {
   return raw ? (JSON.parse(raw) as SavedRun) : null;
 }
 
-/** Can they see this night's builds? Tonight's only once their own first try's spent. */
+/** Can they see this night's builds? Tonight's only once they've won it themselves. */
 export async function maySee(db: Store, userId: string | null, night: number, now: number): Promise<boolean> {
   if (night < nightNumber(now)) return true;
-  return !!userId && (await db.hGet(firstKey(night), userId)) !== undefined;
+  return !!userId && (await db.hGet(userKey(userId), `w${night}`)) !== undefined;
 }
 
 const item = (s: SavedRun, best = false): WatchItem => ({
@@ -245,6 +249,19 @@ export async function nightReport(db: Store, night: number, keep: boolean): Prom
   }
   if (keep) await db.set(`report:${night}`, JSON.stringify(rep), { expiration: new Date(Date.now() + KEEP_RUN * 1000) });
   return rep;
+}
+
+/** The night that's ending (or just ended) when its results are posted: 11:59 pm, or a retry soon after. */
+export function nightEnding(now: number): number {
+  return nightNumber(now - 20 * 60_000);
+}
+
+/** The post a night's shared results go under, once it's been made. */
+export const getThread = (db: Store, night: number) => db.get(`thread:${night}`);
+export const setThread = (db: Store, night: number, id: string) => db.set(`thread:${night}`, id, { expiration: new Date(Date.now() + KEEP_NIGHT * 1000) });
+export async function dropThread(db: Store, night: number): Promise<void> {
+  await db.del(`thread:${night}`);
+  await giveBack(db, `${night}:thread`);
 }
 
 /** Takes a once-only job (posting a night's results): false if it's been taken. `drop` gives it back. */

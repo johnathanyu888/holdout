@@ -44,6 +44,8 @@ export interface RaidResult {
   why?: string;
   /** The raid, to share or watch again. */
   run?: Run;
+  /** Shared: the saved raid, and where it was posted. */
+  shared?: { id: string; url?: string };
   /** Won: pieces used. */
   size?: number;
   /** The veteran's build, or made from it: no stars. */
@@ -189,6 +191,8 @@ function createSession() {
     watching: new Obs<SavedRun | null>(null),
     /** The list of builds to watch is open. */
     watchList: new Obs(false),
+    /** The share card is open. */
+    sharing: new Obs(false),
     /** The last build the veteran made. */
     veteran: null as Contraption | null,
     /** The build on the lawn is the veteran's, or made from it. */
@@ -243,6 +247,7 @@ function createSession() {
     /** Swaps in another night (everything holds the same `day` object, so it's refilled in place) with nothing built. */
     loadNight(n: number, next: DayConfig, trial: boolean): void {
       this.loads++;
+      this.sharing.set(false);
       this.watching.set(null);
       this.night = n;
       this.trial = trial;

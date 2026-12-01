@@ -593,6 +593,7 @@ export class WorldScene extends Phaser.Scene {
   private leave(): void {
     this.endRaidVisuals();
     session.watchList.set(false);
+    session.sharing.set(false);
     session.result.set(null);
     session.picking.set(false);
     session.placingHouse.set(false);

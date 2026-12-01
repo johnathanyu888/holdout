@@ -16,6 +16,7 @@ import { WAVE_MAX, WAVE_MAX_KIND, WEEK, dayForNight, nextNightAt, nightDate, nig
 import type { DayConfig } from '@shared/types/day';
 import type { Contraption } from '@shared/types/build';
 import { SHARE_MAX, shareOf, shareText } from '@shared/share';
+import type { RaidResult } from '../core/session';
 import { parSize, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import type { SavedRun, WatchList } from '@shared/types/api';
 import { generateDefence } from '@shared/build/generate';
@@ -46,6 +47,7 @@ export function App() {
   const placing = useObs(session.placingHouse);
   const picking = useObs(session.picking);
   const listing = useObs(session.watchList);
+  const sharing = useObs(session.sharing);
   if (phase === 'boot') return null;
   return (
     <>
@@ -72,6 +74,7 @@ export function App() {
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
       {picking && <NightPicker />}
       {listing && <WatchBuilds />}
+      {sharing && <ShareResult />}
       <Toast />
     </>
   );
@@ -208,6 +211,7 @@ function TopBar() {
         <span class="chip-title">{session.watching.value ? `u/${session.watching.value.by}` : session.day.mutationName}</span>
       </div>
       {clock}
+      {phase === 'briefing' && <StreakChip />}
       <div class="btn-row">
         {building && (
           <>
@@ -476,6 +480,7 @@ function Briefing() {
         <div class="brief-stage" key={stage}>
           {stage === 'picks' && draft && (
             <>
+              <PlayedNote />
               <DraftRound
                 round={picks.length}
                 total={draft.rounds.length}
@@ -1026,23 +1031,6 @@ function NightPicker() {
       window.removeEventListener('keydown', onKey, true);
     };
   }, []);
-  // everything on it fits, whatever the screen: the middle is scaled down till it does
-  const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const fit = () => {
-      const el = body.current;
-      if (!el) return;
-      let z = 1;
-      el.style.setProperty('zoom', '1');
-      for (let i = 0; i < 14 && z > 0.55 && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1); i++) {
-        z -= 0.04;
-        el.style.setProperty('zoom', String(z));
-      }
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [changed, n]);
   const choose = (k: number) => {
     setN(k);
     setCounts(countsOf(dayForNight(k)));
@@ -1069,7 +1057,7 @@ function NightPicker() {
             ×
           </button>
         </div>
-        <div class="np-body" ref={body}>
+        <div class="np-body">
           <div class="np-nights">
             {WEEK.map((d, i) => (
               <button key={d.id} class={`np-night ${n === i + 1 ? 'on' : ''}`} aria-pressed={n === i + 1} onClick={() => choose(i + 1)} style={{ backgroundImage: `url(${yardOf(d.scene)})` }}>
@@ -2176,15 +2164,30 @@ function Result() {
   const won = r.outcome === 'won';
   const seen = session.watching.value;
   const shot = r.shot;
+  const demo = session.mode === 'demo';
   const why =
     r.reason === 'breach' ? `A zombie reached ${seen ? 'the' : 'your'} house` : r.reason === 'timeout' ? 'Dawn came with zombies still out there' : 'Every zombie is down';
+  const points = won && demo && r.run && r.size !== undefined && !r.veteran ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left) : null;
+  const tonight = (label: string) => (
+    <button class="big-btn" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
+      {label}
+      <small>
+        Night {session.tonight}, {dayForNight(session.tonight).mutationName}
+      </small>
+    </button>
+  );
   return (
     <div class="modal-wrap">
       <div class={`card result ${won ? 'won' : 'lost'}`}>
-        <div class="eyebrow">
-          NIGHT {session.night} {won ? 'SURVIVED' : 'OVERRUN'}
+        <div class="res-head">
+          <div>
+            <div class="eyebrow">
+              NIGHT {session.night} {seen ? (won ? 'WON' : 'LOST') : won ? 'SURVIVED' : 'OVERRUN'}
+            </div>
+            <h1>{seen ? `u/${seen.by} ${won ? 'won.' : 'lost.'}` : won ? 'You held out.' : 'They got in.'}</h1>
+          </div>
+          {won && demo && !r.veteran && !seen?.veteran && r.run && r.size !== undefined && starRow(starsFor(r.run.night, r.run.picks, 'won', r.size))}
         </div>
-        <h1>{seen ? `u/${seen.by} ${won ? 'held out.' : 'was overrun.'}` : won ? 'You held out.' : 'They got in.'}</h1>
         <figure class="snapshot">
           <div class="snap-photo">
             {shot ? <img src={shot} alt="How the night ended" /> : <div class="snap-blank" />}
@@ -2195,31 +2198,37 @@ function Result() {
           <figcaption>{won ? `Night ${session.night}: the house held, ${r.seconds.toFixed(1)}s` : `Night ${session.night}: ${why.toLowerCase()} at ${r.seconds.toFixed(1)}s`}</figcaption>
         </figure>
         <div class="stats">
-          <div>
-            <b>
-              {r.killed}/{r.spawned}
-            </b>
-            <span>killed</span>
-          </div>
+          {won && demo && r.size !== undefined ? (
+            <div>
+              <b>{r.size}</b>
+              <span>pieces</span>
+            </div>
+          ) : (
+            <div>
+              <b>
+                {r.killed}/{r.spawned}
+              </b>
+              <span>killed</span>
+            </div>
+          )}
           <div>
             <b>{r.seconds.toFixed(1)}s</b>
             <span>raid</span>
           </div>
-          <div>
-            <b>{session.raid.value?.combos ?? 0}</b>
-            <span>combos</span>
-          </div>
+          {points !== null ? (
+            <div>
+              <b>{points.toLocaleString('en-US')}</b>
+              <span>points</span>
+            </div>
+          ) : (
+            <div>
+              <b>{session.raid.value?.combos ?? 0}</b>
+              <span>combos</span>
+            </div>
+          )}
         </div>
-        {won && r.run && !seen && <Stars />}
+        {won && demo && !seen && <WonLine />}
         {!won && r.why && <WhyLost why={r.why} />}
-        {session.mode === 'demo' && (seen || !session.trial) && (
-          <div class="share-row">
-            {!session.trial && <ShareResult />}
-            <button class="share-btn" onClick={() => session.watchList.set(true)}>
-              {seen ? 'Watch another build' : 'Watch builds'}
-            </button>
-          </div>
-        )}
         <div class="btns one">
           {/* One way on: a fresh night (draft and build) in the demo; the sandbox keeps its build. */}
           {session.mode === 'sandbox' ? (
@@ -2228,26 +2237,13 @@ function Result() {
             </button>
           ) : seen ? (
             <>
-              <button class="big-btn" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
-                Play tonight
-                <small>
-                  Night {session.tonight}, {dayForNight(session.tonight).mutationName}
-                </small>
-              </button>
-              <button class="retry-link" onClick={() => session.actions.watch(seen)}>
-                Watch again
-              </button>
+              {tonight('Play tonight')}
+              <WatchMore again={seen} />
             </>
           ) : won && session.trial ? (
-            <button class="big-btn" onClick={() => session.actions.playNight(session.tonight, dayForNight(session.tonight), false)}>
-              Back to tonight
-              <small>
-                Night {session.tonight}, {dayForNight(session.tonight).mutationName}
-              </small>
-            </button>
+            tonight('Back to tonight')
           ) : won ? (
-            // Held tonight: that's the day done. Everyone gets another map and wave tomorrow.
-            <NextNight />
+            <WonActions r={r} />
           ) : (
             <div class="retry">
               <button class="big-btn" onClick={() => session.actions.restart(true)}>
@@ -2260,10 +2256,89 @@ function Result() {
             </div>
           )}
         </div>
-        {!seen && <NightButton plain />}
+        <div class="res-foot">
+          {won && demo && !seen && !session.trial && <NextNight />}
+          {!seen && <NightButton plain />}
+        </div>
       </div>
     </div>
   );
+}
+
+/** Won: share it, and watch how others did. */
+function WonActions(p: { r: RaidResult }) {
+  const { shared } = p.r;
+  return (
+    <div class="won-actions">
+      {shared ? (
+        <div class="shared-row">
+          <span>Shared</span>
+          {shared.url && (
+            <button class="retry-link" onClick={() => void session.api.open(shared.url as string)}>
+              See it
+            </button>
+          )}
+          <button class="retry-link" onClick={() => void session.api.sendLink(shared.id, `Watch my Night ${session.night} raid in Holdout`).catch(() => toast("The link couldn't be made"))}>
+            Send a link
+          </button>
+        </div>
+      ) : (
+        session.init?.userName &&
+        p.r.run && (
+          <button class="big-btn" onClick={() => session.sharing.set(true)}>
+            Share result
+          </button>
+        )
+      )}
+      <button class="retry-link" onClick={() => session.watchList.set(true)}>
+        Watch other builds
+      </button>
+    </div>
+  );
+}
+
+/** Under someone's raid: watch it again, or (once tonight's won) another. */
+function WatchMore(p: { again: SavedRun }) {
+  const me = useObs(session.me);
+  return (
+    <div class="link-row">
+      <button class="retry-link" onClick={() => session.actions.watch(p.again)}>
+        Watch again
+      </button>
+      {me?.won && (
+        <button class="retry-link" onClick={() => session.watchList.set(true)}>
+          Watch another
+        </button>
+      )}
+    </div>
+  );
+}
+
+const Flame = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12.6 1.8 C13.4 6 18.8 8.4 18.8 14.4 C18.8 18.6 15.8 22 12 22 C8.2 22 5.2 18.8 5.2 14.8 C5.2 11.8 6.8 10 8 8.2 C8.6 10 9.4 10.8 10.4 11.2 C9.8 7.6 10.6 4 12.6 1.8 Z" fill="currentColor" />
+    <path d="M12.2 12.4 C12.8 14.4 15 15.2 15 17.6 C15 19.4 13.6 20.6 12 20.6 C10.4 20.6 9 19.4 9 17.6 C9 16 10 15.2 10.4 14.4 C11 15 11.4 15.2 11.8 15.2 C11.6 14.2 11.8 13.2 12.2 12.4 Z" fill="#fff3b0" />
+  </svg>
+);
+
+/** The streak, in the top bar before a night. */
+function StreakChip() {
+  const me = useObs(session.me);
+  if (!me || session.trial || session.mode !== 'demo') return null;
+  return (
+    <div class={`chip streak-chip ${me.streak ? '' : 'none'}`} title="Nights won in a row">
+      <Flame />
+      <b>{me.streak}</b>
+      <span>night streak</span>
+    </div>
+  );
+}
+
+/** Drafting again on a night that's been played. */
+function PlayedNote() {
+  const me = useObs(session.me);
+  if (!me?.tried || session.trial || session.mode !== 'demo') return null;
+  return <p class="played-note">You've already played tonight, but you can play again (demo).</p>;
 }
 
 const starRow = (n: number) => (
@@ -2283,48 +2358,35 @@ function StarGoal() {
   return (
     <>
       <span class="goal">3 stars: under {parSize(session.night, session.draftPicks.value)} pieces</span>
-      {!session.trial && !!me?.streak && <span class="goal">{me.streak} night streak</span>}
       {!session.trial && me && !me.tried && !session.peeked && <span class="goal">First try: in the running for Build of the Day</span>}
     </>
   );
 }
 
-/** A night held: its stars, what the next one takes, the points and the streak. */
-function Stars() {
+/** A night won: what the next star takes, and the streak. */
+function WonLine() {
   const r = session.result.value;
   const me = useObs(session.me);
   if (!r?.run || r.size === undefined) return null;
   const par = parSize(r.run.night, r.run.picks);
-  if (r.veteran)
-    return (
-      <div class="stars-box">
-        <small>Veteran builds don't earn stars. Yours can: under {par} pieces is all three.</small>
-      </div>
-    );
   const n = starsFor(r.run.night, r.run.picks, 'won', r.size);
-  const next = n === 3 ? `The veteran's took ${par}` : n === 2 ? `Under ${par} for 3 stars` : `${twoStarSize(par)} or fewer for 2 stars`;
+  const next = r.veteran
+    ? "Veteran builds don't count for stars or your streak"
+    : n === 3
+      ? `The veteran's took ${par} pieces`
+      : n === 2
+        ? `Under ${par} pieces for 3 stars`
+        : `${twoStarSize(par)} pieces or fewer for 2 stars`;
   return (
-    <div class="stars-box">
-      {starRow(n)}
-      <small>
-        {r.size} pieces. {next}
-      </small>
-      <span class="stars-line">
-        <span>
-          <b>{scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left).toLocaleString('en-US')}</b> points
+    <p class="won-line">
+      <span>{next}</span>
+      {!session.trial && me && (
+        <span class={`won-streak ${me.streak ? '' : 'none'}`}>
+          <Flame />
+          {me.streak} night streak
         </span>
-        {!session.trial && !!me?.streak && (
-          <span>
-            <b>{me.streak}</b> night streak
-          </span>
-        )}
-        {!session.trial && !!me?.stars && (
-          <span>
-            <b>{me.stars}</b> stars in all
-          </span>
-        )}
-      </span>
-    </div>
+      )}
+    </p>
   );
 }
 
@@ -2372,7 +2434,7 @@ function WatchBuilds() {
     if (got.ok) return session.actions.watch(got.saved);
     setWhy(got.reason);
   };
-  const note = why ?? (list && !list.ok ? list.reason : list && !list.items.length ? 'Nobody has shared a build tonight yet. Share yours from your result.' : null);
+  const note = why ?? (list && !list.ok ? list.reason : list && !list.items.length ? 'Nobody has shared a build tonight yet. Be the first.' : null);
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="card watch-list" role="dialog" aria-label="Watch builds">
@@ -2391,7 +2453,7 @@ function WatchBuilds() {
                 {w.best && <em>Build of the Day, Night {w.night}</em>}
                 <b>u/{w.by}</b>
                 <small>
-                  {w.outcome === 'won' ? `Held, ${w.size} pieces, ${w.seconds.toFixed(1)}s` : `Overrun, ${w.killed}/${w.spawned} killed`}
+                  {w.outcome === 'won' ? `Won, ${w.size} pieces, ${w.seconds.toFixed(1)}s` : `Lost, ${w.killed}/${w.spawned} killed`}
                 </small>
               </span>
               {w.outcome === 'won' && starRow(w.stars)}
@@ -2412,96 +2474,64 @@ function NextNight() {
     return () => clearInterval(t);
   }, []);
   const mins = Math.max(0, Math.ceil((nextNightAt(now) - now) / 60_000));
-  const wait = mins <= 0 ? 'It is dark already' : `in ${mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}${mins % 60}m`;
+  const wait = mins <= 0 ? 'now' : `in ${mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}${mins % 60}m`;
   return (
-    <div class="come-back">
-      <b>Come back tomorrow</b>
-      <span>
-        Night {session.night + 1}, {dayForNight(session.night + 1).mutationName}: another map and wave {wait}
-      </span>
-    </div>
+    <p class="next-night">
+      Next: <b>{dayForNight(session.night + 1).mutationName}</b>, {wait}
+    </p>
   );
 }
 
 /**
- * Share the night as a comment on the post: the button shows what will be posted, the
- * player can change the words, and only Post posts it.
+ * Share a won night in its results thread. The first lines are the game's own (the server
+ * makes them by playing the raid again); the player can add a note under them. Only Post
+ * posts it.
  */
 function ShareResult() {
-  const r = session.result.value;
-  const [step, setStep] = useState<'idle' | 'preview' | 'posting' | 'done'>('idle');
+  const r = useObs(session.result);
+  const [posting, setPosting] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
-  const [id, setId] = useState<string | null>(null);
-  // the player's words (the game's line until they change it)
-  const [edited, setEdited] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const close = () => !posting && session.sharing.set(false);
   // (signed out, or not on Reddit: nobody to post as)
-  if (!r || !session.init?.userName) return null;
-  if (!r.run) return null;
+  if (!r?.run || r.outcome !== 'won' || !session.init?.userName) return null;
   const run = r.run;
-  const req = shareOf(run, r);
-  const text = edited ?? shareText(req);
+  const line = shareText({ ...shareOf(run, r), ...(r.veteran ? { veteran: true } : {}) });
   const post = async () => {
-    setStep('posting');
+    setPosting(true);
     setWhy(null);
-    const res = await session.api.share(run, text, !!r.veteran);
-    if (res.ok) {
-      setId(res.id ?? null);
-      return setStep('done');
-    }
-    setWhy(res.reason ?? "That didn't post. Try again in a moment.");
-    setStep('preview');
+    const res = await session.api.share(run, note, !!r.veteran);
+    setPosting(false);
+    if (!res.ok) return setWhy(res.reason ?? "That didn't post. Try again in a moment.");
+    const cur = session.result.value;
+    if (cur) session.result.set({ ...cur, shared: { id: res.id ?? '', ...(res.url ? { url: res.url } : {}) } });
+    session.sharing.set(false);
+    toast('Shared. Your raid can be watched now');
   };
-  if (step === 'done')
-    return (
-      <p class="share-done">
-        Posted, and your raid can be watched.
-        {id && (
-          <button class="share-link" onClick={() => void session.api.sendLink(id, `Watch my Night ${run.night} raid in Holdout`).catch(() => toast("The link couldn't be made"))}>
-            Send a link to it
-          </button>
-        )}
-      </p>
-    );
-  if (step === 'idle')
-    return (
-      <button class="share-btn" onClick={() => setStep('preview')}>
-        Share result
-      </button>
-    );
   return (
-    <div class="share-box">
-      <label class="share-as" for="share-text">
-        This will be posted as a comment by u/{session.init.userName}. Change it however you like:
-      </label>
-      <textarea
-        id="share-text"
-        class="share-text"
-        rows={7}
-        maxLength={SHARE_MAX}
-        value={text}
-        disabled={step === 'posting'}
-        onInput={(e) => setEdited(e.currentTarget.value)}
-      />
-      <div class="share-meta">
-        {edited !== null && edited !== shareText(req) ? (
-          <button class="share-undo" disabled={step === 'posting'} onClick={() => setEdited(null)}>
-            Undo my changes
+    <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div class="card watch-list" role="dialog" aria-label="Share result">
+        <div class="watch-head">
+          <h1 class="stage-title">Share result</h1>
+          <button class="watch-x" aria-label="Close" onClick={close}>
+            ×
           </button>
-        ) : (
-          <span />
-        )}
-        <span>
-          {text.length}/{SHARE_MAX}
-        </span>
-      </div>
-      {why && <p class="share-why">{why}</p>}
-      <div class="share-btns">
-        <button class="share-post" disabled={step === 'posting' || !text.trim()} onClick={post}>
-          {step === 'posting' ? 'Posting...' : 'Post comment'}
-        </button>
-        <button class="share-cancel" disabled={step === 'posting'} onClick={() => setStep('idle')}>
-          Cancel
-        </button>
+        </div>
+        <p class="share-line">{line}</p>
+        <label class="share-as" for="share-text">
+          Add a note (optional)
+        </label>
+        <textarea id="share-text" class="share-text" rows={3} maxLength={SHARE_MAX} value={note} disabled={posting} onInput={(e) => setNote(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} />
+        <p class="share-where">Posted as a comment by u/{session.init.userName} in tonight's results thread.</p>
+        {why && <p class="share-why">{why}</p>}
+        <div class="share-btns">
+          <button class="share-post" disabled={posting} onClick={post}>
+            {posting ? 'Posting...' : 'Post'}
+          </button>
+          <button class="share-cancel" disabled={posting} onClick={close}>
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { RaidRunner } from '../src/client/core/raid';
-import { type Store, getRun, giveBack, maySee, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
+import { type Store, getRun, giveBack, maySee, nightEnding, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
@@ -220,19 +220,31 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(later.stars).toBe(n2.stars * 2);
   });
 
-  it('shared builds can be watched, once your own first try is spent', async () => {
+  it('only nights really won can be shared, and only winners can watch them', async () => {
     const db = fakeDb();
     const now = at(NIGHT);
-    const s = await shareRun(db, who('hal'), cleanRun(run(NIGHT, good))!, now);
+    // (whatever anyone says, it's played again: a loss isn't shared)
+    expect(await shareRun(db, who('liar'), cleanRun(run(NIGHT, bad()))!, now)).toBeNull();
+    const s = (await shareRun(db, who('hal'), cleanRun(run(NIGHT, good))!, now))!;
     expect(await maySee(db, 't2_ivy', NIGHT, now)).toBe(false);
     expect(await maySee(db, null, NIGHT, now)).toBe(false);
-    await play(db, 'ivy', run(NIGHT, bad()));
+    expect((await play(db, 'ivy', run(NIGHT, bad())))!.me!.won).toBe(false);
+    expect(await maySee(db, 't2_ivy', NIGHT, now)).toBe(false);
+    expect((await play(db, 'ivy', run(NIGHT, good)))!.me!.won).toBe(true);
     expect(await maySee(db, 't2_ivy', NIGHT, now)).toBe(true);
     expect(await maySee(db, null, NIGHT, at(NIGHT + 1))).toBe(true);
     expect(await watchList(db, NIGHT)).toMatchObject([{ id: s.id, by: 'hal', outcome: 'won' }]);
     await unshareRun(db, s);
     expect(await watchList(db, NIGHT)).toEqual([]);
     expect(await getRun(db, 'first:2')).toBeNull();
+  });
+
+  it('posts the night that is ending at 11:59 pm, and the same one if it tries again', () => {
+    const end = at(NIGHT + 1, 0);
+    expect(nightEnding(end - 60_000)).toBe(NIGHT);
+    expect(nightEnding(end - 1)).toBe(NIGHT);
+    expect(nightEnding(end + 5 * 60_000)).toBe(NIGHT);
+    expect(nightEnding(end + 15 * 60_000)).toBe(NIGHT);
   });
 
   it('each midnight post is made once, unless it failed', async () => {

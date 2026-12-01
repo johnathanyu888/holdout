@@ -13,13 +13,15 @@ export interface ApiClient {
   init(): Promise<InitResponse>;
   /** Tells the server a raid began, or ended (null: it couldn't be told). */
   run(r: RunRequest): Promise<RunResponse | null>;
-  /** Posts the player's result as a comment on this post, in their own words, and saves the raid to watch. */
-  share(run: Run, text: string, veteran: boolean): Promise<ShareResponse>;
+  /** Posts a won night in the results thread (with the player's note), and saves the raid to watch. */
+  share(run: Run, note: string, veteran: boolean): Promise<ShareResponse>;
   /** The builds there are to watch. */
   watchList(): Promise<WatchList>;
   getRun(id: string): Promise<GotRun>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
   sendLink(id: string, title: string): Promise<void>;
+  /** Opens a page on Reddit. */
+  open(url: string): Promise<void>;
   /** The saved run this visit was opened to watch, if any. */
   opened(init: InitResponse | null): Promise<string | null>;
 }
@@ -50,9 +52,9 @@ class RedditApi implements ApiClient {
     return null;
   }
 
-  async share(run: Run, text: string, veteran: boolean): Promise<ShareResponse> {
+  async share(run: Run, note: string, veteran: boolean): Promise<ShareResponse> {
     try {
-      return (await (await postJson('/api/share', { run, text, veteran })).json()) as ShareResponse;
+      return (await (await postJson('/api/share', { run, note, veteran })).json()) as ShareResponse;
     } catch {
       return { ok: false, reason: LOST };
     }
@@ -79,6 +81,11 @@ class RedditApi implements ApiClient {
     await showShareSheet({ data: id, title, text: title });
   }
 
+  async open(url: string): Promise<void> {
+    const { navigateTo } = await import('@devvit/web/client');
+    navigateTo(url);
+  }
+
   async opened(init: InitResponse | null): Promise<string | null> {
     if (watching()) return init?.post?.report.best?.runId ?? null;
     try {
@@ -94,7 +101,7 @@ class RedditApi implements ApiClient {
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
-  private me: Standing = local.load<Standing>('me') ?? { streak: 0, stars: 0, tonight: 0, tried: false };
+  private me: Standing = local.load<Standing>('me') ?? { streak: 0, stars: 0, tonight: 0, tried: false, won: false };
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
@@ -108,7 +115,7 @@ class MockApi implements ApiClient {
     if (r.stage === 'end') {
       const stars = r.veteran ? 0 : starsFor(r.run.night, r.run.picks, res.outcome, res.size);
       const gain = Math.max(0, stars - this.me.tonight);
-      this.me = { streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true };
+      this.me = { streak: stars && !this.me.tonight ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won' };
     }
     return { ok: true, first, me: this.me };
   }
@@ -142,6 +149,10 @@ class MockApi implements ApiClient {
 
   async sendLink(id: string): Promise<void> {
     console.info('share sheet for', id);
+  }
+
+  async open(url: string): Promise<void> {
+    console.info('open', url);
   }
 
   async opened(): Promise<string | null> {

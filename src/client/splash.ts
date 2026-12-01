@@ -5,7 +5,7 @@
 import { context, requestExpandedMode } from '@devvit/web/client';
 import { dayForNight, nightDate, nightNumber } from '@shared/demo/days';
 import { num } from '@shared/report';
-import type { PostInfo } from '@shared/types/api';
+import type { InitResponse, PostInfo } from '@shared/types/api';
 
 const night = nightNumber(Date.now());
 (document.getElementById('tonight') as HTMLParagraphElement).textContent = `Night ${night}: ${dayForNight(night).mutationName}`;
@@ -70,7 +70,15 @@ if (import.meta.env.DEV) {
 // (outside Reddit there's no Devvit context, so this is best-effort)
 const hello = document.getElementById('hello') as HTMLParagraphElement;
 try {
-  if (context?.username) hello.textContent = `Ready, u/${context.username}?`;
+  if (context?.username) {
+    hello.textContent = `Ready, u/${context.username}?`;
+    void fetch('/api/init')
+      .then((r) => r.json())
+      .then(({ me }: InitResponse) => {
+        if (me?.streak) hello.textContent = `u/${context.username}: ${me.streak} night streak, ${me.stars} ${me.stars === 1 ? 'star' : 'stars'}`;
+      })
+      .catch(() => {});
+  }
 } catch {
   // no Devvit context
 }

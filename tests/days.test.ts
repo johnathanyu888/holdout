@@ -8,7 +8,7 @@ import { GRID } from '@shared/grid';
 import { buildSchedule, createSim, hasPartDef, step } from '@shared/sim';
 import { zombieDef } from '@shared/sim/core/registry';
 import { type Contraption, emptyContraption } from '@shared/types/build';
-import { SHARE_MAX, type ShareRequest, cleanShareText, shareText } from '@shared/share';
+import { SHARE_MAX, type ShareRequest, cleanShareText, shareComment, shareText } from '@shared/share';
 
 const DAY = 86_400_000;
 
@@ -96,8 +96,19 @@ describe('help without the guide', () => {
 describe('sharing a result', () => {
   const good: ShareRequest = { night: 3, outcome: 'won', killed: 26, spawned: 26, seconds: 48.24, built: { saw_blade: 5, mortar: 1, wire: 12 } };
   it('says the night, the result and the build', () => {
-    expect(shareText(good)).toBe('Held out on Night 3 (The Choir): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Watch it in the game, under Watch builds.');
-    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe('Overrun on Night 3 (The Choir) after 48.2s: 4/26 zombies down.\n\nWatch it in the game, under Watch builds.');
+    expect(shareText(good)).toBe('Won Night 3 (The Choir): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Watch it in the game, under Watch builds.');
+    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe('Lost Night 3 (The Choir) after 48.2s: 4/26 zombies down.\n\nWatch it in the game, under Watch builds.');
+  });
+});
+
+describe("the player's note", () => {
+  it("goes under the game's own lines, and can't change them", () => {
+    const s: ShareRequest = { night: 3, outcome: 'won', killed: 26, spawned: 26, seconds: 48.24, built: {} };
+    expect(shareComment(s, '  I won every night!  ')).toBe(`${shareText(s)}
+
+I won every night!`);
+    expect(shareComment(s, null)).toBe(shareText(s));
+    expect(shareText({ ...s, veteran: true })).toContain('with the veteran build');
   });
 });
 

@@ -1,5 +1,5 @@
 // The Devvit server: the game's /api routes (init, raids, builds to watch, sharing a result
-// as a comment), the midnight job that posts how the night went and its Build of the Day,
+// in the night's results thread), the 11:59 pm job that posts how the night went and its Build of the Day,
 // the moderator menu actions, and the install trigger that puts a Holdout post in the
 // subreddit. Bundled to dist/server/index.cjs by the devvit() Vite plugin (see
 // vite.devvit.config.ts). What it remembers is in nights.ts.
@@ -11,9 +11,9 @@ import { Hono } from 'hono';
 import { dayForNight, nightNumber } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
-import { cleanShareText, shareOf, shareText } from '../shared/share';
+import { shareComment, shareOf } from '../shared/share';
 import type { InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, WatchList } from '../shared/types/api';
-import { type Player, type Store, getRun, giveBack, maySee, nightIsOn, nightReport, recordRun, shareRun, standing, takeOnce, unshareRun, watchList } from './nights';
+import { type Player, type Store, dropThread, getRun, getThread, giveBack, maySee, nightEnding, nightIsOn, nightReport, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, watchList } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -58,8 +58,8 @@ api.post('/run', async (c) => {
   }
 });
 
-// The builds shared tonight, and one of them (tonight's only once you've had your own first try).
-const FIRST = 'Play tonight first, then see how everyone else built theirs.';
+// The builds shared tonight, and one of them (tonight's only once you've won it yourself).
+const FIRST = 'Win tonight first, then see how everyone else built theirs.';
 api.get('/watch', async (c) => {
   const now = Date.now();
   const night = nightNumber(now);
@@ -83,16 +83,40 @@ api.get('/watch/:id', async (c) => {
   }
 });
 
-// Shares a result as a comment on this post, once a night per player: the player's own
-// words (they can edit the line the game makes), posted as them. Their raid is saved with
-// it, for others to watch.
+type T3 = `t3_${string}`;
+
+/** The night's results thread (made the first time someone shares): results don't pile up under the game's own post. */
+async function resultsThread(night: number): Promise<T3> {
+  for (let tries = 0; tries < 5; tries++) {
+    const id = await getThread(db, night);
+    if (id) return id as T3;
+    if (await takeOnce(db, `${night}:thread`)) {
+      try {
+        const post = await reddit.submitPost({
+          subredditName: context.subredditName as string,
+          title: `Night ${night}, ${dayForNight(night).mutationName}: results thread`,
+          text: 'Won tonight? Press Share result in the game and it lands here.\n\nEvery result below was checked by playing the raid again, so nobody can claim a win that never happened.',
+        });
+        await setThread(db, night, post.id);
+        return post.id;
+      } catch (error) {
+        await giveBack(db, `${night}:thread`).catch(() => {});
+        throw error;
+      }
+    }
+    await new Promise((ok) => setTimeout(ok, 700)); // (someone else is making it)
+  }
+  throw new Error('no results thread');
+}
+
+// Shares a won night as a comment in its results thread, once a night per player, posted as
+// them. What it says is worked out here, by playing the raid again, with the player's note
+// under it. The raid is saved, for others to watch.
 api.post('/share', async (c) => {
   const no = (reason: string, status: 400 | 401 | 409 | 500) => c.json<ShareResponse>({ ok: false, reason }, status);
-  const { postId } = context;
-  if (!postId) return no('There is no post to comment on.', 400);
-  const who = await player();
+  const who = await player().catch(() => null);
   if (!who) return no('Log in to Reddit to share your result.', 401);
-  const body = (await c.req.json().catch(() => null)) as { run?: unknown; text?: unknown; veteran?: unknown } | null;
+  const body = (await c.req.json().catch(() => null)) as { run?: unknown; note?: unknown; veteran?: unknown } | null;
   const run = cleanRun(body?.run);
   // (a game opened just before midnight can still share that night)
   if (!run || !nightIsOn(run.night, Date.now())) return no("That result can't be shared.", 400);
@@ -107,14 +131,24 @@ api.post('/share', async (c) => {
   let saved: SavedRun | null = null;
   try {
     saved = await shareRun(db, who, run, Date.now(), body?.veteran === true);
-    const text = cleanShareText(body?.text) ?? shareText(shareOf(run, saved.result));
-    await reddit.submitComment({ id: postId, text, runAs: 'USER' });
-    return c.json<ShareResponse>({ ok: true, id: saved.id });
+    if (!saved) {
+      await redis.del(once);
+      return no('Only a night you won can be shared.', 400);
+    }
+    const thread = await resultsThread(run.night);
+    const text = shareComment({ ...shareOf(run, saved.result), ...(saved.veteran ? { veteran: true } : {}) }, body?.note);
+    const comment = await reddit.submitComment({ id: thread, text, runAs: 'USER' });
+    return c.json<ShareResponse>({ ok: true, id: saved.id, url: `https://www.reddit.com${comment.permalink}` });
   } catch (error) {
     console.error(`Sharing a result failed: ${error}`);
-    // it can be tried again
+    // it can be tried again (with a new thread, if this one's been taken down)
     if (saved) await unshareRun(db, saved).catch(() => {});
     await redis.del(once).catch(() => {});
+    const thread = await getThread(db, run.night).catch(() => undefined);
+    if (thread) {
+      const up = await reddit.getPostById(thread as T3).then((p) => !p.removed && !p.spam, () => true);
+      if (!up) await dropThread(db, run.night).catch(() => {});
+    }
     return no("That didn't post. Try again in a moment.", 500);
   }
 });
@@ -148,10 +182,9 @@ async function postNight(night: number, trying = false): Promise<string[]> {
 
 const internal = new Hono();
 
-// Just after midnight UTC, and again a few times in case that one failed (each post is made once).
+// At 11:59 pm UTC, as the night ends, and again a little after in case that failed (each post is made once).
 internal.post('/scheduler/midnight', async (c) => {
-  const night = nightNumber(Date.now()) - 1;
-  if (night >= 1) await postNight(night);
+  await postNight(nightEnding(Date.now()));
   return c.json({}, 200);
 });
 

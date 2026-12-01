@@ -6081,26 +6081,6 @@ body {
 }
 
 /* ---- won: the day's done, come back tomorrow ------------------------------------------ */
-.come-back {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 14px 12px;
-  border: 2px dashed rgba(255, 255, 255, 0.22);
-  border-radius: 14px;
-  text-align: center;
-}
-.come-back b {
-  font-size: 19px;
-  font-weight: 900;
-  color: #fff;
-}
-.come-back span {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.7);
-}
 
 /* the intro's zombie stands on the right: it faces left, toward the survivor */
 .intro-speaker.zombie img {
@@ -6460,15 +6440,6 @@ body {
   .card.result .stats span {
     font-size: 10.5px;
   }
-  .card.result .come-back {
-    padding: 10px 10px;
-  }
-  .card.result .come-back b {
-    font-size: 16px;
-  }
-  .card.result .come-back span {
-    font-size: 11.5px;
-  }
   .card.result .retry .big-btn {
     padding-top: 10px;
     padding-bottom: 10px;
@@ -6664,213 +6635,9 @@ body {
 #ui .night-btn.plain {
   margin: 12px auto 0;
 }
-.night-pick-wrap {
-  z-index: 60;
-  background: rgba(8, 12, 16, 0.72);
-}
-#ui .night-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(520px, 100%);
-  max-height: 100%;
-  overflow: hidden;
-  padding: 18px;
-}
-.np-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
-.np-head h1 {
-  margin: 0;
-  font-size: 24px;
-}
-.np-eyebrow {
-  color: #f2b84b;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-#ui .np-close {
-  width: 38px;
-  height: 38px;
-  border: 0;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  font: inherit;
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-}
-.np-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-  overflow-y: auto;
-  touch-action: pan-y;
-  overscroll-behavior: contain;
-}
-.np-nights {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-#ui .np-night {
-  position: relative;
-  height: 74px;
-  padding: 0;
-  overflow: hidden;
-  border: 2.5px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
-  background-size: cover;
-  background-position: center;
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-#ui .np-night.on {
-  border-color: #f2b544;
-  box-shadow: 0 0 0 2px rgba(242, 181, 68, 0.35);
-}
-.np-night span {
-  position: absolute;
-  inset: auto 0 0 0;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 4px 4px;
-  background: linear-gradient(transparent, rgba(8, 12, 16, 0.88) 45%);
-  line-height: 1.15;
-}
-.np-night small {
-  font-size: 10px;
-  color: #ffd98a;
-  font-weight: 800;
-}
-.np-night b {
-  font-size: 12px;
-}
-.np-sub {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.6);
-}
-.np-sub b {
-  font-size: 15px;
-  color: #fff;
-}
-#ui .np-reset {
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: #ffd98a;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.np-types {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px 8px;
-}
-.np-type {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-}
-.np-type img {
-  width: 34px;
-  height: 34px;
-  flex: none;
-}
-.np-type.none img {
-  opacity: 0.45;
-}
-.np-name {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-.np-name b {
-  font-size: 13.5px;
-}
-.np-name small {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.6);
-}
-.np-step {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-#ui .np-step button {
-  width: 32px;
-  height: 36px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-  font: inherit;
-  font-size: 18px;
-  font-weight: 900;
-  cursor: pointer;
-}
-#ui .np-step button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-#ui .np-step input {
-  width: 34px;
-  border: 0;
-  background: none;
-  color: #fff;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 800;
-  text-align: center;
-  appearance: textfield;
-  -moz-appearance: textfield;
-  user-select: text;
-  -webkit-user-select: text;
-}
-#ui .np-step input::-webkit-inner-spin-button {
-  display: none;
-}
-#ui .night-pick .big-btn {
-  flex: none;
-  margin: 0;
-}
-@media (max-width: 560px) {
-  #ui .night-pick {
-    padding: 14px;
-  }
-  .np-types {
-    grid-template-columns: 1fr;
-  }
-  #ui .np-night {
-    height: 64px;
-  }
-  .np-night b {
-    font-size: 11px;
-  }
-  #ui .np-step button {
-    width: 42px;
-  }
-}
-#ui .np-night {
-  background-position: left center;
-}
-#ui .night-pick .big-btn,
+
+ 
+
 #ui .result .big-btn {
   display: flex;
   flex-direction: column;
@@ -6882,7 +6649,6 @@ body {
   padding: 12px 16px 15px;
   line-height: 1.2;
 }
-#ui .night-pick .big-btn small,
 #ui .result .big-btn small {
   display: block;
   font-size: 12px;
@@ -6893,41 +6659,7 @@ body {
   white-space: nowrap;
 }
 
-/* ---- the night picker, with room to breathe ------------------------------------------------ */
-#ui .night-pick {
-  gap: 18px;
-  padding: 22px;
-}
-.np-body {
-  gap: 18px;
-  padding: 2px;
-  margin: -2px;
-}
-.np-nights {
-  gap: 12px;
-}
-.np-types {
-  gap: 10px 12px;
-}
-.np-type {
-  gap: 12px;
-  padding: 9px 10px;
-}
-.np-step {
-  gap: 4px;
-}
-.np-head h1 {
-  margin-top: 2px;
-}
-@media (max-width: 560px) {
-  #ui .night-pick {
-    gap: 16px;
-    padding: 18px 16px;
-  }
-  .np-nights {
-    gap: 10px;
-  }
-}
+ 
 
 /* ---- raid: the first of a kind tonight ------------------------------------------------------ */
 .sighting {
@@ -7315,9 +7047,7 @@ body {
     padding-left: 8px;
     padding-right: 8px;
   }
-  .np-nights {
-    grid-template-columns: repeat(3, 1fr);
-  }
+  
 }
 
 /* ---- a phone on its side: short, so everything goes side by side ------------------------------ */
@@ -7452,25 +7182,8 @@ body {
   margin-right: 44px;
 }
 
-/* ---- night picker: its middle scrolls, so Play is always in reach ------------------------------- */
-#ui .night-pick > .np-body {
-  flex: 0 1 auto;
-  min-height: 0;
-}
-@media (max-height: 520px) and (min-width: 560px) {
-  #ui .night-pick {
-    width: min(720px, 100%);
-    gap: 10px;
-    padding: 12px 16px;
-  }
-  .np-nights {
-    grid-template-columns: repeat(7, 1fr);
-  }
-  #ui .night-pick .big-btn {
-    min-height: 50px;
-    padding: 8px 16px 10px;
-  }
-}
+
+ 
 
 /* ---- a phone on its side: the result's photo beside the rest, so nothing needs scrolling -------- */
 @media (max-height: 520px) and (min-width: 560px) {
@@ -7505,9 +7218,6 @@ body {
     margin-bottom: 8px;
     padding: 8px 14px;
   }
-  #ui .card.result .come-back {
-    padding: 8px 12px;
-  }
   #ui .card.result .big-btn {
     min-height: 48px;
     padding: 7px 16px 9px;
@@ -7521,57 +7231,8 @@ body {
   }
 }
 
-/* ---- night picker: wide enough for its two columns, and nothing in it pushes past its box --------- */
-#ui .night-pick {
-  width: min(640px, 100%);
-}
-.np-nights {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-.np-types {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.np-type {
-  min-width: 0;
-}
-.np-body {
-  overflow-x: hidden;
-}
-#ui .np-step input {
-  padding: 0;
-}
-@media (max-width: 640px) {
-  .np-nights {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@media (max-width: 560px) {
-  /* two narrow columns: the name over its counter */
-  .np-types {
-    gap: 8px;
-  }
-  .np-type {
-    display: grid;
-    grid-template-columns: 30px minmax(0, 1fr);
-    gap: 6px 8px;
-    padding: 8px;
-  }
-  .np-type img {
-    width: 30px;
-    height: 30px;
-  }
-  .np-step {
-    grid-column: 1 / -1;
-    justify-content: space-between;
-  }
-  #ui .np-step button {
-    width: 44px;
-    height: 34px;
-  }
-  .np-name small {
-    font-size: 10.5px;
-  }
-}
+ 
+ 
 
 /* ---- a draft card with three things on it: one to a row ------------------------------------------- */
 #ui .offer.many {
@@ -7653,107 +7314,11 @@ body {
     transform: translateY(-6px);
   }
 }
-@media (max-width: 560px) and (max-height: 700px) {
-  #ui .np-night {
-    height: 48px;
-  }
-  #ui .night-pick {
-    gap: 12px;
-    padding: 14px 16px;
-  }
-  #ui .night-pick .np-body {
-    gap: 12px;
-  }
-  #ui .night-pick .big-btn {
-    min-height: 52px;
-    padding: 8px 16px 11px;
-  }
-}
-@media (max-width: 360px) {
-  .np-type {
-    padding: 6px;
-    row-gap: 4px;
-  }
-  .np-head h1 {
-    font-size: 21px;
-  }
-}
-/* a phone on its side: three columns, and everything low */
-@media (max-height: 520px) and (min-width: 560px) {
-  #ui .night-pick .np-body {
-    gap: 8px;
-  }
-  #ui .np-night {
-    height: 44px;
-  }
-  .np-types {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .np-type {
-    gap: 7px;
-    padding: 4px 6px;
-  }
-  .np-type img {
-    width: 26px;
-    height: 26px;
-  }
-  .np-name small {
-    display: none;
-  }
-  #ui .np-step button {
-    width: 34px;
-    height: 32px;
-  }
-  .np-eyebrow {
-    display: none;
-  }
-  #ui .np-close {
-    height: 32px;
-  }
-  #ui .night-pick .big-btn {
-    min-height: 44px;
-    padding: 5px 16px 8px;
-  }
-  #ui .night-pick .big-btn small {
-    font-size: 11px;
-  }
-}
-@media (max-height: 520px) and (min-width: 560px) {
-  .np-type {
-    gap: 5px;
-  }
-  .np-type img {
-    width: 22px;
-    height: 22px;
-  }
-  .np-name b {
-    font-size: 12px;
-  }
-  .np-step {
-    gap: 0;
-  }
-  #ui .np-step button {
-    width: 28px;
-    height: 30px;
-  }
-  #ui .np-step input {
-    width: 26px;
-    font-size: 14px;
-  }
-  .np-night b {
-    font-size: 10.5px;
-    white-space: nowrap;
-  }
-}
-@media (max-width: 360px) {
-  .np-name small {
-    display: none;
-  }
-  .np-name {
-    justify-content: center;
-  }
-}
+ 
+ 
+
+ 
+ 
 .inspector .insp-power {
   display: inline-block;
   white-space: nowrap;
@@ -8019,20 +7584,6 @@ body {
   }
 }
 
-/* ---- stars, the streak, and what went wrong (the result card) -------------------------------- */
-.stars-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  margin: 0 0 16px;
-  text-align: center;
-}
-.stars-box small {
-  font-size: 13px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.75);
-}
 .star-row {
   display: inline-flex;
   gap: 4px;
@@ -8050,39 +7601,8 @@ body {
   width: 100%;
   height: 100%;
 }
-.stars-box .star-row {
-  gap: 7px;
-}
-.stars-box .star-row i {
-  width: 38px;
-  height: 38px;
-}
-.stars-box .star-row i.on {
-  animation: star-in 420ms cubic-bezier(0.2, 1.5, 0.5, 1) both;
-}
-.stars-box .star-row i:nth-child(2) {
-  animation-delay: 160ms;
-}
-.stars-box .star-row i:nth-child(3) {
-  animation-delay: 320ms;
-}
 @keyframes star-in {
   from { transform: scale(0) rotate(-40deg); }
-}
-.stars-line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 12px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.6);
-}
-.stars-line b {
-  color: #fff;
-}
-.stars-line span {
-  white-space: nowrap;
 }
 #ui .why-btn {
   display: block;
@@ -8114,32 +7634,6 @@ body {
 }
 
 /* ---- builds to watch --------------------------------------------------------------------------- */
-.share-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 10px;
-}
-#ui .share-row > .share-btn {
-  flex: 1 1 100px;
-  width: auto;
-  padding-left: 6px;
-  padding-right: 6px;
-}
-.share-row > :not(.share-btn) {
-  flex: 1 1 100%;
-}
-#ui .share-link {
-  display: block;
-  margin: 6px auto 0;
-  border: 0;
-  background: none;
-  color: #ffd98a;
-  font: inherit;
-  font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
 .watch-wrap {
   z-index: 60;
   background: rgba(8, 12, 16, 0.72);
@@ -8241,14 +7735,6 @@ body {
   color: #ffd34d;
 }
 @media (max-height: 760px) {
-  .stars-box {
-    gap: 2px;
-    margin-bottom: 10px;
-  }
-  .stars-box .star-row i {
-    width: 27px;
-    height: 27px;
-  }
   .why-lost,
   #ui .why-btn {
     margin-bottom: 8px;
@@ -8262,37 +7748,548 @@ body {
   }
 }
 @media (max-height: 520px) and (min-width: 560px) {
-  .card.result > .stars-box {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0 12px;
-    align-items: center;
-    margin-bottom: 7px;
-    text-align: left;
-  }
-  .stars-box .star-row {
-    grid-row: span 2;
-  }
-  .stars-line {
-    justify-content: flex-start;
-    font-size: 11.5px;
-  }
-  .stars-box small {
-    font-size: 12px;
-  }
-  .card.result .come-back {
-    padding: 6px 10px;
-  }
-  .card.result .come-back b {
-    font-size: 14px;
-  }
-  .card.result .come-back span {
-    font-size: 12px;
-  }
 }
 @media (max-width: 380px) {
   .watch-item .star-row i {
     width: 14px;
     height: 14px;
+  }
+}
+
+/* ---- "Try another night": the nights, then every kind of zombie with its count. Three across
+   on any screen; nothing is scaled down, and the middle scrolls if a screen is too short ----- */
+.night-pick-wrap {
+  z-index: 60;
+  padding: 12px;
+  background: rgba(8, 12, 16, 0.78);
+}
+#ui .night-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(560px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: 18px;
+  overflow: hidden;
+}
+.np-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.np-head h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.1;
+}
+.np-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f2b544;
+}
+#ui .np-close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.np-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.np-nights {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#ui .np-night {
+  height: 50px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  overflow: hidden;
+  background-position: center;
+  background-size: cover;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+#ui .np-night.on {
+  border-color: #ffd34d;
+  box-shadow: 0 0 0 1px #ffd34d;
+}
+.np-night span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 100%;
+  background: rgba(8, 11, 16, 0.55);
+  line-height: 1.15;
+}
+.np-night small {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffd98a;
+}
+.np-night b {
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.np-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+  margin: 10px 0 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+.np-sub b {
+  font-size: 14px;
+  color: #fff;
+}
+#ui .np-reset {
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: #ffd98a;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.np-types {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.np-type {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.np-type img {
+  width: 30px;
+  height: 30px;
+}
+.np-type.none {
+  background: rgba(255, 255, 255, 0.035);
+}
+.np-type.none img,
+.np-type.none .np-name {
+  opacity: 0.5;
+}
+.np-name {
+  min-width: 0;
+}
+.np-name b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.np-name small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.6);
+}
+.np-step {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+}
+#ui .np-step button {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+#ui .np-step button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+#ui .np-step input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+#ui .np-step input::-webkit-inner-spin-button,
+#ui .np-step input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+#ui .night-pick .big-btn {
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  margin: 0;
+  padding: 7px 14px 9px;
+  font-size: 18px;
+  line-height: 1.15;
+}
+#ui .night-pick .big-btn small {
+  display: block;
+  font-size: 12.5px;
+}
+@media (max-width: 480px) {
+  #ui .night-pick {
+    gap: 10px;
+    padding: 14px;
+  }
+  .np-head h1 {
+    font-size: 20px;
+  }
+  /* (the names say enough; the briefing has what each one does) */
+  .np-name small {
+    display: none;
+  }
+  .np-type {
+    padding: 6px;
+    gap: 5px;
+  }
+  .np-type img {
+    width: 24px;
+    height: 24px;
+  }
+  .np-name b {
+    font-size: 12.5px;
+  }
+  .np-night b {
+    font-size: 11.5px;
+  }
+}
+@media (max-width: 350px) {
+  .np-type {
+    padding: 5px 4px;
+    gap: 3px;
+  }
+  .np-type img {
+    width: 18px;
+    height: 18px;
+  }
+  .np-name b {
+    font-size: 11px;
+  }
+  .np-step {
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
+  }
+  .np-night b {
+    font-size: 10px;
+  }
+}
+/* on its side: the nights down the left, the zombies beside them */
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .night-pick {
+    gap: 7px;
+    width: min(760px, 100%);
+    padding: 10px 14px;
+  }
+  .night-pick-wrap {
+    padding: 8px;
+  }
+  .np-eyebrow {
+    display: none;
+  }
+  #ui .np-close {
+    width: 32px;
+    height: 32px;
+  }
+  .np-type.np-type img {
+    width: 20px;
+    height: 20px;
+  }
+  .np-body {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0 14px;
+  }
+  .np-nights {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+  }
+  #ui .np-night {
+    height: 44px;
+  }
+  .np-sub {
+    grid-column: 2;
+    margin: 0 0 4px;
+  }
+  .np-types {
+    grid-column: 2;
+  }
+  .np-type {
+    gap: 2px 5px;
+    padding: 4px 6px 5px;
+  }
+  .np-name small {
+    display: none;
+  }
+  .np-name b {
+    font-size: 12px;
+  }
+  .np-type img {
+    width: 22px;
+    height: 22px;
+  }
+  #ui .np-step button,
+  #ui .np-step input {
+    height: 26px;
+  }
+  #ui .night-pick .big-btn {
+    min-height: 44px;
+  }
+}
+
+/* ---- the result card: stars beside the title, one main button, quiet links under it ----------- */
+.res-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.card.result .res-head h1 {
+  margin: 0;
+}
+.res-head .star-row {
+  flex: none;
+  gap: 3px;
+}
+.res-head .star-row i {
+  width: 30px;
+  height: 30px;
+}
+.res-head .star-row i.on {
+  animation: star-in 420ms cubic-bezier(0.2, 1.5, 0.5, 1) both;
+}
+.res-head .star-row i:nth-child(2) {
+  animation-delay: 160ms;
+}
+.res-head .star-row i:nth-child(3) {
+  animation-delay: 320ms;
+}
+.won-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 14px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+.won-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: #ffc46b;
+}
+.won-streak svg,
+.streak-chip svg {
+  width: 16px;
+  height: 16px;
+  color: #ff8a3d;
+}
+.won-streak.none,
+.streak-chip.none {
+  color: rgba(255, 255, 255, 0.5);
+}
+.won-streak.none svg,
+.streak-chip.none svg {
+  color: #7a828c;
+}
+.won-actions,
+.link-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.won-actions .big-btn {
+  width: 100%;
+}
+.link-row,
+.shared-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.shared-row span {
+  font-weight: 900;
+  color: #8ff0a4;
+}
+.res-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.next-night {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+.next-night b {
+  color: #fff;
+}
+#ui .card.result .res-foot .night-btn {
+  margin: 0;
+}
+#ui .card.result .retry-link {
+  margin-top: 4px;
+}
+.share-line {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.share-where {
+  margin: 8px 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+}
+.streak-chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.streak-chip b {
+  font-size: 16px;
+  font-weight: 900;
+}
+.played-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 211, 77, 0.14);
+  color: #ffdf85;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+@media (max-width: 480px) {
+  .streak-chip span {
+    display: none;
+  }
+  .res-head .star-row i {
+    width: 25px;
+    height: 25px;
+  }
+}
+@media (max-height: 760px) {
+  .res-head,
+  .won-line {
+    margin-bottom: 9px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #ui .card.result .res-foot {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 14px;
+    margin-top: 4px;
+  }
+  .won-actions {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .won-actions .big-btn {
+    flex: 1 1 auto;
+  }
+  #ui .card.result .won-actions .retry-link {
+    flex: none;
+    margin: 0;
+  }
+  .card.watch-list {
+    padding: 14px 18px;
+    overflow-y: auto;
+  }
+  .share-line {
+    margin-bottom: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .card.result .res-head h1 {
+    font-size: clamp(17px, 5.6vw, 24px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .res-head > div {
+    min-width: 0;
+  }
+  .card.result.won .res-head .star-row i {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-height: 640px) and (max-width: 559px) {
+  .card.result > .snapshot {
+    width: min(150px, 100%);
+    margin-bottom: 10px;
   }
 }

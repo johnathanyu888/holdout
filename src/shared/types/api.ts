@@ -40,6 +40,8 @@ export interface Standing {
   tonight: number;
   /** Tonight's first try is spent. */
   tried: boolean;
+  /** Tonight's been won (by any try), so its builds can be watched. */
+  won: boolean;
 }
 
 export interface InitResponse {
@@ -105,4 +107,6 @@ export interface ShareResponse {
   reason?: string;
   /** The saved run others can watch. */
   id?: string;
+  /** Where it was posted. */
+  url?: string;
 }
