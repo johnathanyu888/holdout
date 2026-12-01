@@ -692,7 +692,12 @@ export class WorldScene extends Phaser.Scene {
     const on = session.loads;
     void session.api
       .run({ run: session.runOf(this.raid.inputs), stage, veteran: session.isVeteran, peeked: session.peeked })
-      .then((r) => r?.me && session.loads === on && session.me.set(r.me));
+      .then((r) => {
+        if (!r?.me || session.loads !== on) return;
+        const was = session.me.value;
+        if (stage === 'end' && was && !was.won && r.me.won && r.me.streak > 0) session.streakUp.set({ from: was.streak, to: r.me.streak });
+        session.me.set(r.me);
+      });
   }
 
   /** Everything of this night's goes. */
@@ -744,6 +749,7 @@ export class WorldScene extends Phaser.Scene {
 
   private endRaidVisuals(): void {
     session.raidAim.set(null);
+    session.streakUp.set(null);
     this.breach = null;
     this.breachG?.clear();
     session.replaying.set(false);

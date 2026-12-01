@@ -200,6 +200,8 @@ function createSession() {
     init: null as InitResponse | null,
     /** The player's stars and streak (null: signed out, or not known yet). */
     me: new Obs<Standing | null>(null),
+    /** The streak just grew (a night's first win): shown on fire, then null. */
+    streakUp: new Obs<{ from: number; to: number } | null>(null),
     /** Tomorrow's vote. */
     vote: new Obs<VoteInfo | null>(null),
     /** Build time beyond the night's own: a first night's help, or a streak's (10s a night, a minute at most). */

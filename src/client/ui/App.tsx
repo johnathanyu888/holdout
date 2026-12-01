@@ -1,6 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
+import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
 import { houseRun } from '../core/houseRun';
 import { Fragment } from 'preact';
@@ -86,6 +87,7 @@ export function App() {
       {sharing && <ShareResult />}
       {boardOpen && <Leaderboard />}
       {practice && <Practice />}
+      <StreakFire />
       <Crates />
       <Toast />
     </>
@@ -2763,7 +2765,8 @@ function Crates() {
   const [open, setOpen] = useState<{ parts: string[]; to: number } | null>(null);
   const [at, setAt] = useState(-1); // (-1: shut)
   const [burst, setBurst] = useState(false);
-  const due = !!me && me.level > me.opened && session.mode === 'demo' && !session.trial && !practice;
+  const fire = useObs(session.streakUp); // (that first)
+  const due = !fire && !!me && me.level > me.opened && session.mode === 'demo' && !session.trial && !practice;
   const now = due && (phase === 'briefing' || (phase === 'result' && r?.outcome === 'won' && !session.watching.value && !session.challenge.value));
   useEffect(() => {
     if (!now || !me) return;
@@ -2775,7 +2778,7 @@ function Crates() {
         sfx.play('whoosh');
         setTimeout(() => sfx.play('wallBreak'), 420);
       },
-      phase === 'result' ? 2200 : 500,
+      phase === 'result' ? 900 : 500,
     );
     return () => clearTimeout(t);
   }, [now]);
