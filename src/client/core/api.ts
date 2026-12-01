@@ -336,11 +336,20 @@ class MockApi implements ApiClient {
     return { ok: true, beaten: won, first, stats: this.standing(saved), ...(duel ? { duel } : {}) };
   }
 
-  private votes: VoteInfo = { night: nightNumber(Date.now()) + 1, leads: leadsFor(nightNumber(Date.now()) + 1), counts: [14, 22, 9], mine: null };
+  private votes: VoteInfo = { night: nightNumber(Date.now()) + 1, leads: leadsFor(nightNumber(Date.now()) + 1), ...MockApi.voted() };
+  /** (one vote a night, kept over reloads as the server would) */
+  private static voted(): { counts: [number, number, number]; mine: number | null } {
+    const was = local.load<{ night: number; mine: number }>('vote');
+    const counts: [number, number, number] = [14, 22, 9];
+    if (was?.night !== nightNumber(Date.now()) + 1) return { counts, mine: null };
+    counts[was.mine as 0 | 1 | 2]++;
+    return { counts, mine: was.mine };
+  }
   async vote(choice: number): Promise<VoteInfo | null> {
     const counts = [...this.votes.counts] as [number, number, number];
     if (this.votes.mine !== null) return this.votes;
     counts[choice as 0]++;
+    local.save('vote', { night: this.votes.night, mine: choice });
     return (this.votes = { ...this.votes, counts, mine: choice });
   }
 

@@ -8,7 +8,7 @@
 
 import { createSim, type SimEvent, type SimOptions, type SimState, snapshot, step } from '@shared/sim';
 import { type RunInput, feed } from '@shared/run';
-import { LossWatch } from '@shared/why';
+import { LossWatch, type Wrong } from '@shared/why';
 import type { Contraption } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 
@@ -38,9 +38,9 @@ export class RaidRunner {
     this.snapshots.push(snapshot(this.sim));
   }
 
-  /** Why it was lost, in a line. */
-  why(): string {
-    return this.loss.why(this.sim);
+  /** What went wrong, once it's lost. */
+  wrong(): Wrong {
+    return this.loss.wrong(this.sim);
   }
 
   get done(): boolean {
@@ -66,7 +66,7 @@ export class RaidRunner {
       if (this.script) feed(this.sim, this.script);
       else this.record();
       const now = step(this.sim);
-      this.loss.note(now);
+      this.loss.note(now, this.sim);
       events.push(...now);
       this.acc -= STEP_MS;
       if (this.sim.tick % SNAPSHOT_EVERY === 0) this.snapshots.push(snapshot(this.sim));

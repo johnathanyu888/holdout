@@ -9,12 +9,12 @@ import { validate } from './build/rules';
 import { dayForNight, parFor, variantOf } from './demo/days';
 import { GRID } from './grid';
 import { type RaidCommand, type SimState, createSim, hasPartDef, step } from './sim';
-import { MAX_LEVEL, draftAt } from './unlocks';
+import { MAX_LEVEL, draftAt, lockedAt } from './unlocks';
 import { ballChain } from './sim/parts/wrecking_ball';
 import type { Contraption, PlacedPart, Rot } from './types/build';
 import type { DayConfig } from './types/day';
 
-export const RUN_VERSION = 3;
+export const RUN_VERSION = 4;
 
 /** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
 export interface RunInput {
@@ -61,7 +61,7 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
     const y = obstacleYield(o);
     k.materials[y.material] += y.n;
   });
-  day.kit = withBattery(k.kit);
+  day.kit = lockedAt(level).has('battery') ? k.kit : withBattery(k.kit);
   day.materials = k.materials;
   day.obstacles = (day.obstacles ?? []).filter((_, i) => !cleared.includes(i));
   (day.fixtures ?? []).forEach((f, i) => (f.broken = f.broken && !repaired.includes(i)));

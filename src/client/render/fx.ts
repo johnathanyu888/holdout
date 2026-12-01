@@ -21,7 +21,7 @@ const MAX_STAINS = 70;
 const DROP_KEY = 'blood-drop';
 const SPLAT_KEYS = ['blood-splat-a', 'blood-splat-b', 'blood-splat-c'];
 const SKULL_KEY = 'fx-skull';
-const NO_SIGNAL_KEY = 'fx-no-signal';
+export const NO_SIGNAL_KEY = 'fx-no-signal';
 
 export class FxLayer {
   /** What a collapsed house leaves on the ground (cleared with the next night). */

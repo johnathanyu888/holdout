@@ -12,9 +12,9 @@ const shard = Number(process.env.UNL_SHARD ?? 0);
 const of = Number(process.env.UNL_OF ?? 1);
 
 it('unlocks', () => {
-  for (let n = 1; n <= 45; n++) {
+  for (let n = Number(process.env.UNL_FROM ?? 1); n <= Number(process.env.UNL_TO ?? 45); n++) {
     if (n % of !== shard) continue;
-    for (const [level, masks] of [[0, [0, 31, 10, 21]], [1, [0, 31]], [2, [10]], [3, [21]]] as [number, number[]][])
+    for (const [level, masks] of [[0, [0, 31, 10, 21]], [1, [0, 31]], [2, [10, 21]], [3, [21]], [4, [10]]] as [number, number[]][])
       for (const mask of masks)
         for (let v = 0; v < 3; v++) {
           const base = dayForNight(n, v);

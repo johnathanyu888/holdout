@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INLET, powerLinks } from '@shared/build/links';
+import { suggestWires } from '@shared/build/suggest';
 import { eraseAt, movePart, placePart, remaining } from '@shared/build/rules';
 import { FIXTURE_ID_BASE } from '@shared/build/fixtures';
 import { demoDay } from '@shared/demo/demoDay';
@@ -768,5 +769,36 @@ describe('what powers what', () => {
   it('a plate only to the one trap it works', () => {
     const l = links([{ id: 1, type: 'pressure_plate', x: 8, y: 8, rot: 0 }, { id: 2, type: 'spike_floor', x: 9, y: 8, rot: 0 }, { id: 3, type: 'spike_floor', x: 7, y: 8, rot: 0 }], []);
     expect(l.filter((x) => x.from === 1)).toHaveLength(1);
+  });
+});
+
+describe('wire that is suggested', () => {
+  const c = (parts: Contraption['parts'], wires: { x: number; y: number }[] = []): Contraption => ({ ...emptyContraption(), parts, wires: wires as Contraption['wires'], nextId: 99 });
+  const d = { ...day({ x: 1, y: 1 }), materials: { wire: 20, wood: 0, stone: 0 }, kit: { saw_blade: 9, latch: 9, pressure_plate: 9, crusher: 9 } };
+  const lever = { id: 1, type: 'latch', x: 5, y: 8, rot: 0 as const, config: { on: 1 } };
+  const saw = { id: 2, type: 'saw_blade', x: 9, y: 8, rot: 0 as const };
+  it('round a sensor with nothing to run yet, then on from the end of its wire', () => {
+    const s = suggestWires(d, c([lever]), 1)!;
+    expect(s.way).toBe(false);
+    expect(s.tiles).toHaveLength(4);
+    const t = suggestWires(d, c([lever], [{ x: 6, y: 8 }]), 1)!;
+    expect(t.tiles).toContainEqual({ x: 7, y: 8 });
+    expect(t.tiles).not.toContainEqual({ x: 4, y: 8 });
+  });
+  it('the way from a sensor to a trap with no power, from either end, and it works', () => {
+    for (const id of [1, 2]) {
+      const s = suggestWires(d, c([lever, saw]), id)!;
+      expect(s).toMatchObject({ way: true, tiles: [{ x: 6, y: 8 }, { x: 7, y: 8 }, { x: 8, y: 8 }] });
+      const done = c([lever, saw], s.tiles);
+      expect(powerLinks(d, done)).toMatchObject([{ from: 1, to: 2, live: true }]);
+      expect(suggestWires(d, done, id)).toBeNull();
+    }
+  });
+  it('only a plate is suggested for a crusher, and nothing without wire or in reach', () => {
+    const crush = { id: 2, type: 'crusher', x: 9, y: 8, rot: 0 as const };
+    expect(suggestWires(d, c([lever, crush]), 2)).toBeNull();
+    expect(suggestWires(d, c([{ ...lever, type: 'pressure_plate' }, crush]), 2)?.way).toBe(true);
+    expect(suggestWires({ ...d, materials: { ...d.materials, wire: 0 } }, c([lever, saw]), 1)).toBeNull();
+    expect(suggestWires(d, c([lever, { ...saw, x: 15, y: 1 }]), 2)).toBeNull();
   });
 });

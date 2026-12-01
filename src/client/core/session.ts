@@ -43,8 +43,6 @@ export interface RaidResult {
   killed: number;
   spawned: number;
   seconds: number;
-  /** Lost: why, in a line (shown only if it's asked for). */
-  why?: string;
   /** The raid, to share or watch again. */
   run?: Run;
   /** Shared: the saved raid, and where it was posted. */
@@ -97,6 +95,8 @@ export interface Actions {
   watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
   restart(keepKit?: boolean): void;
+  /** Shows what went wrong on the lawn, in place of the loss (or goes back to it). */
+  showWhy(on: boolean): void;
   zoomBy(f: number): void;
   fit(): void;
   setSpeed(s: 1 | 2 | 4): void;
@@ -331,6 +331,10 @@ function createSession() {
       repaired.set([...s.run.repaired]);
       store.load(structuredClone(s.run.build));
     },
+    /** The build clock's run out, so the house has to go down now. */
+    get mustPlace(): boolean {
+      return mode === 'demo' && clock.left.value <= 0;
+    },
     mode,
     /** Tonight's number (1 on the first night). */
     night,
@@ -424,6 +428,8 @@ function createSession() {
     raidAim: new Obs<RaidAim>(null),
     /** The breach replay is playing (the UI shows the letterbox and its label). */
     replaying: new Obs(false),
+    /** What went wrong is being shown on the lawn. */
+    showingWhy: new Obs(false),
     /** Fight was pressed with no house yet: the player is picking the house's tile, and the raid starts once it's down. */
     placingHouse: new Obs(false),
     /** Sandbox: when above 0, Fight sends a wave of this many zombies (the generator's test); 0 = spawn by hand. */
@@ -453,6 +459,7 @@ function createSession() {
       watch: noop,
       beat: noop,
       home: noop,
+      showWhy: noop,
       skipPractice: noop,
       zoomBy: noop,
       fit: noop,

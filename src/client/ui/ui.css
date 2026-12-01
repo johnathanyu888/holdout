@@ -2180,172 +2180,16 @@ body,
 }
 
 /* ---- the part card's zombie demo: a zombie walks past the part, on a loop ---------- */
-.zdemo {
-  margin-top: 8px;
-}
-.zd-lane {
-  position: relative;
-  height: 54px;
-  border-radius: 8px;
-  overflow: hidden;
-  background: linear-gradient(180deg, rgba(90, 140, 60, 0.25), rgba(60, 100, 40, 0.3));
-}
-.zd-part {
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  width: 30px;
-  height: 30px;
-  margin-left: -15px;
-}
-.zd-zombie {
-  position: absolute;
-  bottom: 5px;
-  left: 0;
-  width: 26px;
-  animation: zd-walk 3.2s linear infinite;
-}
-.zd-zombie img {
-  display: block;
-  width: 26px;
-  height: 26px;
-}
-.zd-hp {
-  display: block;
-  height: 4px;
-  margin: 0 2px 2px;
-  border-radius: 2px;
-  background: rgba(0, 0, 0, 0.5);
-  overflow: hidden;
-}
-.zd-hp i {
-  display: block;
-  height: 100%;
-  width: 100%;
-  background: #7fd66b;
-}
-.zd-hit {
-  position: absolute;
-  left: 50%;
-  top: 2px;
-  margin-left: 6px;
-  font-size: 12px;
-  font-weight: 900;
-  color: #ff8a7a;
-  text-shadow: 0 1px 0 #0d1116;
-  opacity: 0;
-}
-.zd-caption {
-  margin-top: 5px;
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: #aab4bf;
-}
-@keyframes zd-walk {
-  0% { left: 0%; opacity: 0; }
-  6% { opacity: 1; }
-  90% { left: 86%; opacity: 1; }
-  100% { left: 90%; opacity: 0; }
-}
 
 /* saw: spins; health drains while the zombie is on it */
-.zd-saw_blade .zd-part { animation: zd-spin 0.5s linear infinite; }
-.zd-saw_blade .zd-hp i { animation: zd-hp-saw 3.2s linear infinite; }
-.zd-saw_blade .zd-hit.h0 { animation: zd-pop 3.2s linear infinite; --at: 52%; }
-@keyframes zd-spin { to { transform: rotate(360deg); } }
-@keyframes zd-hp-saw {
-  0%, 40% { width: 100%; background: #7fd66b; }
-  56%, 100% { width: 34%; background: #ffc46b; }
-}
 
 /* spikes: one stab, then it wades across at half speed */
-.zd-spike_floor .zd-zombie { animation-name: zd-walk-slow; }
-.zd-spike_floor .zd-hp i { animation: zd-hp-spike 3.2s linear infinite; }
-.zd-spike_floor .zd-hit.h0 { animation: zd-pop 3.2s linear infinite; }
-@keyframes zd-walk-slow {
-  0% { left: 0%; opacity: 0; }
-  6% { opacity: 1; }
-  38% { left: 38%; }
-  64% { left: 52%; }
-  90% { left: 86%; opacity: 1; }
-  100% { left: 90%; opacity: 0; }
-}
-@keyframes zd-hp-spike {
-  0%, 41% { width: 100%; }
-  43%, 100% { width: 80%; }
-}
 
 /* tesla: two zaps, then it drops */
-.zd-tesla_coil .zd-zombie { animation-name: zd-walk-die; }
-.zd-tesla_coil .zd-hp i { animation: zd-hp-tesla 3.2s linear infinite; }
-.zd-tesla_coil .zd-hit.h0 { animation: zd-pop-a 3.2s linear infinite; }
-.zd-tesla_coil .zd-hit.h1 { animation: zd-pop-b 3.2s linear infinite; margin-left: 30px; }
-.zd-zap {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  width: 44px;
-  height: 3px;
-  margin-left: -40px;
-  background: #e8fbff;
-  box-shadow: 0 0 8px #5fd8ff;
-  opacity: 0;
-  transform: rotate(-8deg);
-  animation: zd-zap 3.2s linear infinite;
-}
-@keyframes zd-walk-die {
-  0% { left: 0%; opacity: 0; }
-  6% { opacity: 1; }
-  66% { left: 62%; opacity: 1; }
-  74% { left: 66%; opacity: 0; }
-  100% { left: 66%; opacity: 0; }
-}
-@keyframes zd-hp-tesla {
-  0%, 35% { width: 100%; background: #7fd66b; }
-  37%, 63% { width: 30%; background: #ffc46b; }
-  65%, 100% { width: 0%; }
-}
-@keyframes zd-zap {
-  0%, 34% { opacity: 0; }
-  35%, 38% { opacity: 1; }
-  39%, 62% { opacity: 0; }
-  63%, 66% { opacity: 1; transform: rotate(10deg); }
-  67%, 100% { opacity: 0; }
-}
 
 /* piston: sits on the lane facing along it; the zombie steps in front and gets shoved a tile on */
-.zd-piston .zd-part {
-  left: 30%;
-}
-.zd-piston .zd-zombie { animation-name: zd-walk-shove; }
-@keyframes zd-walk-shove {
-  0% { left: 0%; bottom: 5px; opacity: 0; }
-  6% { opacity: 1; }
-  46% { left: 44%; bottom: 5px; }
-  50% { left: 62%; bottom: 5px; }
-  90% { left: 88%; opacity: 1; }
-  100% { left: 92%; opacity: 0; }
-}
 
 /* damage numbers: pop up and float off at the moment of the hit */
-@keyframes zd-pop {
-  0%, 44% { opacity: 0; transform: translateY(8px); }
-  48% { opacity: 1; transform: translateY(0); }
-  64% { opacity: 0; transform: translateY(-8px); }
-  100% { opacity: 0; }
-}
-@keyframes zd-pop-a {
-  0%, 35% { opacity: 0; transform: translateY(8px); }
-  38% { opacity: 1; transform: translateY(0); }
-  52% { opacity: 0; transform: translateY(-8px); }
-  100% { opacity: 0; }
-}
-@keyframes zd-pop-b {
-  0%, 63% { opacity: 0; transform: translateY(8px); }
-  66% { opacity: 1; transform: translateY(0); }
-  80% { opacity: 0; transform: translateY(-8px); }
-  100% { opacity: 0; }
-}
 
 /* ---- part card: stat chips and the labelled wiring diagram ------------------------- */
 .insp-chips {
@@ -2635,93 +2479,7 @@ body,
   }
 }
 
-/* ---- part card: the circuit, drawn as a strip of board tiles ---------------------- */
-.circuit {
-  margin-top: 8px;
-}
-.circuit-strip {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--n, 3), 44px);
-  gap: 12px;
-  width: max-content;
-  padding: 4px 6px 18px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.04);
-}
-.circuit-tile {
-  position: relative;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  background: linear-gradient(180deg, rgba(110, 160, 70, 0.4), rgba(80, 125, 50, 0.4));
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-}
-.circuit-tile img {
-  position: relative;
-  z-index: 2;
-  width: 32px;
-  height: 32px;
-}
-.circuit-tile small {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 3px;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--muted);
-}
-.circuit-tile.this {
-  border-color: var(--gold, #f2c14e);
-  box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.25);
-}
-.circuit-tile.this small {
-  color: var(--gold, #f2c14e);
-}
 /* the wire through every tile's centre, and the power travelling along it */
-.circuit-wire {
-  position: absolute;
-  z-index: 1;
-  left: 28px;
-  right: 28px;
-  top: 24px;
-  height: 4px;
-  border-radius: 2px;
-  background: #c98a4a;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
-}
-.circuit-pulse {
-  position: absolute;
-  z-index: 1;
-  top: 21px;
-  left: 28px;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-radius: 50%;
-  background: #fff2b0;
-  box-shadow: 0 0 8px 3px rgba(255, 220, 120, 0.8);
-  animation: circuit-flow 1.4s ease-in-out infinite;
-}
-@keyframes circuit-flow {
-  0% { left: 28px; opacity: 0; }
-  12% { opacity: 1; }
-  88% { opacity: 1; }
-  100% { left: calc(100% - 28px); opacity: 0; }
-}
-.circuit-line {
-  margin-top: 6px;
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: #aab4bf;
-}
 
 /* ---- part card: more room at the edges, scaled to fit the screen ------------------- */
 .inspector.floating {
@@ -2738,40 +2496,6 @@ body,
 }
 
 /* the key numbers, as a small table */
-.insp-stats {
-  margin-top: 8px;
-  border-collapse: separate;
-  border-spacing: 0;
-  width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 12px;
-}
-.insp-stats th,
-.insp-stats td {
-  padding: 4px 9px;
-  text-align: left;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-.insp-stats tr:last-child th,
-.insp-stats tr:last-child td {
-  border-bottom: 0;
-}
-.insp-stats th {
-  width: 1%;
-  white-space: nowrap;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.04);
-}
-.insp-stats td {
-  font-weight: 700;
-  color: #fff;
-}
 
 /* the minimum signal it needs, beside its signal */
 .sig-need {
@@ -2798,34 +2522,6 @@ body,
 }
 
 /* ---- piston demo: the head shoots out across the next tile ------------------------- */
-.zd-head {
-  position: absolute;
-  left: calc(30% + 13px);
-  bottom: 14px;
-  height: 6px;
-  width: 0;
-  background: #9aa3ad;
-  border-radius: 2px;
-  animation: zd-extend 3.2s linear infinite;
-}
-.zd-head b {
-  position: absolute;
-  right: -5px;
-  top: -10px;
-  width: 6px;
-  height: 26px;
-  border-radius: 2px;
-  background: #c9a24a;
-  box-shadow: 0 0 0 1.5px #2b3038;
-}
-@keyframes zd-extend {
-  0%, 44% { width: 0; }
-  48%, 58% { width: 34px; }
-  66%, 100% { width: 0; }
-}
-.zd-piston .zd-hit.h0 {
-  animation: zd-pop 3.2s linear infinite;
-}
 
 /* ---- the first-steps guide, under the night chip ----------------------------------- */
 .build-guide {
@@ -2914,63 +2610,12 @@ body,
 .inspector.floating .insp-sub {
   margin-top: 8px;
 }
-.inspector.floating .insp-stats {
-  margin-top: 12px;
-}
-.inspector.floating .insp-stats th,
-.inspector.floating .insp-stats td {
-  padding: 6px 10px;
-}
-.inspector.floating .circuit,
-.inspector.floating .zdemo,
 .inspector.floating .insp-controls {
   margin-top: 12px;
 }
 
 /* ---- piston demo: it stands beside the lane, facing across it; a zombie walking
    past its front gets shoved a tile sideways by the head, never walking over it --- */
-.zd-piston .zd-lane {
-  height: 100px;
-}
-.zd-piston .zd-part {
-  left: 50%;
-  top: 4px;
-  bottom: auto;
-  transform: rotate(90deg);
-}
-.zd-piston .zd-zombie {
-  animation-name: zd-walk-shoved;
-}
-@keyframes zd-walk-shoved {
-  0% { left: 0%; bottom: 28px; opacity: 0; }
-  6% { opacity: 1; }
-  44% { left: 44%; bottom: 28px; }
-  50% { left: 46%; bottom: 2px; }
-  90% { left: 86%; bottom: 2px; opacity: 1; }
-  100% { left: 90%; bottom: 2px; opacity: 0; }
-}
-.zd-piston .zd-head {
-  left: 50%;
-  top: 32px;
-  bottom: auto;
-  width: 6px;
-  height: 0;
-  margin-left: -3px;
-  animation: zd-extend-down 3.2s linear infinite;
-}
-.zd-piston .zd-head b {
-  left: -10px;
-  right: auto;
-  top: auto;
-  bottom: -5px;
-  width: 26px;
-  height: 6px;
-}
-@keyframes zd-extend-down {
-  0%, 43% { height: 0; }
-  48%, 58% { height: 30px; }
-  66%, 100% { height: 0; }
-}
 
 /* ---- briefing: scrolls up and down only, never sideways --------------------------- */
 .modal-wrap,
@@ -3009,36 +2654,6 @@ body {
 .dur-bar i.mid { background: #ffc46b; }
 .dur-bar i.low { background: #ff5a4f; }
 
-/* ---- tesla demo: the coil stands beside the lane; a zombie walking past is zapped
-   twice from the side and drops, never walking over the coil ---------------------- */
-.zd-tesla_coil .zd-lane {
-  height: 84px;
-}
-.zd-tesla_coil .zd-part {
-  left: 50%;
-  top: 4px;
-  bottom: auto;
-}
-.zd-tesla_coil .zd-zombie {
-  bottom: 4px;
-}
-.zd-tesla_coil .zd-zap {
-  left: 50%;
-  top: 34px;
-  bottom: auto;
-  width: 3px;
-  height: 30px;
-  margin-left: 4px;
-  transform: rotate(18deg);
-  transform-origin: 50% 0;
-}
-@keyframes zd-zap {
-  0%, 34% { opacity: 0; }
-  35%, 38% { opacity: 1; transform: rotate(18deg); }
-  39%, 62% { opacity: 0; }
-  63%, 66% { opacity: 1; transform: rotate(-14deg); }
-  67%, 100% { opacity: 0; }
-}
 
 /* ---- draft: cards rise into place (no 3D flip), the taken one lifts away ---------- */
 .draft-cards {
@@ -3090,16 +2705,11 @@ body {
 /* ---- part card: bold text with a little more space between letters ---------------- */
 .inspector .insp-title,
 .inspector .insp-power,
-.inspector .insp-stats td,
-.inspector .insp-stats th,
 .inspector .sig-text,
 .inspector .sig-need,
 .inspector .repair-btn,
 .inspector b {
   letter-spacing: 0.035em;
-}
-.inspector .insp-stats th {
-  letter-spacing: 0.09em;
 }
 
 /* ---- battery: the raid control on its card ----------------------------------------- */
@@ -6406,298 +6016,9 @@ body {
 
 /* ---- the new traps' card demos --------------------------------------------------------------- */
 /* crusher: the zombie steps under it and it comes down: flat */
-.zd-crusher .zd-lane { height: 78px; }
-.zd-crusher .zd-part { z-index: 2; animation: zd-slam 3.2s linear infinite; }
-.zd-crusher .zd-zombie { animation-name: zd-walk-flat; transform-origin: 50% 100%; }
-.zd-crusher .zd-hp i { animation: zd-hp-gone 3.2s linear infinite; --hit: 1; }
-.zd-crusher .zd-hit.h0 { left: calc(50% + 20px); margin-left: 0; animation: zd-float 3.2s linear infinite; }
-@keyframes zd-slam {
-  0%, 28% { transform: translateY(-28px) scale(1.06); }
-  32% { transform: translateY(-34px) scale(1.1); }
-  36%, 46% { transform: translateY(0) scale(0.96); }
-  72%, 100% { transform: translateY(-28px) scale(1.06); }
-}
-@keyframes zd-walk-flat {
-  0% { left: calc(50% - 110px); opacity: 0; transform: none; }
-  6% { opacity: 1; }
-  31%, 35% { left: calc(50% - 13px); transform: none; opacity: 1; }
-  36%, 46% { left: calc(50% - 13px); transform: scale(1.25, 0.35); opacity: 1; }
-  54%, 100% { left: calc(50% - 13px); transform: scale(1.25, 0.35); opacity: 0; }
-}
-@keyframes zd-hp-gone {
-  0%, 35% { width: 100%; background: #7fd66b; }
-  37%, 100% { width: 0; }
-}
 
 /* tesla: one that walks into reach is zapped, and drops */
-.zd-tesla_coil .zd-zombie { animation: zd-walk-zapped 3.2s linear infinite; }
-.zd-tesla_coil .zd-hp i { animation: zd-hp-gone 3.2s linear infinite; }
-.zd-tesla_coil .zd-hit.h0 { left: calc(50% - 74px); margin-left: 0; top: 34px; animation: zd-float 3.2s linear infinite; }
-.zd-tesla_coil .zd-zap {
-  left: 50%;
-  top: 22px;
-  bottom: auto;
-  width: 16px;
-  height: 54px;
-  margin-left: -8px;
-  background: #e8fbff;
-  box-shadow: none;
-  filter: drop-shadow(0 0 4px #5fd8ff);
-  clip-path: polygon(42% 0, 58% 0, 96% 34%, 58% 40%, 88% 70%, 54% 74%, 54% 100%, 12% 68%, 48% 62%, 8% 32%, 46% 28%);
-  transform-origin: 50% 0;
-  transform: rotate(42deg);
-  animation: zd-zap-now 3.2s linear infinite;
-}
-@keyframes zd-walk-zapped {
-  0% { left: calc(50% - 120px); opacity: 0; transform: none; }
-  6% { opacity: 1; }
-  34%, 46% { left: calc(50% - 48px); opacity: 1; transform: none; filter: none; }
-  36%, 41% { filter: brightness(1.7) saturate(0.4); }
-  52% { left: calc(50% - 48px); opacity: 1; transform: rotate(-70deg); }
-  58%, 100% { left: calc(50% - 48px); opacity: 0; transform: rotate(-70deg); }
-}
-@keyframes zd-zap-now {
-  0%, 34.9% { opacity: 0; }
-  35%, 36.5% { opacity: 1; }
-  37% { opacity: 0.2; }
-  37.6%, 40% { opacity: 1; }
-  42%, 100% { opacity: 0; }
-}
 
-/* mortar: a shell goes up and over, and bursts on the zombie */
-.zd-mortar .zd-lane { height: 84px; }
-.zd-mortar .zd-part { left: 12%; bottom: 10px; margin-left: 0; }
-.zd-mortar .zd-zombie {
-  left: 72%;
-  bottom: 10px;
-  animation: zd-blasted 3.2s linear infinite;
-}
-.zd-mortar .zd-zombie > img { transform: scaleX(-1); }
-.zd-mortar .zd-hp i { animation: zd-hp-mortar 3.2s linear infinite; }
-.zd-mortar .zd-hit.h0 { left: 72%; top: 6px; margin-left: 0; animation: zd-float 3.2s linear 0.5s infinite; }
-.zd-shell {
-  position: absolute;
-  left: calc(12% + 15px);
-  bottom: 24px;
-  width: calc(60% - 2px);
-  height: 0;
-  opacity: 0;
-  animation: zd-shell-x 3.2s linear infinite;
-}
-.zd-shell b {
-  position: absolute;
-  left: -5px;
-  top: -5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 60% 30%, #ffd34d 12%, #4a5260 30%);
-  box-shadow: 0 0 0 1.5px #1e2328;
-  animation: zd-shell-y 3.2s infinite;
-}
-@keyframes zd-shell-x {
-  0%, 24% { transform: translateX(0); opacity: 0; }
-  25% { transform: translateX(0); opacity: 1; }
-  51% { transform: translateX(100%); opacity: 1; }
-  52%, 100% { transform: translateX(100%); opacity: 0; }
-}
-@keyframes zd-shell-y {
-  0%, 25% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1); }
-  38% { transform: translateY(-46px); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4); }
-  51%, 100% { transform: translateY(0); }
-}
-.zd-blast {
-  position: absolute;
-  left: calc(72% + 13px);
-  bottom: 22px;
-  width: 54px;
-  height: 54px;
-  margin: 0 0 -27px -27px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff3b0 16%, #ffb03d 40%, rgba(224, 72, 42, 0.75) 62%, transparent 70%);
-  opacity: 0;
-  animation: zd-blast 3.2s linear infinite;
-}
-@keyframes zd-blast {
-  0%, 50.5% { opacity: 0; transform: scale(0.2); }
-  52% { opacity: 1; transform: scale(0.7); }
-  60%, 100% { opacity: 0; transform: scale(1.25); }
-}
-@keyframes zd-blasted {
-  0% { opacity: 0; }
-  6%, 51% { opacity: 1; transform: none; }
-  58% { opacity: 1; transform: rotate(70deg); }
-  64%, 100% { opacity: 0; transform: rotate(70deg); }
-}
-@keyframes zd-hp-mortar {
-  0%, 51% { width: 100%; }
-  53%, 100% { width: 0; }
-}
-
-/* flamethrower: the zombie stands in front of it, the fire comes on, and it burns on a while after */
-.zd-flame_vent .zd-lane { height: 66px; }
-.zd-flame_vent .zd-part {
-  left: 16%;
-  bottom: 14px;
-  width: 36px;
-  height: 36px;
-  margin-left: 0;
-}
-.zd-flame_vent .zd-zombie {
-  z-index: 2;
-  left: 62%;
-  bottom: 15px;
-  width: 30px;
-  animation: zd-there 3.2s linear infinite;
-}
-.zd-flame_vent .zd-zombie img {
-  width: 30px;
-  height: 30px;
-  transform: scaleX(-1);
-}
-.zd-fire {
-  position: absolute;
-  left: calc(16% + 33px);
-  top: 34px;
-  width: calc(46% + 2px);
-  height: 0;
-  container-type: inline-size;
-  animation: zd-burst 3.2s linear infinite;
-}
-.zd-fire b {
-  position: absolute;
-  left: -5px;
-  top: -6px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff3b0 10%, #ffc13d 40%, #ff7a2a 70%, rgba(224, 72, 42, 0.2) 100%);
-  opacity: 0;
-  animation: zd-puff 0.56s linear calc(var(--i) * -0.04s) infinite;
-}
-@keyframes zd-puff {
-  0% { transform: translate(0, 0) scale(0.5); opacity: 1; }
-  70% { opacity: 0.95; }
-  100% { transform: translate(100cqw, calc(var(--y) * 4.6px)) scale(1.9); opacity: 0; }
-}
-@keyframes zd-burst {
-  0%, 18% { opacity: 0; }
-  22%, 60% { opacity: 1; }
-  66%, 100% { opacity: 0; }
-}
-.zd-alight {
-  position: absolute;
-  left: 3px;
-  bottom: 2px;
-  width: 24px;
-  height: 28px;
-  background:
-    radial-gradient(circle at 50% 78%, rgba(255, 224, 122, 0.95) 14%, rgba(255, 154, 54, 0.75) 34%, transparent 56%),
-    radial-gradient(circle at 24% 52%, rgba(255, 154, 54, 0.85) 8%, transparent 26%),
-    radial-gradient(circle at 74% 44%, rgba(224, 72, 42, 0.85) 8%, transparent 28%);
-  opacity: 0;
-  transform-origin: 50% 100%;
-  animation: zd-alight 3.2s linear infinite, zd-lick 0.22s ease-in-out infinite alternate;
-}
-@keyframes zd-alight {
-  0%, 30% { opacity: 0; }
-  36%, 84% { opacity: 0.8; }
-  90%, 100% { opacity: 0; }
-}
-@keyframes zd-lick { to { transform: scale(0.88, 1.16); } }
-@keyframes zd-there {
-  0% { opacity: 0; }
-  6%, 80% { opacity: 1; transform: none; }
-  87% { opacity: 1; transform: rotate(70deg); }
-  94%, 100% { opacity: 0; transform: rotate(70deg); }
-}
-.zd-flame_vent .zd-hp i { animation: zd-hp-burn 3.2s linear infinite; }
-@keyframes zd-hp-burn {
-  0%, 28% { width: 100%; background: #7fd66b; }
-  40% { width: 57%; background: #7fd66b; }
-  56% { width: 14%; background: #ffc46b; }
-  80%, 100% { width: 0; background: #ff5a4f; }
-}
-.zd-flame_vent .zd-hit { left: 62%; margin-left: 30px; animation: zd-float 3.2s linear infinite; }
-.zd-flame_vent .zd-hit.h1 { animation-delay: 0.5s; }
-.zd-flame_vent .zd-hit.h2 { animation-delay: 1.2s; color: #ffc46b; }
-@keyframes zd-float {
-  0%, 34% { opacity: 0; transform: translateY(8px); }
-  37% { opacity: 1; transform: none; }
-  50% { opacity: 1; }
-  56%, 100% { opacity: 0; transform: translateY(-8px); }
-}
-
-/* wrecking ball: the post stays put; the ball runs out on its chain and goes right round */
-.zd-wrecking_ball .zd-lane { height: 82px; }
-.zd-wrecking_ball .zd-part { bottom: auto; top: 26px; }
-.zd-arm {
-  position: absolute;
-  left: 50%;
-  top: 41px;
-  width: 0;
-  height: 0;
-  z-index: 2;
-  animation: zd-round 3.2s linear infinite;
-}
-.zd-links {
-  position: absolute;
-  left: 0;
-  top: -3px;
-  height: 6px;
-  width: 16px;
-  border-radius: 3px;
-  background: radial-gradient(circle at 4px 3px, #c9d0d8 2.4px, #25282c 2.9px) 0 0 / 8px 6px repeat-x;
-  animation: zd-links 3.2s linear infinite;
-}
-.zd-arm b {
-  position: absolute;
-  left: 0;
-  top: -11px;
-  width: 22px;
-  height: 22px;
-  margin-left: -11px;
-  border: 2px solid #1e2328;
-  border-radius: 50%;
-  box-sizing: border-box;
-  background: radial-gradient(circle at 36% 32%, #aeb6bf 10%, #566072 34%, #3a4250 62%);
-  animation: zd-ball 3.2s linear infinite;
-}
-@keyframes zd-round {
-  0%, 30% { transform: rotate(45deg); }
-  50%, 100% { transform: rotate(405deg); }
-}
-@keyframes zd-links {
-  0%, 30%, 50%, 100% { width: 16px; }
-  34%, 45% { width: 30px; }
-}
-@keyframes zd-ball {
-  0%, 30%, 50%, 100% { transform: translateX(16px); }
-  34%, 45% { transform: translateX(28px); }
-}
-.zd-wrecking_ball .zd-zombie {
-  bottom: 27px;
-  animation: zd-walk-batted 3.2s linear infinite;
-}
-@keyframes zd-walk-batted {
-  0% { left: calc(50% - 110px); opacity: 0; transform: none; }
-  6% { opacity: 1; }
-  30%, 37% { left: calc(50% - 50px); transform: none; }
-  43% { left: calc(50% - 96px); transform: rotate(-24deg); }
-  50% { left: calc(50% - 98px); transform: rotate(-80deg); opacity: 1; }
-  60%, 100% { left: calc(50% - 98px); transform: rotate(-80deg); opacity: 0; }
-}
-.zd-wrecking_ball .zd-hp i { animation: zd-hp-batted 3.2s linear infinite; }
-@keyframes zd-hp-batted {
-  0%, 37% { width: 100%; background: #7fd66b; }
-  39%, 100% { width: 0; }
-}
-.zd-wrecking_ball .zd-hit.h0 { left: calc(50% - 88px); margin-left: 0; top: 8px; animation: zd-float 3.2s linear infinite; animation-delay: 0.1s; }
-@keyframes zd-slam {
-  0%, 33% { transform: scale(1.2); }
-  36%, 44% { transform: scale(0.88); }
-  70%, 100% { transform: scale(1.2); }
-}
 
 /* ---- very narrow phones (320 to 360 wide) ---------------------------------------------------- */
 @media (max-width: 374px) {
@@ -7176,10 +6497,6 @@ body {
 /* ---- a phone on its side: the part card without its pictures (they'd push its controls off
    the screen), and the whole inventory with its button in one look ------------------------- */
 @media (max-height: 520px) and (min-width: 560px) {
-  .inspector.floating .circuit,
-  .inspector.floating .zdemo {
-    display: none;
-  }
   .card.briefing.stage-kit .stage-title {
     margin-bottom: 6px;
     font-size: 20px;
@@ -7238,10 +6555,6 @@ body {
   border-left: 0;
 }
 @media (max-width: 360px) {
-  .inspector.floating .insp-stats th,
-  .inspector.floating .insp-stats td {
-    padding: 5px 7px;
-  }
   .inspector.floating .dur-bar {
     display: none;
   }
@@ -7291,16 +6604,6 @@ body {
 }
 @keyframes star-in {
   from { transform: scale(0) rotate(-40deg); }
-}
-.why-lost {
-  margin: 0 0 14px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: rgba(255, 122, 107, 0.14);
-  color: #ffd2cb;
-  font-size: 14px;
-  font-weight: 700;
-  text-align: center;
 }
 .yard-chips .goal {
   background: rgba(255, 211, 77, 0.16);
@@ -7409,9 +6712,6 @@ body {
   color: #ffd34d;
 }
 @media (max-height: 760px) {
-  .why-lost {
-    margin-bottom: 8px;
-  }
   .card.result .stats {
     margin-bottom: 12px;
   }
@@ -8494,8 +7794,7 @@ body {
 .bf.lost .bf-bottom {
   align-items: center;
 }
-.bf.lost .big-btn,
-.bf.lost .why-lost {
+.bf.lost .big-btn {
   width: 100%;
   margin: 0;
 }
@@ -10350,4 +9649,102 @@ body {
   opacity: 0;
   transform: translateY(14px);
   transition: opacity 200ms, transform 200ms;
+}
+
+/* ---- the challenge card's foot: a panel like the houses', lined up with it --------------------------------- */
+#ui .card.street .street-foot {
+  box-sizing: border-box;
+  min-height: 74px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #0a1020;
+}
+#ui .card.street .street-foot small {
+  display: block;
+  margin-top: 2px;
+}
+#ui .card.street .street-foot em {
+  align-self: center;
+  flex: none;
+}
+
+/* ---- a little piece of the lawn ------------------------------------------------------------------------- */
+.mini-lawn {
+  display: block;
+  width: 100%;
+  border: 3px solid #0d1116;
+  border-radius: 12px;
+  background: #6ea045;
+}
+.insp-body > .mini-lawn {
+  width: 250px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 4px;
+}
+#ui .parts-foot .mini-lawn {
+  box-sizing: border-box;
+  flex: none;
+  width: 52%;
+}
+#ui .crate-part.crate-try {
+  display: block;
+  width: min(440px, calc(100vw - 32px));
+  text-align: center;
+}
+.part-try {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.part-try .mini-lawn {
+  box-sizing: border-box;
+  touch-action: none;
+  cursor: pointer;
+  transition: border-color 200ms, box-shadow 200ms;
+}
+.part-try.won .mini-lawn {
+  border-color: #8fe89d;
+  box-shadow: 0 0 34px rgba(143, 232, 157, 0.55);
+}
+.part-try.lost .mini-lawn {
+  border-color: #ef6a5a;
+  animation: knock-shake 260ms linear;
+}
+.part-try p {
+  min-height: 24px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.part-try.won p { color: #8fe89d; }
+.part-try.lost p { color: #ff9c8d; }
+#ui .part-try .big-btn {
+  width: min(300px, 100%);
+}
+
+/* ---- placing the house ------------------------------------------------------------------------------------- */
+.house-prompt.big {
+  gap: 13px;
+  width: max-content;
+  padding: 13px 18px 13px 13px;
+  border-width: 3px;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+.house-prompt.big img {
+  width: 54px;
+  height: 54px;
+}
+.house-prompt.big b {
+  display: block;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+#ui .fight-saw .fs-text small {
+  font-size: 13px;
+  font-weight: 700;
 }

@@ -61,7 +61,7 @@ function fakeDb(): Store {
 }
 
 const PICKS: Run['picks'] = [0, 0, 0, 0, 0];
-const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 3, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
+const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 4, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
 const NIGHT = 2;
 /** A build that holds night 2. */
 let good: Contraption;
@@ -144,7 +144,7 @@ describe('stars and points', () => {
 describe('a night for everyone', { timeout: 60_000 }, () => {
   const who = (n: string) => ({ id: `t2_${n}`, name: n });
   const send = async (db: Store, n: string, r: Run, stage: 'start' | 'end', over: object = {}, t = at(r.night)) => {
-    if (r.level === MAX_LEVEL) await db.hSetNX(`user:t2_${n}`, 'wins', '4'); // (someone with every part)
+    if (r.level === MAX_LEVEL) await db.hSetNX(`user:t2_${n}`, 'wins', String(MAX_LEVEL)); // (someone with every part)
     return recordRun(db, who(n), { run: r, stage, veteran: false, peeked: false, ...over }, t);
   };
   const play = async (db: Store, n: string, r: Run, over: object = {}, t = at(r.night)) => {
@@ -496,17 +496,19 @@ describe('what went wrong', { timeout: 60_000 }, () => {
     const day = dayForRun(run(NIGHT, c));
     const st = createSim(day, c);
     const w = new LossWatch(day, c);
-    while (st.outcome === 'running') w.note(step(st));
+    while (st.outcome === 'running') w.note(step(st), st);
     expect(st.outcome).toBe('lost');
     expect(snapshot(st)).toBeTruthy();
-    return w.why(st);
+    return w.wrong(st);
   };
-  it('is one short line', () => {
-    expect(why({ ...emptyContraption(), house: { x: 8, y: 8 } })).toBe('You had no traps.');
-    expect(why(bad())).toBe('None of your traps had power.');
+  it('is something to show: what it was, and the way the one that got in came', () => {
+    expect(why({ ...emptyContraption(), house: { x: 8, y: 8 } })).toMatchObject({ kind: 'bare', traps: [] });
+    expect(why(bad())).toMatchObject({ kind: 'power', traps: [{ x: 5, y: 12 }] });
     const far: Contraption = { ...bad(), parts: [{ id: 1, type: 'saw_blade', x: 1, y: 14, rot: 0 }, { id: 2, type: 'latch', x: 1, y: 13, rot: 0, config: { on: 1 } }], nextId: 3 };
-    const line = why(far);
-    expect(line).toMatch(/never met a trap|wore out|health left/);
-    expect(line.length).toBeLessThan(48);
+    const w = why(far);
+    expect(['missed', 'worn', 'past']).toContain(w.kind);
+    expect(w.path.length).toBeGreaterThan(20);
+    const end = w.path[w.path.length - 1]!;
+    expect(Math.hypot(end.x - 8.5, end.y - 8.5)).toBeLessThan(1.2);
   });
 });

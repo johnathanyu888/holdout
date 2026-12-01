@@ -150,7 +150,7 @@ export function Street() {
                 <b>u/{who.name}</b>
                 <small>{who.held ? `Held with ${who.size} pieces` : "Hasn't held tonight yet"}</small>
               </div>
-              {who.held && !who.sent ? <SawButton label="Send" disabled={busy} onClick={() => void send()} /> : <em>{who.sent === 'open' ? 'Sent' : who.sent ? 'Settled' : 'Not yet'}</em>}
+              {who.held && !who.sent ? <SawButton label="Send" disabled={busy} onClick={() => void send()} /> : <em>{who.sent === 'open' ? 'Sent' : who.sent === 'won' ? 'You won' : who.sent ? 'They won' : 'Not yet'}</em>}
             </>
           ) : (
             <p>Pick a lit house to challenge them with your build</p>

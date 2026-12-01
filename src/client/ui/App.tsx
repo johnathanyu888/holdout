@@ -5,6 +5,7 @@ import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
 import { DuelWon, HowToBeat, Knock, SawButton, Street, loadDuels } from './Duels';
 import { Blueprint, REAL_AT } from './Blueprint';
+import { PartLive, PartTry } from './MiniLawn';
 import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
 import { houseRun } from '../core/houseRun';
@@ -221,6 +222,7 @@ function TopBar() {
   const warping = useObs(session.warp);
   const target = useObs(session.challenge);
   const watchingNow = useObs(session.watching) !== null;
+  const placingNow = useObs(session.placingHouse);
   const practiceOn = useObs(session.practice) !== null;
   const [muted, setMuted] = useState(sfx.muted);
   useObs(session.store.historyVersion);
@@ -257,7 +259,7 @@ function TopBar() {
       {clock}
       {phase === 'briefing' && <StreakChip />}
       <div class="btn-row">
-        {building && !practiceOn && (
+        {building && !placingNow && !practiceOn && (
           <>
             <IconBtn title="Undo (Ctrl+Z)" disabled={!session.store.canUndo} onClick={() => session.store.undo()}>
               <IconUndo />
@@ -911,6 +913,7 @@ function Tray() {
             <img class="fs-saw" src={icon('saw_blade')} alt="" />
             <span class="fs-text">
               <b>Fight!</b>
+              {!c.house && <small>Your house goes down first</small>}
             </span>
           </button>
         )}
@@ -1230,16 +1233,20 @@ function ReplayBars() {
 /** After Fight with no house: where to put it (the night starts once it's down). */
 function HousePrompt() {
   const placing = useObs(session.placingHouse);
+  const late = useObs(session.clock.left) <= 0 && session.mode === 'demo';
   if (!placing) return null;
   return (
-    <div class="house-prompt" role="status">
+    <div class="house-prompt big" role="status">
       <img src={icon('home')} alt="" />
       <span>
-        <b>Where's home?</b> Tap a tile for your house to start the night.
+        <b>{late ? "Time's up! Place your house" : 'Place your house'}</b>
+        Tap any glowing tile. The night starts once it's down.
       </span>
-      <button class="hp-back" onClick={() => session.actions.cancelHouse()}>
-        Back
-      </button>
+      {!late && (
+        <button class="hp-back" onClick={() => session.actions.cancelHouse()}>
+          Back
+        </button>
+      )}
     </div>
   );
 }
@@ -1797,36 +1804,15 @@ function Inspector() {
         </div>
         {!session.simple && strength !== null && def.kind !== 'trigger' && !def.sensorOnly && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
         <div class="insp-sub">{(type === 'delay' && blink ? BLINK_INFO : PART_INFO[type]) ?? ''}</div>
-        {statsOf(type, selPart.config) && (
-          <table class="insp-stats">
-            <tbody>
-              {(statsOf(type, selPart.config) as [string, string][]).map(([k, v]) => (
-                <tr key={k}>
-                  <th>{k}</th>
-                  <td>{v}</td>
-                </tr>
-              ))}
-              {!session.simple && dur && wearLeft !== null && (
-                <tr>
-                  <th>Durability</th>
-                  <td>
-                    <span class="dur">
-                      {`${live ? wearLeft : dur}/${dur}`}
-                      <span class="dur-bar">
-                        <i
-                          class={wearLeft / dur > 0.5 ? 'hi' : wearLeft / dur > 0.2 ? 'mid' : 'low'}
-                          style={{ width: `${(wearLeft / dur) * 100}%` }}
-                        />
-                      </span>
-                    </span>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        {!raidPhase && <PartLive type={type} />}
+        {raidPhase && dur && wearLeft !== null && !session.simple && (
+          <span class="dur">
+            {`${wearLeft}/${dur}`}
+            <span class="dur-bar">
+              <i class={wearLeft / dur > 0.5 ? 'hi' : wearLeft / dur > 0.2 ? 'mid' : 'low'} style={{ width: `${(wearLeft / dur) * 100}%` }} />
+            </span>
+          </span>
         )}
-        {WIRING[type] && <PartDemo steps={WIRING[type] as Step[]} />}
-        {ZDEMO[type] && <ZombieDemo type={type} {...(type === 'wrecking_ball' ? { hits: [`-${ballChain(selPart.config).damage}`] } : {})} />}
         {selPart.type === 'latch' && raidPhase && live && !session.watching.value && (
           <button class="repair-btn batt-go" onClick={() => session.actions.activate(selPart.id)}>
             {live.s.on ? 'Flip it off' : 'Flip it on'}
@@ -1948,74 +1934,6 @@ function SignalMeter(p: { s: number; needs?: number }) {
   );
 }
 
-/** What each trap does to a zombie, for the card's demo: the damage numbers that pop. */
-const ZDEMO: Record<string, { hits: string[] }> = {
-  saw_blade: { hits: ['-66'] },
-  spike_floor: { hits: ['-35'] },
-  tesla_coil: { hits: ['-70'] },
-  piston: { hits: ['-10'] },
-  flame_vent: { hits: ['-30', '-30', '-10'] },
-  crusher: { hits: ['-120'] },
-  wrecking_ball: { hits: ['-90'] },
-  mortar: { hits: ['-90'] },
-};
-
-/**
- * A looping demo strip in the part card: a zombie walks along a lane past the
- * part, and you see what happens to it (its health bar, damage numbers, being
- * slowed, zapped or shoved). Pure CSS animation, one loop every 3.2s.
- */
-function ZombieDemo(p: { type: string; hits?: string[] }) {
-  const d = ZDEMO[p.type];
-  if (!d) return null;
-  return (
-    <div class={`zdemo zd-${p.type}`} aria-hidden="true">
-      <div class="zd-lane">
-        <img class="zd-part" src={p.type === 'wrecking_ball' || p.type === 'piston' ? icon(p.type).replace('_icon', '') : icon(p.type)} alt="" />
-        {p.type === 'tesla_coil' && <i class="zd-zap" />}
-        {p.type === 'piston' && (
-          <i class="zd-head">
-            <b />
-          </i>
-        )}
-        {p.type === 'flame_vent' && (
-          <i class="zd-fire">
-            {Array.from({ length: 14 }, (_, i) => (
-              <b key={i} style={{ '--i': i, '--y': ((i * 5) % 7) - 3 } as Record<string, number>} />
-            ))}
-          </i>
-        )}
-        {p.type === 'mortar' && (
-          <>
-            <i class="zd-shell">
-              <b />
-            </i>
-            <i class="zd-blast" />
-          </>
-        )}
-        {p.type === 'wrecking_ball' && (
-          <i class="zd-arm">
-            <i class="zd-links" />
-            <b />
-          </i>
-        )}
-        <div class="zd-zombie">
-          <span class="zd-hp">
-            <i />
-          </span>
-          <img src={icon('shambler')} alt="" />
-          {p.type === 'flame_vent' && <i class="zd-alight" />}
-        </div>
-        {(p.hits ?? d.hits).map((h, i) => (
-          <span key={i} class={`zd-hit h${i}`}>
-            {h}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /**
  * The battery's raid control: Activate (once), then the charge running down;
  * empty when it's spent.
@@ -2036,32 +1954,6 @@ function BatteryControl(p: { id: number; charge: number; on: boolean; full: numb
     <button class="repair-btn batt-go" onClick={() => session.actions.activate(p.id)}>
       Activate ({left}s of power)
     </button>
-  );
-}
-
-/** The part's little how-it's-wired diagram (icons with arrows), in its card. */
-/**
- * The card's circuit picture: a strip of board tiles with the real pieces on
- * them (where the power starts, the wire, where it ends up), a copper wire
- * running through all of them, and a light travelling along it from the source
- * to the end, so the direction power flows is obvious. The selected part's tile
- * is outlined in gold. One line underneath says what happens.
- */
-function PartDemo(p: { steps: Step[]; line?: string }) {
-  return (
-    <div class="circuit" aria-hidden="true">
-      <div class="circuit-strip" style={{ '--n': p.steps.length }}>
-        <i class="circuit-wire" />
-        <i class="circuit-pulse" />
-        {p.steps.map((st, i) => (
-          <div key={i} class={`circuit-tile ${st.role === 'This' ? 'this' : ''} ${i === 0 ? 'source' : ''}`}>
-            {st.icon !== 'wire_straight' && <img src={icon(st.icon)} alt="" />}
-            <small>{st.role === 'This' ? 'This part' : st.role}</small>
-          </div>
-        ))}
-      </div>
-      {p.line && <div class="circuit-line">{p.line}</div>}
-    </div>
   );
 }
 
@@ -2327,8 +2219,14 @@ function TryLine(p: { r: RaidResult; target: SavedRun }) {
 function Lost({ r }: { r: RaidResult }) {
   const seen = session.watching.value;
   const target = session.challenge.value;
-  const [why, setWhy] = useState(false);
+  const showing = useObs(session.showingWhy);
   const n = r.near;
+  if (showing)
+    return (
+      <button class="watch-back why-back" onClick={() => session.actions.showWhy(false)}>
+        Back
+      </button>
+    );
   return (
     <div class="bf lost">
       <div class="bf-embers" aria-hidden="true">
@@ -2350,11 +2248,6 @@ function Lost({ r }: { r: RaidResult }) {
         {target && <TryLine r={r} target={target} />}
       </div>
       <div class="bf-bottom">
-        {why && r.why && (
-          <p class="why-lost" role="status">
-            {r.why}
-          </p>
-        )}
         {session.mode === 'sandbox' ? (
           <button class="big-btn" onClick={() => session.actions.backToBuild()}>
             Back to building
@@ -2384,8 +2277,8 @@ function Lost({ r }: { r: RaidResult }) {
                   {homeLabel()}
                 </button>
               )}
-              {r.why && !why && (
-                <button class="retry-link" onClick={() => setWhy(true)}>
+              {session.mode === 'demo' && (
+                <button class="retry-link" onClick={() => session.actions.showWhy(true)}>
                   What went wrong?
                 </button>
               )}
@@ -2408,7 +2301,7 @@ function WonActions(p: { r: RaidResult }) {
   // (straight after a win, if they haven't yet)
   useEffect(() => {
     // (not again when they're only back from watching someone)
-    if (!vote || vote.mine !== null || !session.init?.userName || session.left?.result === p.r) return;
+    if (!vote || session.trial || vote.mine !== null || !session.init?.userName || session.left?.result === p.r) return;
     const t = setTimeout(() => setVoting(true), 1000);
     return () => clearTimeout(t);
   }, []);
@@ -2446,7 +2339,7 @@ function WonActions(p: { r: RaidResult }) {
       <button class="bf-round" title="Parts" aria-label="Parts" onClick={() => session.partsOpen.set(true)}>
         <IconParts />
       </button>
-      {vote && session.init?.userName && (
+      {vote && !session.trial && session.init?.userName && (
         <button class={`bf-round ${vote.mine === null ? 'nudge' : ''}`} title="Vote for tomorrow" aria-label="Vote for tomorrow" onClick={() => setVoting(true)}>
           <IconVote />
         </button>
@@ -2537,7 +2430,7 @@ function WatchMore(p: { again: SavedRun }) {
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
 /** Every part there is, on a blueprint: the ones not found yet are black shapes. */
-const ALL_PARTS = ['saw_blade', 'spike_floor', 'pressure_plate', 'latch', 'battery', ...CRATES.flat()];
+const ALL_PARTS = ['saw_blade', 'latch', ...CRATES.flat()];
 function Parts() {
   const me = useObs(session.me);
   // (a crate that's earned but not opened isn't given away)
@@ -2579,7 +2472,7 @@ function Parts() {
           ))}
         </div>
         <div class="parts-foot" key={on}>
-          <img class={locked.has(on) ? 'locked' : ''} src={icon(on)} alt="" />
+          {locked.has(on) ? <img class="locked" src={icon(on)} alt="" /> : <PartLive type={on} />}
           <div>
             <b>
               {name(on)}
@@ -2996,6 +2889,7 @@ function Crates() {
   const [at, setAt] = useState(-1); // (-1: shut)
   const [hits, setHits] = useState(0);
   const [ready, setReady] = useState(false);
+  const [trying, setTrying] = useState(false);
   const voting = useObs(session.voting);
   const fire = useObs(session.streakUp); // (that first)
   const due = !fire && !voting && !!me && !me.lost && me.level > me.opened && session.mode === 'demo' && !session.trial && !practice;
@@ -3017,6 +2911,7 @@ function Crates() {
   // (not past it before it's been drawn)
   useEffect(() => {
     setReady(false);
+    setTrying(false);
     if (at < 0) return;
     const a = setTimeout(() => sfx.play('powerOn'), REAL_AT);
     const b = setTimeout(() => sfx.play('crushDrop'), REAL_AT + 520);
@@ -3067,18 +2962,25 @@ function Crates() {
         </>
       ) : (
         type && (
+          trying ? (
+          <div class="crate-part crate-try" key={`try-${type}`}>
+            <h1>{SHORT[type] ?? partLabel(type)}</h1>
+            <PartTry type={type} onDone={next} />
+          </div>
+          ) : (
           <div class="crate-part" key={type}>
             <Blueprint type={type} />
             <div class="crate-words">
               <h1>{SHORT[type] ?? partLabel(type)}</h1>
               {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
               <p>{PART_INFO[type]}</p>
-              <button class="big-btn" disabled={!ready} onClick={next}>
-                {at < open.parts.length - 1 ? 'Next' : 'Got it'}
+              <button class="big-btn" disabled={!ready} onClick={() => setTrying(true)}>
+                Try it
               </button>
               <small>{at < open.parts.length - 1 ? ' ' : left ? `It's in your next draft. ${left} more to find` : `It's in your next draft. That's every part`}</small>
             </div>
           </div>
+          )
         )
       )}
     </div>
