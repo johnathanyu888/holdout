@@ -11331,9 +11331,8 @@ body {
   line-height: 1.35;
 }
 .d2-show .mini-lawn {
-  align-self: center;
-  width: auto;
-  max-width: 100%;
+  align-self: stretch;
+  width: 100%;
   height: clamp(90px, calc(100dvh - 512px), 230px);
 }
 @media (max-width: 520px) {
@@ -11411,4 +11410,130 @@ body {
   margin-left: 4px;
   font-style: normal;
   color: #8fe89d;
+}
+
+/* ---- a chest: a piece of one part ----------------------------------------------------------------------- */
+/* (only as much as is found turns real; the rest stays lines) */
+.bp.partial .bp-real {
+  clip-path: inset(calc(100% - var(--p, 0%)) 0 0 0);
+}
+.bp.partial .bp-stamp {
+  background: #8fc7ff;
+  color: #0d2440;
+}
+.crate-bar {
+  position: relative;
+  width: min(280px, 100%);
+  height: 26px;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 3px solid #0d1116;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.crate-bar i,
+.crate-bar b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+.crate-bar i {
+  background: #5b8fbf;
+}
+.crate-bar b {
+  background: linear-gradient(#ffe27a, #f2b544);
+  box-shadow: 0 0 12px rgba(255, 211, 77, 0.6);
+}
+.crate-bar span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 2px #0d1116, 0 0 4px #0d1116;
+}
+
+/* ---- the boss coming in, the first time it's opened in a week ------------------------------------------- */
+#ui .card.boss { position: relative; }
+.boss-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  container-type: size;
+  background: rgba(5, 7, 10, 0.8);
+  cursor: pointer;
+}
+.bi-ring {
+  position: absolute;
+  left: 50%;
+  width: 120px;
+  height: 44px;
+  border: 5px solid #d9c9a8;
+  border-radius: 50%;
+  opacity: 0;
+}
+#ui .bi-boss {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(48%, 200px);
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.55));
+}
+.bi-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 54%;
+  display: grid;
+  place-items: center;
+  height: 62px;
+  border-top: 4px solid #0d1116;
+  border-bottom: 4px solid #0d1116;
+  background: #d8382c;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 900;
+  text-shadow: 0 3px 0 #0d1116;
+  transform: translateX(-110%);
+}
+.bi-words {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: calc(54% + 76px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  opacity: 0;
+  text-align: center;
+}
+.bi-words b {
+  font-size: 22px;
+  font-weight: 900;
+  text-shadow: 0 3px 0 #0d1116;
+}
+.bi-hp {
+  width: 100%;
+  height: 16px;
+  overflow: hidden;
+  border: 3px solid #0d1116;
+  border-radius: 8px;
+  background: #2a1012;
+}
+.bi-hp i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(#ff7a5a, #d8382c);
+}
+.bi-words small {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffd0c4;
 }

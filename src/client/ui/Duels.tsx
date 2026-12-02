@@ -2,6 +2,7 @@
 // and the streak of them won (two saws clash, and the number comes up burning between them).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { foundAt } from '@shared/unlocks';
 import { targetOf } from '@shared/challenge';
 import type { DuelIn, Street as StreetList } from '@shared/types/api';
 import { sfx } from '../core/audio';
@@ -183,7 +184,7 @@ export function Knock() {
   // (one, and it's new: more than that, and the badge on the challenge button says so instead)
   const only = d?.open.length === 1 ? (d.open[0] as DuelIn) : null;
   const next = only && !only.later ? only : null;
-  const quiet = phase === 'result' && r?.outcome === 'won' && !session.trial && !session.watching.value && !session.challenge.value && !voting && !fire && !up && !open && !(me && me.level > me.opened);
+  const quiet = phase === 'result' && r?.outcome === 'won' && !session.trial && !session.watching.value && !session.challenge.value && !voting && !fire && !up && !open && !(me && foundAt(me) > me.seen);
   useEffect(() => {
     if (!next || !quiet) return setShown(false);
     const t = setTimeout(() => {

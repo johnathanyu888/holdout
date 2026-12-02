@@ -58,7 +58,7 @@ export class BootScene extends Phaser.Scene {
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);
       if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) session.rookie = true;
-      session.setLevel(session.mode === 'demo' ? session.ownLevel : session.level);
+      session.mode === 'demo' ? session.setLevel(session.ownLevel, session.ownGot) : session.setLevel(session.level, session.got);
       // (the practice teaches it now)
       setFlag('coach-done');
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);

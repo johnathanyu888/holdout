@@ -30,6 +30,8 @@ export interface Run {
   variant: number;
   /** How many crates of parts they had (what their draft offered goes by it: see unlocks.ts). */
   level: number;
+  /** Parts found (see unlocks.ts): the level's second part is offered only once it's found. Left out: all of the level's. */
+  got?: number;
   picks: Pick[];
   /** Map machines repaired, and rocks and trees cleared (indices into the night's own lists). */
   repaired: number[];
@@ -53,9 +55,9 @@ export interface RunResult {
 }
 
 /** The player's copy of a night: the kit their picks gave, what they repaired, and what they cleared. */
-export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL): DayConfig {
+export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL, got?: number): DayConfig {
   const day: DayConfig = structuredClone(base);
-  const k = base.draft ? draftedKit(draftAt(base.draft, level, picks), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
+  const k = base.draft ? draftedKit(draftAt(base.draft, level, picks, got), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
   (base.obstacles ?? []).forEach((o, i) => {
     if (!cleared.includes(i)) return;
     const y = obstacleYield(o);
@@ -69,7 +71,7 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
   return day;
 }
 
-export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared, r.level);
+export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared, r.level, r.got);
 
 // ---- what comes from outside, checked ---------------------------------------------
 
@@ -162,11 +164,14 @@ export function cleanRun(raw: unknown): Run | null {
   const variant = int(raw.variant, 0, 2);
   const level = int(raw.level, 0, MAX_LEVEL);
   if (level === null) return null;
+  // (parts found: one short of all the level's at most)
+  const got = raw.got === undefined ? undefined : int(raw.got, Math.max(0, level * 2 - 1), level * 2);
+  if (got === null) return null;
   if (variant === null || variant !== variantOf(night)) return null;
   const base = dayForNight(night, variant);
   // (each has to be one of what was offered, which the last goes by the ones before)
   const taken = all(raw.picks, 8, (v) => int(v, 0, 7));
-  const offered = base.draft && taken ? draftAt(base.draft, level, taken).rounds : [];
+  const offered = base.draft && taken ? draftAt(base.draft, level, taken, got).rounds : [];
   const rounds = offered.length;
   const picks: Pick[] | null = taken?.every((n, i) => n < (offered[i]?.length ?? 0)) ? taken : null;
   const repaired = all(raw.repaired, 20, (v) => int(v, 0, (base.fixtures?.length ?? 0) - 1));
@@ -174,7 +179,7 @@ export function cleanRun(raw: unknown): Run | null {
   const build = cleanBuild(raw.build);
   const inputs = all(raw.inputs, 400, cleanInput);
   if (!picks || picks.length !== rounds || !repaired || !cleared || !build || !inputs) return null;
-  const run: Run = { v: RUN_VERSION, night, variant, level, picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
+  const run: Run = { v: RUN_VERSION, night, variant, level, ...(got !== undefined ? { got } : {}), picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
   // repairs and clearing come off the build clock
   const spent =
     run.repaired.reduce((n, i) => n + (base.fixtures?.[i]?.repairSeconds ?? 0), 0) + run.cleared.reduce((n, i) => n + (base.obstacles?.[i]?.clearSeconds ?? 0), 0);

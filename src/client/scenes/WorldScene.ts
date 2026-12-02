@@ -762,7 +762,7 @@ export class WorldScene extends Phaser.Scene {
     const picks = session.draftPicks.value;
     this.clearNight();
     // (a new draft has the parts they have now)
-    if (!keepKit && !session.trial) session.setLevel(session.ownLevel);
+    if (!keepKit && !session.trial) session.setLevel(session.ownLevel, session.ownGot);
     // same kit: the draft's picks stay, so the briefing goes straight to the inventory
     if (keepKit) session.draftPicks.set(picks);
     session.fillChallenge();

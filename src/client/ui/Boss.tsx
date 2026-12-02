@@ -2,10 +2,11 @@
 // its raid, and what it leaves for those who helped.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BOSS_HOUSE, bossBoostable, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
+import { BOSS_HOUSE, bossBoostable, bossHp, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { hasPartDef, partDef } from '@shared/sim';
 import type { BossTile } from '@shared/types/api';
+import { local } from '../core/api';
 import { sfx } from '../core/audio';
 import { useObs } from '../core/observable';
 import { session, toast } from '../core/session';
@@ -113,6 +114,110 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
   return <canvas class="boss-field" ref={ref} onPointerDown={tap} aria-label="The field everyone's building" />;
 }
 
+/** How long the boss takes to come in (s). */
+const INTRO = 3.7;
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
+const easeOut = (x: number) => 1 - (1 - x) ** 3;
+const overshoot = (x: number) => 1 + 2.9 * (x - 1) ** 3 + 1.9 * (x - 1) ** 2;
+/** When it puts a foot down (s). */
+const STEPS = [0.3, 0.95, 1.6] as const;
+
+/**
+ * The first time the week's boss is opened: it stomps onto the field in three heavy steps, each
+ * shaking the card, then a banner says it's a boss raid, with how much it'll take to bring down.
+ */
+function BossIntro(p: { name: string; when: string; hp: number; shake(x: number, y: number): void; onDone(): void }) {
+  const boss = useRef<HTMLImageElement>(null);
+  const rings = useRef<(HTMLElement | null)[]>([]);
+  const banner = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
+  const done = useRef(p.onDone);
+  done.current = p.onDone;
+  useEffect(() => {
+    const t0 = performance.now();
+    const fired = new Set<number>();
+    let raf = 0;
+    const frame = (now: number) => {
+      const t = (now - t0) / 1000;
+      if (t >= INTRO) {
+        p.shake(0, 0);
+        done.current();
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+      const leave = span(t, INTRO - 0.45, INTRO);
+      let y = -0.3;
+      let s = 0.7;
+      let lift = 0;
+      let sx = 0;
+      let sy = 0;
+      STEPS.forEach((at, i) => {
+        const f = easeOut(span(t, at, at + 0.45));
+        y += f * 0.17;
+        s += f * 0.22;
+        const u = span(t, at, at + 0.45);
+        if (u > 0 && u < 1) lift += Math.sin(u * Math.PI) * 14;
+        const q = span(t, at + 0.45, at + 0.75);
+        if (q > 0 && q < 1) {
+          const a = (6 + i * 3) * (1 - q);
+          sx += Math.sin(t * 93) * a;
+          sy += Math.cos(t * 71) * a;
+        }
+        if (q > 0 && !fired.has(i)) {
+          fired.add(i);
+          sfx.play('crushDrop', { pitch: 0.7 - i * 0.06 });
+        }
+        const r = rings.current[i];
+        const k = span(t, at + 0.42, at + 0.9);
+        if (r) {
+          r.style.opacity = k > 0 && k < 1 ? String(1 - k) : '0';
+          r.style.transform = `translate(-50%, -50%) scale(${0.5 + k * 1.2})`;
+        }
+      });
+      if (t > 2.15 && !fired.has(9)) {
+        fired.add(9);
+        sfx.play('whoosh');
+      }
+      p.shake(sx, sy);
+      if (boss.current) {
+        boss.current.style.transform = `translate(-50%, calc(${y * 100}cqh - ${lift + leave * 80}px)) scale(${s * (1 - 0.65 * leave)}) rotate(90deg)`;
+        boss.current.style.opacity = String(1 - leave);
+      }
+      if (banner.current) banner.current.style.transform = `translateX(${-110 + 110 * overshoot(span(t, 2.15, 2.5))}%)`;
+      if (words.current) words.current.style.opacity = String(span(t, 2.45, 2.7));
+      if (fill.current) fill.current.style.width = `${100 * easeOut(span(t, 2.7, 3.3))}%`;
+      if (veil.current) veil.current.style.opacity = String(1 - leave);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div class="boss-intro" ref={veil} onClick={() => (p.shake(0, 0), p.onDone())} role="presentation">
+      {STEPS.map((_, i) => (
+        <i key={i} class="bi-ring" ref={(el) => {
+          rings.current[i] = el;
+        }} style={{ top: `${30 + i * 13}%` }} />
+      ))}
+      <img class="bi-boss" ref={boss} src={icon('colossus')} alt="" />
+      <div class="bi-banner" ref={banner}>
+        BOSS RAID
+      </div>
+      <div class="bi-words" ref={words}>
+        <b>
+          {p.name}, {p.when.toLowerCase()}
+        </b>
+        <span class="bi-hp">
+          <i ref={fill} />
+        </span>
+        <small>{p.hp.toLocaleString('en-US')} to bring down, more the more you build</small>
+      </div>
+    </div>
+  );
+}
+
 /** The big build. */
 export function BossBuild() {
   const b = useObs(session.boss);
@@ -120,6 +225,9 @@ export function BossBuild() {
   const [offer, setOffer] = useState<string | null>(null);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  // (the first time it's opened in a week, it comes in)
+  const [intro, setIntro] = useState<boolean | null>(null);
   const close = () => session.bossOpen.set(false);
   useEffect(() => {
     void loadBoss();
@@ -130,6 +238,13 @@ export function BossBuild() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
+  useEffect(() => {
+    if (!b || intro !== null) return;
+    const key = `boss-intro:${b.week}`;
+    const seen = local.load<boolean>(key) === true;
+    if (!seen) local.save(key, true);
+    setIntro(!seen && !isRaidNight(b.night));
+  }, [b?.week]);
   if (!b) return null;
   const come = isRaidNight(b.night);
   // (on the night, it's the raid that's shown)
@@ -164,7 +279,7 @@ export function BossBuild() {
         : `${total} ${total === 1 ? 'part' : 'parts'} from ${b.players} ${b.players === 1 ? 'player' : 'players'}`;
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="card boss" role="dialog" aria-label="The big build">
+      <div class="card boss" role="dialog" aria-label="The big build" ref={card}>
         <div class="boss-head">
           <img src={icon('colossus')} alt="" />
           <div>
@@ -175,6 +290,15 @@ export function BossBuild() {
             <IconClose />
           </button>
         </div>
+        {intro && (
+          <BossIntro
+            name={b.name}
+            when={when}
+            hp={bossHp(b.parts)}
+            shake={(x, y) => card.current && (card.current.style.transform = x || y ? `translate(${x}px, ${y}px)` : '')}
+            onDone={() => setIntro(false)}
+          />
+        )}
         <div class="boss-body">
           <Field
             parts={parts}

@@ -73,14 +73,20 @@ function put(g: Ctx, name: string, x: number, y: number, size: number, o: { rot?
 function draw(g: Ctx, W: number, H: number, s: Show): void {
   const { lesson: l, st } = s;
   const v = l.view;
-  const T = W / v.w;
+  // (a box wider or taller than the lesson: it sits in the middle, the lawn going on round it)
+  const T = Math.min(W / v.w, H / v.h);
+  const ox = (W - v.w * T) / 2;
+  const oy = (H - v.h * T) / 2;
   const t = s.now / 1000;
   const X = (x: number) => (x - v.x) * T;
   const Y = (y: number) => (y - v.y) * T;
   g.clearRect(0, 0, W, H);
-  for (let y = 0; y < v.h; y++)
-    for (let x = 0; x < v.w; x++) {
-      g.fillStyle = (x + y) % 2 ? '#6ea045' : '#78ab4c';
+  g.translate(ox, oy);
+  const mx = Math.ceil(ox / T);
+  const my = Math.ceil(oy / T);
+  for (let y = -my; y < v.h + my; y++)
+    for (let x = -mx; x < v.w + mx; x++) {
+      g.fillStyle = (((x + y) % 2) + 2) % 2 ? '#6ea045' : '#78ab4c';
       g.fillRect(x * T, y * T, T + 1, T + 1);
     }
   const c = lessonBuild(l, s.part);
@@ -383,9 +389,9 @@ function useCanvas(l: Lesson, s: { current: Show }, frame: (dt: number) => void)
       raf = requestAnimationFrame(loop);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = el.clientWidth;
-      const h = (w * l.view.h) / l.view.w;
+      const h = el.clientHeight || (w * l.view.h) / l.view.w;
       if (!w) return;
-      if (el.width !== Math.round(w * dpr)) {
+      if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
         el.width = Math.round(w * dpr);
         el.height = Math.round(h * dpr);
       }

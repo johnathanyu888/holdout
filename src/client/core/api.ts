@@ -5,7 +5,7 @@
 import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
 import { isImproved, targetOf } from '@shared/challenge';
-import { levelOf } from '@shared/unlocks';
+import { advance, levelFor } from '@shared/unlocks';
 import type { ApiMode, BeatResponse, Boss, BossGive, BossTile, Profile, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
@@ -223,7 +223,7 @@ class RedditApi implements ApiClient {
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
-  private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, opened: 0, lost: 0, ...MockApi.kept() };
+  private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, got: 0, bit: 0, seen: 0, lost: 0, ...MockApi.kept() };
   private win(): Run | null {
     const w = local.load<Run>('win');
     return w && this.me.won && w.night === nightNumber(Date.now()) ? w : null;
@@ -258,7 +258,8 @@ class MockApi implements ApiClient {
       const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size, r.run.level);
       const wins = this.me.wins + (res.outcome === 'won' && !this.me.won ? 1 : 0);
       const gain = Math.max(0, stars - this.me.tonight);
-      this.me = { ...this.me, wins, level: levelOf(wins), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
+      const found = wins > this.me.wins ? advance(this.me, stars) : { got: this.me.got, bit: this.me.bit };
+      this.me = { ...this.me, wins, ...found, level: levelFor(found.got), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
       if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left, r.run.level), size: res.size, seconds: res.seconds, me: true };
     }
     this.keep();
@@ -423,7 +424,7 @@ class MockApi implements ApiClient {
   }
 
   async opened(n: number): Promise<void> {
-    this.me = { ...this.me, opened: n };
+    this.me = { ...this.me, seen: Math.max(this.me.seen, n) };
     this.keep();
   }
 

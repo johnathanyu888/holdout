@@ -6,7 +6,7 @@
 import { dayForNight, leadsFor, nightNumber, setVariant } from '../shared/demo/days';
 import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
 import { isImproved, targetOf } from '../shared/challenge';
-import { levelOf } from '../shared/unlocks';
+import { type Found, advance, foundAt, levelFor, levelOf } from '../shared/unlocks';
 import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem, Profile } from '../shared/types/api';
 
 /** The part of Redis this uses. */
@@ -72,8 +72,14 @@ export function nightIsOn(night: number, now: number): boolean {
   return night === nightNumber(now) || night === nightNumber(now - LATE_MS);
 }
 
-/** The crates of parts a player's earned. */
-const levelIn = (u: Record<string, string>) => levelOf(Number(u.wins ?? 0));
+/** The parts a player's found (for one who played when a night won was a whole crate: theirs, as they were). */
+const foundIn = (u: Record<string, string>): Found & { seen: number } => {
+  if (u.got !== undefined) return { got: Number(u.got), bit: Number(u.bit ?? 0), seen: Number(u.seen ?? 0) };
+  const got = levelOf(Number(u.wins ?? 0)) * 2;
+  return { got, bit: 0, seen: Math.min(got, Number(u.opened ?? 0) * 2) * 100 };
+};
+/** The level their parts put them at. */
+const levelIn = (u: Record<string, string>) => levelFor(foundIn(u).got);
 
 /** They've seen the streak they lost go. */
 export async function mourned(db: Store, userId: string): Promise<void> {
@@ -81,13 +87,13 @@ export async function mourned(db: Store, userId: string): Promise<void> {
   if (last !== undefined) await db.hSet(userKey(userId), { mourned: last });
 }
 
-/** They've opened their crates, up to this many. */
+/** They've opened their chest, and seen this far. */
 export async function openCrates(db: Store, userId: string, raw: unknown, now: number): Promise<Standing> {
   const me = await standing(db, userId, now);
-  const n = Math.min(me.level, Math.floor(Number(raw)) || 0);
-  if (n <= me.opened) return me;
-  await db.hSet(userKey(userId), { opened: String(n) });
-  return { ...me, opened: n };
+  const n = Math.min(foundAt(me), Math.floor(Number(raw)) || 0);
+  if (n <= me.seen) return me;
+  await db.hSet(userKey(userId), { got: String(me.got), bit: String(me.bit), seen: String(n) });
+  return { ...me, seen: n };
 }
 
 export async function standing(db: Store, userId: string, now: number): Promise<Standing> {
@@ -103,7 +109,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     won: u[`w${night}`] !== undefined,
     wins: Number(u.wins ?? 0),
     level: levelIn(u),
-    opened: Number(u.opened ?? 0),
+    ...foundIn(u),
     lost: last > 0 && last < night - 1 && u.mourned !== String(last) && Number(u.streak ?? 0) >= 2 ? Number(u.streak) : 0,
   };
 }
@@ -238,6 +244,7 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   // (nor an easier night than theirs: a win tonight puts them up one, and they may be playing it as they were)
   const level = levelIn(u);
   if (run.level > level || run.level < level - (u[`w${run.night}`] === undefined ? 0 : 1)) return null;
+  if (run.level === level && (run.got ?? run.level * 2) > foundIn(u).got) return null;
   const ended = req.stage === 'end';
   if (!ended) run.inputs = [];
   const veteran = req.veteran === true;
@@ -266,7 +273,11 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   // the leaderboard's for a win of their own, before they've seen anyone else's
   if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left, run.level), r.size, r.seconds);
   // (won at all: the night's builds can be watched)
-  if (ended && r.outcome === 'won' && (await db.hSetNX(userKey(who.id), `w${run.night}`, '1')) === 1) await db.hSet(userKey(who.id), { wins: String(Number(u.wins ?? 0) + 1) });
+  if (ended && r.outcome === 'won' && (await db.hSetNX(userKey(who.id), `w${run.night}`, '1')) === 1) {
+    const was = foundIn(u);
+    const next = advance(was, veteran ? 0 : starsFor(run.night, r.outcome, r.size, run.level));
+    await db.hSet(userKey(who.id), { wins: String(Number(u.wins ?? 0) + 1), got: String(next.got), bit: String(next.bit), seen: String(was.seen) });
+  }
   if (ended && r.outcome === 'won') await keepWin(db, who.id, run, scoreFor(r, run.left, run.level));
   // (a veteran's keeps the streak, with no stars)
   if (ended && r.outcome === 'won') await held(db, who.id, run.night, veteran ? 0 : starsFor(run.night, r.outcome, r.size, run.level));

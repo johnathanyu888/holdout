@@ -30,7 +30,7 @@ import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { RUN_VERSION, type Run, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
-import { CRATES, MAX_LEVEL, draftAt, lockedAt } from '@shared/unlocks';
+import { CRATES, MAX_LEVEL, PART_ORDER, draftAt, foundAt, foundOf, lockedFrom } from '@shared/unlocks';
 import type { Board, SavedRun, WatchItem, WatchList } from '@shared/types/api';
 import { buildSize, generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
@@ -406,7 +406,7 @@ function speedWord(v: number): string {
  */
 function Briefing() {
   const picks = useObs(session.draftPicks);
-  const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level, picks);
+  const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level, picks, session.got);
   const drafting = !!draft && session.mode === 'demo' && picks.length < draft.rounds.length;
   const [step, setStep] = useState<'kit' | 'zombie'>('kit');
   const stage = drafting ? 'picks' : step;
@@ -2501,8 +2501,8 @@ const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 
 const ALL_PARTS = ['saw_blade', 'latch', ...CRATES.flat()];
 function Parts() {
   const me = useObs(session.me);
-  // (a crate that's earned but not opened isn't given away)
-  const locked = lockedAt(me ? Math.min(me.level, me.opened) : session.ownLevel);
+  // (a part found in a chest that's not been opened isn't given away)
+  const locked = lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
   const [on, setOn] = useState(ALL_PARTS[0] as string);
   const close = () => session.partsOpen.set(false);
   useEffect(() => {
@@ -2937,30 +2937,34 @@ function Versus(p: { w: WatchItem; saved: SavedRun | undefined; improve: boolean
 }
 
 /**
- * A crate of new parts, after a night is won (or when the next begins): it drops in, three taps
- * smash it, and a blueprint of each part comes out of it in turn.
+ * A chest, after a night is won (or when the next begins): it drops in, three taps smash it, and
+ * out comes a piece of one part, more of it the better the night went. Once it's all there, it's theirs.
  */
 function Crates() {
   const me = useObs(session.me);
   const phase = useObs(session.phase);
   const r = useObs(session.result);
   const practice = useObs(session.practice);
-  const [open, setOpen] = useState<{ parts: string[]; to: number } | null>(null);
-  const [at, setAt] = useState(-1); // (-1: shut)
+  const [open, setOpen] = useState<{ type: string; from: number; to: number; done: boolean; at: number } | null>(null);
+  const [at, setAt] = useState(-1); // (-1: shut, 0: the part)
   const [hits, setHits] = useState(0);
   const [ready, setReady] = useState(false);
   const [trying, setTrying] = useState(false);
+  const [shown, setShown] = useState(0);
   const voting = useObs(session.voting);
   const fire = useObs(session.streakUp); // (that first)
-  const due = !fire && !voting && !!me && !me.lost && me.level > me.opened && session.mode === 'demo' && !session.trial && !practice;
+  const due = !fire && !voting && !!me && !me.lost && foundAt(me) > me.seen && session.mode === 'demo' && !session.trial && !practice;
   const now = due && (phase === 'briefing' || (phase === 'result' && r?.outcome === 'won' && !session.watching.value && !session.challenge.value));
   useEffect(() => {
     if (!now || !me) return;
     const t = setTimeout(
       () => {
+        const was = foundOf(me.seen);
+        const done = me.got > was.got;
         setAt(-1);
         setHits(0);
-        setOpen({ parts: CRATES.slice(me.opened, me.level).flat(), to: me.level });
+        setShown(was.bit);
+        setOpen({ type: PART_ORDER[Math.min(PART_ORDER.length - 1, was.got)] as string, from: was.bit, to: done ? 100 : me.bit, done, at: foundAt(me) });
         sfx.play('whoosh');
         setTimeout(() => sfx.play('wallBreak'), 420);
       },
@@ -2968,18 +2972,29 @@ function Crates() {
     );
     return () => clearTimeout(t);
   }, [now]);
-  // (not past it before it's been drawn)
+  // (not past it before it's been drawn), and the piece filling in
   useEffect(() => {
     setReady(false);
     setTrying(false);
-    if (at < 0) return;
+    if (at < 0 || !open) return;
     const a = setTimeout(() => sfx.play('powerOn'), REAL_AT);
-    const b = setTimeout(() => sfx.play('crushDrop'), REAL_AT + 520);
+    const b = setTimeout(() => sfx.play(open.done ? 'crushDrop' : 'pick'), REAL_AT + 520);
     const c = setTimeout(() => setReady(true), REAL_AT + 500);
-    return () => [a, b, c].forEach(clearTimeout);
+    let raf = 0;
+    const t0 = performance.now() + REAL_AT;
+    const fill = (t: number) => {
+      const k = Math.max(0, Math.min(1, (t - t0) / 1100));
+      setShown(Math.round(open.from + (open.to - open.from) * (1 - (1 - k) ** 3)));
+      if (k < 1) raf = requestAnimationFrame(fill);
+    };
+    raf = requestAnimationFrame(fill);
+    return () => {
+      [a, b, c].forEach(clearTimeout);
+      cancelAnimationFrame(raf);
+    };
   }, [at]);
   if (!open) return null;
-  const type = open.parts[at];
+  const type = open.type;
   const tap = () => {
     if (hits >= 3 || at >= 0) return;
     setHits(hits + 1);
@@ -2992,25 +3007,21 @@ function Crates() {
     }, 520);
   };
   const next = () => {
-    if (at < open.parts.length - 1) {
-      setAt(at + 1);
-      sfx.play('deal');
-      return;
-    }
     sfx.play('pick');
     setOpen(null);
-    void session.api.opened(open.to);
+    void session.api.opened(open.at);
     const cur = session.me.value;
-    if (cur) session.me.set({ ...cur, opened: open.to });
+    if (cur) session.me.set({ ...cur, seen: Math.max(cur.seen, open.at) });
   };
-  const kind = type ? slotKind(`part:${type}`, true) : null;
-  const left = CRATES.slice(open.to).flat().length;
+  const kind = slotKind(`part:${type}`, true);
+  const name = SHORT[type] ?? partLabel(type);
+  const left = PART_ORDER.length - (me?.got ?? 0);
   return (
-    <div class={`crate-wrap ${at >= 0 ? 'lit' : ''}`} role="dialog" aria-label="New parts" onClick={at < 0 ? tap : undefined}>
+    <div class={`crate-wrap ${at >= 0 ? 'lit' : ''}`} role="dialog" aria-label="A chest" onClick={at < 0 ? tap : undefined}>
       {at < 0 ? (
         <>
-          <h1 class="crate-title">{phase === 'result' ? 'Night won. New parts!' : 'New parts!'}</h1>
-          <button class={`crate hit${hits}`} aria-label="Break the crate open" key={hits ? `h${hits}` : 'new'}>
+          <h1 class="crate-title">{phase === 'result' ? 'Night won. A chest!' : 'A chest!'}</h1>
+          <button class={`crate hit${hits}`} aria-label="Break the chest open" key={hits ? `h${hits}` : 'new'}>
             <CrateArt />
           </button>
           <span class={`crate-planks ${hits >= 3 ? 'fly' : ''}`} aria-hidden="true">
@@ -3020,28 +3031,35 @@ function Crates() {
           </span>
           <p class="crate-tap">{hits >= 3 ? ' ' : ['Tap to smash it', 'Again!', 'Once more!'][hits]}</p>
         </>
+      ) : trying ? (
+        <div class="crate-part crate-try" key={`try-${type}`}>
+          <h1>{name}</h1>
+          <PartTry type={type} onDone={next} />
+        </div>
       ) : (
-        type && (
-          trying ? (
-          <div class="crate-part crate-try" key={`try-${type}`}>
-            <h1>{SHORT[type] ?? partLabel(type)}</h1>
-            <PartTry type={type} onDone={next} />
-          </div>
-          ) : (
-          <div class="crate-part" key={type}>
-            <Blueprint type={type} />
-            <div class="crate-words">
-              <h1>{SHORT[type] ?? partLabel(type)}</h1>
-              {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
-              <p>{PART_INFO[type]}</p>
+        <div class="crate-part" key={type}>
+          <Blueprint type={type} part={open.done ? undefined : shown} />
+          <div class="crate-words">
+            <h1>{name}</h1>
+            {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
+            <div class="crate-bar" role="progressbar" aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100} aria-label={`${name} found`}>
+              <i style={{ width: `${open.from}%` }} />
+              <b style={{ left: `${open.from}%`, width: `${Math.max(0, shown - open.from)}%` }} />
+              <span>{open.done ? 'All of it' : `${shown}% found`}</span>
+            </div>
+            <p>{open.done ? PART_INFO[type] : `+${open.to - open.from}% from this chest. Win more nights to find the rest: the better the night, the bigger the piece.`}</p>
+            {open.done ? (
               <button class="big-btn" disabled={!ready} onClick={() => setTrying(true)}>
                 Try it
               </button>
-              <small>{at < open.parts.length - 1 ? ' ' : left ? `It's in your next draft. ${left} more to find` : `It's in your next draft. That's every part`}</small>
-            </div>
+            ) : (
+              <button class="big-btn" disabled={!ready} onClick={next}>
+                Go on
+              </button>
+            )}
+            <small>{open.done ? (left ? `It's in your draft now. ${left} more to find` : `It's in your draft now. That's every part`) : ' '}</small>
           </div>
-          )
-        )
+        </div>
       )}
     </div>
   );

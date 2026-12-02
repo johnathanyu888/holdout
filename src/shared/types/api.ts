@@ -58,9 +58,13 @@ export interface Standing {
   won: boolean;
   /** Nights won in all. */
   wins: number;
-  /** Crates of parts they've earned, and the ones they've opened. */
+  /** The level their parts put them at (see unlocks.ts). */
   level: number;
-  opened: number;
+  /** Parts found, and how much of the next (per cent). */
+  got: number;
+  bit: number;
+  /** As far as they've seen in a chest (parts times 100, plus the bit): a chest waits while it's short of got and bit. */
+  seen: number;
   /** A streak that's just been lost (a night was missed), to be shown once (0: none). */
   lost: number;
 }

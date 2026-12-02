@@ -11,7 +11,7 @@ import { type Run, cleanRun, dayForRun, parSize, playRun, playerDay, scoreFor, s
 import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { nearMiss } from '@shared/near';
 import { AMOUNTS } from '@shared/amounts';
-import { MAX_LEVEL, draftAt, lockedAt, waysAt } from '@shared/unlocks';
+import { ALL_FOUND, MAX_LEVEL, advance, draftAt, gainFor, levelFor, lockedAt, lockedFrom, waysAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
@@ -442,15 +442,42 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(await standing(db, 't2_ann', at(7))).toMatchObject({ streak: 0, lost: 0 });
   });
 
+  it('a chest for each night won holds a piece of one part, bigger for a better night', async () => {
+    expect(advance({ got: 0, bit: 0 }, 3)).toEqual({ got: 0, bit: 60 });
+    expect(advance({ got: 0, bit: 60 }, 3)).toEqual({ got: 1, bit: 0 }); // (what's over is lost: a part a chest)
+    expect(advance({ got: 0, bit: 90 }, 1)).toEqual({ got: 1, bit: 0 });
+    expect(advance({ got: ALL_FOUND, bit: 0 }, 3)).toEqual({ got: ALL_FOUND, bit: 0 });
+    expect(gainFor(1)).toBeLessThan(gainFor(2));
+    expect(gainFor(2)).toBeLessThan(gainFor(3));
+    // (a level comes with its first part; its second is offered once it's found)
+    expect([0, 1, 2, 3, 10].map(levelFor)).toEqual([0, 1, 1, 2, MAX_LEVEL]);
+    const d = dayForNight(NIGHT).draft!;
+    for (let l = 1; l <= MAX_LEVEL; l++)
+      for (const { deal } of waysAt(l)) {
+        const rounds = draftAt({ ...d, deal }, l, [0, 0, 0], l * 2 - 1).rounds;
+        for (const offers of rounds) {
+          expect(offers.length).toBeGreaterThan(0);
+          for (const o of offers) for (const t of Object.keys(o.parts ?? {})) expect(lockedFrom(l * 2 - 1).has(t)).toBe(false);
+        }
+      }
+    // a win's chest, on the server
+    const db = fakeDb();
+    const me = (await play(db, 'ann', run(NIGHT, good, { level: 0, picks: [0, 0, 0] })))!.me!;
+    expect(me.got).toBe(0);
+    expect(me.bit).toBeGreaterThanOrEqual(gainFor(1));
+    expect(me.seen).toBe(0);
+  });
+
   it('a crate for each night won, and no raid with more than that, or an easier night than theirs', async () => {
     const db = fakeDb();
     const lose = run(NIGHT, bad(), { level: 0, picks: [0, 0, 0] });
     expect(await send(db, 'new', { ...lose, level: 1 }, 'end')).toBeNull();
     expect((await play(db, 'new', lose))!.me).toMatchObject({ level: 0, wins: 0 });
-    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 0, opened: 0 }); // (played isn't won)
+    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 0, got: 0, bit: 0, seen: 0 }); // (played isn't won)
+    // (one who won two nights when a night was a whole crate keeps both crates' parts)
     await db.hSet('user:t2_new', { wins: '2' });
-    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 2 });
-    expect((await openCrates(db, 't2_new', 9, at(NIGHT + 1))).opened).toBe(2);
+    expect(await standing(db, 't2_new', at(NIGHT + 1))).toMatchObject({ level: 2, got: 4, bit: 0 });
+    expect((await openCrates(db, 't2_new', 999, at(NIGHT + 1))).seen).toBe(400);
     const next = (level: number) => send(db, 'new', { ...lose, night: NIGHT + 1, level }, 'end');
     expect(await next(1)).toBeNull();
     expect(await next(3)).toBeNull();
@@ -573,5 +600,11 @@ describe('what went wrong', { timeout: 60_000 }, () => {
     for (let i = 1; i < w.path.length; i++) expect(w.path[i]!.t).toBeGreaterThan(w.path[i - 1]!.t - 1);
     // (and in order, all that broke on the way)
     for (let i = 1; i < w.marks.length; i++) expect(w.marks[i]!.t).toBeGreaterThanOrEqual(w.marks[i - 1]!.t);
+    // (the traps that got it, each on a trap's tile, with what they took)
+    if (w.kind !== 'missed') expect(w.hits.length).toBeGreaterThan(0);
+    for (const h of w.hits) {
+      expect(far.parts.some((p) => p.x === h.x && p.y === h.y)).toBe(true);
+      expect(h.n).toBeGreaterThan(0);
+    }
   });
 });

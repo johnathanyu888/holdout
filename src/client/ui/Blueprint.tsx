@@ -10,7 +10,8 @@ const FIRST = 520;
 const DRAWING = 1500;
 export const REAL_AT = 2250;
 
-export function Blueprint(p: { type: string }) {
+/** `part`: only this much of it found (per cent): the rest stays lines. */
+export function Blueprint(p: { type: string; part?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -48,10 +49,10 @@ export function Blueprint(p: { type: string }) {
     };
   }, [p.type]);
   return (
-    <div class="bp">
+    <div class={`bp ${p.part === undefined ? '' : 'partial'}`} style={p.part === undefined ? undefined : { '--p': `${p.part}%` }}>
       <div class="bp-art" ref={ref} />
       <i class="bp-flash" />
-      <b class="bp-stamp">New part</b>
+      <b class="bp-stamp">{p.part === undefined ? 'New part' : `${p.part}%`}</b>
     </div>
   );
 }

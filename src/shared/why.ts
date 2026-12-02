@@ -43,6 +43,8 @@ export interface Wrong {
   left: At[];
   /** Abilities and breakages, in order. */
   marks: Mark[];
+  /** The traps that got the one that got in (the trap's tile), when, and how much they took off it. */
+  hits: (At & { t: number; n: number })[];
 }
 
 const attacks = (type: string) => type !== 'piston' && hasPartDef(type) && partDef(type).kind === 'action';
@@ -50,6 +52,8 @@ const attacks = (type: string) => type !== 'piston' && hasPartDef(type) && partD
 const EVERY = 2;
 /** The most abilities that are kept for showing (breakages all are). */
 const MOST = 26;
+/** Hits from one trap this close together (steps) count as one. */
+const TOGETHER = 8;
 
 export class LossWatch {
   private readonly hit = new Set<number>();
@@ -60,6 +64,8 @@ export class LossWatch {
   private readonly trails = new Map<number, (At & { t: number })[]>();
   private readonly kinds = new Map<number, string>();
   private readonly marks: (Mark & { id?: number })[] = [];
+  /** Who was hit by what, and when (by zombie). */
+  private readonly hits = new Map<number, { t: number; part: number; n: number }[]>();
 
   constructor(
     private readonly day: DayConfig,
@@ -76,7 +82,15 @@ export class LossWatch {
 
   note(events: readonly SimEvent[], st?: SimState): void {
     for (const e of events) {
-      if (e.type === 'hit') this.hit.add(e.id);
+      if (e.type === 'hit') {
+        this.hit.add(e.id);
+        const t = st?.tick ?? 0;
+        const list = this.hits.get(e.id) ?? [];
+        const last = [...list].reverse().find((h) => h.part === e.partId);
+        if (last && t - last.t < TOGETHER) last.n += e.amount;
+        else if (list.length < 60) list.push({ t, part: e.partId, n: e.amount });
+        this.hits.set(e.id, list);
+      }
       else if (e.type === 'worn') this.worn.add(e.partId);
       else if (e.type === 'wallBroken') this.walls.push({ x: e.x, y: e.y });
     }
@@ -128,6 +142,12 @@ export class LossWatch {
       path,
       type: one?.type ?? null,
       marks: this.shown(st.stats.breachBy),
+      hits: one
+        ? (this.hits.get(one.id) ?? []).flatMap((h) => {
+            const p = st.parts.find((q) => q.id === h.part);
+            return p ? [{ x: p.x, y: p.y, t: h.t, n: Math.round(h.n) }] : [];
+          })
+        : [],
       left: one ? [] : st.zombies.filter((z) => !z.dead).map((z) => ({ x: z.x, y: z.y })),
     });
     const traps = st.parts.filter((p) => attacks(p.type));

@@ -21,6 +21,10 @@ const REST = 1.5;
 const SHOWS = 1.1;
 /** Further than this between two of its steps (world px) and it jumped there. */
 const JUMP = TILE * 1.2;
+/** How long a trap's hit shows (s). */
+const HIT = 0.6;
+const LABEL: Phaser.Types.GameObjects.Text.TextStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '26px', fontStyle: '900', color: '#ffffff', backgroundColor: '#d8382c', padding: { x: 9, y: 4 } };
+const POP: Phaser.Types.GameObjects.Text.TextStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '34px', fontStyle: '900', color: '#ffe27a', stroke: '#25282c', strokeThickness: 7 };
 
 type At = { x: number; y: number };
 
@@ -28,7 +32,9 @@ export class WhyShow {
   private readonly all: Phaser.GameObjects.GameObject[] = [];
   private readonly under: Phaser.GameObjects.Graphics;
   private readonly over: Phaser.GameObjects.Graphics;
-  private readonly traps: { img: Phaser.GameObjects.Image; x: number; y: number; scale: number; badge: Phaser.GameObjects.Image | null; broke: number | null; meant: boolean }[] = [];
+  private readonly traps: { tx: number; ty: number; img: Phaser.GameObjects.Image; x: number; y: number; scale: number; badge: Phaser.GameObjects.Image | null; broke: number | null; meant: boolean; worn: Phaser.GameObjects.Text | null }[] = [];
+  /** What took how much off it, as it's shown. */
+  private readonly pops: Phaser.GameObjects.Text[] = [];
   private walker: Phaser.GameObjects.Image | null = null;
   private home: Phaser.GameObjects.Image | null = null;
   private readonly pts: (At & { t: number })[];
@@ -61,6 +67,7 @@ export class WhyShow {
     const broke = w.marks.filter((m) => m.kind === 'part');
     const tiles = [...w.traps];
     for (const m of broke) if (!tiles.some((t) => t.x === Math.floor(m.x) && t.y === Math.floor(m.y))) tiles.push({ x: Math.floor(m.x), y: Math.floor(m.y) });
+    for (const h of w.hits) if (!tiles.some((t) => t.x === h.x && t.y === h.y)) tiles.push({ x: h.x, y: h.y });
     for (const t of tiles) {
       const p = parts.find((q) => q.x === t.x && q.y === t.y);
       if (!p) continue;
@@ -71,7 +78,8 @@ export class WhyShow {
       const inWrong = w.traps.some((q) => q.x === t.x && q.y === t.y);
       const badge = inWrong && (w.kind === 'power' || w.kind === 'cut') ? keep(scene.add.image(at.x, at.y - TILE * 0.62, NO_SIGNAL_KEY).setScale(0.75).setDepth(TOP + 25)) : null;
       const m = broke.find((q) => Math.floor(q.x) === t.x && Math.floor(q.y) === t.y);
-      this.traps.push({ img, x: at.x, y: at.y, scale, badge, broke: m ? m.t : null, meant: inWrong && w.kind !== 'missed' && w.kind !== 'past' && w.kind !== 'worn' });
+      const worn = m ? keep(scene.add.text(at.x, at.y - TILE * 0.72, 'Worn out', LABEL).setOrigin(0.5).setDepth(TOP + 26).setVisible(false)) : null;
+      this.traps.push({ tx: t.x, ty: t.y, img, x: at.x, y: at.y, scale, badge, broke: m ? m.t : null, meant: inWrong && w.kind !== 'missed' && w.kind !== 'past' && w.kind !== 'worn', worn });
     }
 
     const raw = w.path.map((q) => ({ x: tileUnitToWorld(q.x), y: tileUnitToWorld(q.y), t: q.t }));
@@ -79,6 +87,7 @@ export class WhyShow {
     if (house && raw.length) raw.push({ ...house, t: this.t1 + this.span });
     this.pts = raw;
     if (house) this.home = keep(scene.add.image(house.x, house.y, TEX.structures, 'home').setScale(PART_SCALE).setDepth(TOP + 6));
+    for (const h of w.hits) this.pops.push(keep(scene.add.text(0, 0, `-${h.n}`, POP).setOrigin(0.5).setDepth(TOP + 27).setVisible(false)));
     if (w.type && raw.length > 1) this.walker = keep(scene.add.image(0, 0, TEX.parts, scene.textures.get(TEX.parts).has(w.type) ? w.type : 'shambler').setScale(ZOMBIE_SCALE).setDepth(TOP + 15));
 
     // everything it touches, with some room round it
@@ -253,6 +262,7 @@ export class WhyShow {
       p.img.setTint(gone ? (ago < 0.16 ? 0xffffff : 0x8a8f96) : p.meant ? Phaser.Display.Color.GetColor(255, Math.round(120 + 110 * beat), Math.round(110 + 110 * beat)) : p.broke !== null ? 0xffffff : 0xaab4be);
       p.img.setScale(p.scale * (gone && ago < 0.3 ? 1 + 0.35 * (1 - ago / 0.3) : p.meant ? 1 + 0.05 * beat : 1));
       if (p.badge) p.badge.setScale(0.75 + 0.12 * beat);
+      p.worn?.setVisible(gone).setScale(gone && ago < 0.25 ? 1.4 - 1.6 * ago : 1);
       if (gone) {
         this.crack(p.x, p.y);
         this.burst(p.x, p.y, ago / 0.8, [0xffe27a, 0xff7a5a, 0xc9d0d8], TILE * 1.15, 14);
@@ -287,6 +297,26 @@ export class WhyShow {
         this.ability(m, ago / SHOWS);
       }
     }
+
+    this.w.hits.forEach((h, i) => {
+      const ago = since(h.t);
+      const pop = this.pops[i];
+      const on = step >= h.t && ago >= 0 && ago < HIT;
+      pop?.setVisible(on);
+      if (!on || this.pts.length < 2) return;
+      const k = ago / HIT;
+      const p = this.traps.find((q) => q.tx === h.x && q.ty === h.y);
+      const z = this.walkAt(h.t);
+      if (p) {
+        p.img.setTint(0xfff2a0).setScale(p.scale * (1 + 0.3 * (1 - k)));
+        if (Math.hypot(z.x - p.x, z.y - p.y) > TILE * 0.6) {
+          o.lineStyle(10, 0x25282c, 1 - k).lineBetween(p.x, p.y, z.x, z.y);
+          o.lineStyle(5, 0xffe27a, 1 - k).lineBetween(p.x, p.y, z.x, z.y);
+        }
+      }
+      this.burst(z.x, z.y, k, [0xffe27a, 0xffffff, 0xff7a5a], TILE * 0.7, 9);
+      pop?.setPosition(z.x + 18, z.y - TILE * 0.5 - 40 * k).setAlpha(1 - k * k).setScale(k < 0.15 ? 1.5 - k * 3.3 : 1);
+    });
 
     if (this.pts.length > 1) {
       // its footprints so far, and itself
