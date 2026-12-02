@@ -570,6 +570,7 @@ function Briefing() {
           )}
         </div>
           <NightButton />
+          <TutorialButton />
         </div>
       )}
     </div>
@@ -1033,6 +1034,23 @@ function NightButton(p: { plain?: boolean }) {
       <span class="vet-star">★</span>
       <span class="vet-demo">Demo:</span>
       Try another night
+    </button>
+  );
+}
+
+/** The local build's way back into the tutorial: the page again, as someone new (?fresh, see BootScene). */
+function TutorialButton() {
+  if (!import.meta.env.DEV || session.mode !== 'demo') return null; // (for testing: not in the game)
+  const go = () => {
+    const q = new URLSearchParams(location.search);
+    q.set('fresh', '1');
+    location.search = q.toString();
+  };
+  return (
+    <button class="veteran night-btn plain" onClick={go}>
+      <span class="vet-star">★</span>
+      <span class="vet-demo">Demo:</span>
+      Play the tutorial
     </button>
   );
 }
