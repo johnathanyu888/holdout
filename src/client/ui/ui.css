@@ -11242,3 +11242,173 @@ body {
   #ui .draft2 .big-btn { margin-top: 11px; }
   #ui .draft2 .draft-auto { margin-top: 9px; }
 }
+
+/* ---- the briefing's last card, smaller and with room between its parts ------------------------------------ */
+.b4-zombies > div:first-child {
+  border-top: 0;
+}
+@media (max-width: 520px) {
+  #ui .card.briefing.stage-zombie {
+    width: min(360px, 100%);
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  #ui .stage-zombie .yard-hero .ability-demo { height: 104px; }
+  #ui .stage-zombie .b4-strip {
+    margin-top: 12px;
+    padding: 9px 20px;
+    font-size: 13px;
+  }
+  .b4-facts {
+    padding: 14px 0 12px;
+    font-size: 15.5px;
+  }
+  #ui .b4-facts svg {
+    width: 18px;
+    height: 18px;
+  }
+  .b4-zombies > div {
+    gap: 12px;
+    padding: 9px 0;
+  }
+  .b4-zombies > div:first-child { padding-top: 0; }
+  #ui .b4-zombies img {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+  .b4-zombies b { font-size: 14.5px; }
+  .b4-zombies span { font-size: 12.5px; }
+  #ui .stage-zombie .big-btn { margin-top: 16px; }
+  #ui .stage-zombie .brief-auto { margin-top: 12px; }
+}
+
+/* ---- a part's numbers, as tiles (the draft and the parts gallery) ----------------------------------------- */
+#ui .stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 0;
+}
+#ui .stat-tiles div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  text-align: left;
+}
+#ui .stat-tiles dt {
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: #8fc7ff;
+}
+#ui .stat-tiles dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+#ui .parts-foot .stat-tiles dd { font-size: 14px; }
+#ui .parts-foot .stat-tiles { width: 100%; }
+
+/* the draft card: name and sentence, then the tiles; nothing to scroll */
+#ui .card.briefing.stage-picks { overflow: hidden; }
+.d2-tabs.one { display: none; }
+.d2-words,
+.d2-words.d2-words { min-height: 0; }
+.d2-words b { font-size: 18px; }
+#ui .d2-words p {
+  margin-top: 3px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.d2-show .mini-lawn {
+  align-self: center;
+  width: auto;
+  max-width: 100%;
+  height: clamp(90px, calc(100dvh - 512px), 230px);
+}
+@media (max-width: 520px) {
+  #ui .card.briefing.stage-picks { padding: 16px 16px 12px; }
+  .d2-steps { margin-bottom: 11px; }
+  #ui .draft2 h1 {
+    margin-bottom: 11px;
+    font-size: 22px;
+  }
+  #ui .d2-tabs button {
+    min-height: 0;
+    gap: 4px;
+    padding: 7px 4px;
+    border-radius: 12px;
+  }
+  #ui .d2-tabs img {
+    width: 30px;
+    height: 30px;
+  }
+  .d2-tabs span { font-size: 12px; }
+  .d2-tabs { margin-bottom: 10px; }
+  .d2-show { gap: 10px; }
+  #ui .stat-tiles { gap: 5px; margin-top: 8px; }
+  #ui .stat-tiles div { padding: 6px 7px 7px; }
+  #ui .stat-tiles dt { font-size: 10.5px; }
+  #ui .stat-tiles dd { font-size: 13px; }
+  #ui .draft2 .big-btn {
+    margin-top: 12px;
+    min-height: 44px;
+  }
+  #ui .draft2 .draft-auto { margin-top: 6px; }
+}
+
+/* ---- the boss field: a part tapped, to boost ------------------------------------------------------------ */
+.boss-boost {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 3px solid #ffd34d;
+  border-radius: 14px;
+  background: #2d2b1d;
+  text-align: left;
+}
+#ui .boss-boost img {
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+.boss-boost > div {
+  flex: 1;
+  min-width: 0;
+}
+.boss-boost b {
+  display: block;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.boss-boost span {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe9a6;
+}
+.boss-boost em {
+  flex: none;
+  font-style: normal;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.boss-boost em i {
+  margin-left: 4px;
+  font-style: normal;
+  color: #8fe89d;
+}

@@ -19,6 +19,8 @@ const MOST = 8;
 const REST = 1.5;
 /** How long an ability shows (s). */
 const SHOWS = 1.1;
+/** Further than this between two of its steps (world px) and it jumped there. */
+const JUMP = TILE * 1.2;
 
 type At = { x: number; y: number };
 
@@ -29,8 +31,6 @@ export class WhyShow {
   private readonly traps: { img: Phaser.GameObjects.Image; x: number; y: number; scale: number; badge: Phaser.GameObjects.Image | null; broke: number | null; meant: boolean }[] = [];
   private walker: Phaser.GameObjects.Image | null = null;
   private home: Phaser.GameObjects.Image | null = null;
-  /** Who's doing an ability (by mark). */
-  private readonly actors = new Map<Mark, Phaser.GameObjects.Image>();
   private readonly pts: (At & { t: number })[];
   private readonly t1: number;
   private readonly span: number;
@@ -73,11 +73,6 @@ export class WhyShow {
       const m = broke.find((q) => Math.floor(q.x) === t.x && Math.floor(q.y) === t.y);
       this.traps.push({ img, x: at.x, y: at.y, scale, badge, broke: m ? m.t : null, meant: inWrong && w.kind !== 'missed' && w.kind !== 'past' && w.kind !== 'worn' });
     }
-    for (const m of w.marks) {
-      if (!m.who || m.self || m.kind === 'part' || m.kind === 'wire' || m.kind === 'wall') continue;
-      if (!scene.textures.get(TEX.parts).has(m.who)) continue;
-      this.actors.set(m, keep(scene.add.image(tileUnitToWorld(m.x), tileUnitToWorld(m.y), TEX.parts, m.who).setScale(ZOMBIE_SCALE).setDepth(TOP + 14).setVisible(false)));
-    }
 
     const raw = w.path.map((q) => ({ x: tileUnitToWorld(q.x), y: tileUnitToWorld(q.y), t: q.t }));
     const house = c.house ? tileToWorld(c.house.x, c.house.y) : null;
@@ -103,7 +98,8 @@ export class WhyShow {
     while (i < this.pts.length - 1 && (this.pts[i] as { t: number }).t < t) i++;
     const p = this.pts[i - 1] as At & { t: number };
     const q = this.pts[i] as At & { t: number };
-    const f = Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t || 1)));
+    let f = Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t || 1)));
+    if (i < this.pts.length - 1 && Math.hypot(q.x - p.x, q.y - p.y) > JUMP) f = f < 0.5 ? 0 : 1;
     return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, a: Math.atan2(q.y - p.y, q.x - p.x) };
   }
 
@@ -117,11 +113,35 @@ export class WhyShow {
     }
   }
 
-  private cross(x: number, y: number): void {
-    const r = TILE * 0.22;
-    for (const [w, col] of [[12, 0x25282c], [6.5, RED]] as const) {
-      this.over.lineStyle(w, col, 1).lineBetween(x - r, y - r, x + r, y + r);
-      this.over.lineStyle(w, col, 1).lineBetween(x + r, y - r, x - r, y + r);
+  /** A wire that snapped: two frayed ends, pulled apart. */
+  private snap(x: number, y: number, beat: number): void {
+    const o = this.over;
+    const r = TILE * 0.42;
+    const gap = TILE * 0.13;
+    for (const s of [-1, 1]) {
+      const end = x + s * gap;
+      o.lineStyle(13, 0x25282c, 1).lineBetween(x + s * r, y, end, y);
+      o.lineStyle(7, 0xd9823b, 1).lineBetween(x + s * r, y, end, y);
+      // the copper showing, splayed
+      for (const d of [-7, 0, 7]) o.lineStyle(3, 0xffc36b, 1).lineBetween(end, y + d * 0.4, end - s * 9, y + d);
+    }
+    o.fillStyle(0xffe27a, 0.5 + 0.5 * beat).fillCircle(x, y - 4, 4 + 2 * beat);
+  }
+
+  /** A wall knocked down: a heap of what it was. */
+  private rubble(x: number, y: number): void {
+    const o = this.over;
+    const bits: [number, number, number, number][] = [
+      [-16, 6, 15, 11],
+      [3, 10, 18, 12],
+      [14, -4, 13, 10],
+      [-6, -10, 14, 10],
+      [-20, -8, 9, 8],
+    ];
+    for (const [dx, dy, w, h] of bits) {
+      o.fillStyle(0x25282c, 1).fillRoundedRect(x + dx - w / 2 - 2.5, y + dy - h / 2 - 2.5, w + 5, h + 5, 4);
+      o.fillStyle(0xa88a62, 1).fillRoundedRect(x + dx - w / 2, y + dy - h / 2, w, h, 3);
+      o.fillStyle(0xcfb48a, 1).fillRect(x + dx - w / 2 + 2, y + dy - h / 2 + 2, w - 5, 2.5);
     }
   }
 
@@ -149,7 +169,11 @@ export class WhyShow {
     const out = 1 - k;
     switch (m.kind) {
       case 'blink':
-        for (let i = 0; i <= 6; i++) o.fillStyle(0xb79bff, 0.55 * out * (0.35 + (0.65 * i) / 6)).fillCircle(x + ((tx - x) * i) / 6, y + ((ty - y) * i) / 6, 10 + i * 2.4);
+        for (let i = 1; i < 8; i++) {
+          const f = i / 8;
+          const lift = Math.sin(f * Math.PI) * Math.max(TILE * 0.6, Math.hypot(tx - x, ty - y) * 0.35);
+          if (f <= Math.min(1, k * 2.5)) o.fillStyle(0xd9c9ff, 0.85 * out).fillCircle(x + (tx - x) * f, y + (ty - y) * f - lift, 4.5);
+        }
         this.ring(x, y, TILE * (0.2 + 0.6 * k), 0xb79bff, out);
         this.ring(tx, ty, TILE * (0.8 - 0.5 * k), 0xe6dcff, out);
         break;
@@ -251,23 +275,16 @@ export class WhyShow {
     for (const m of this.w.marks) {
       const ago = since(m.t);
       const on = step >= m.t && ago >= 0;
-      this.actors.get(m)?.setVisible(false);
       if (!on) continue;
       const x = tileUnitToWorld(m.x);
       const y = tileUnitToWorld(m.y);
       if (m.kind === 'wire' || m.kind === 'wall') {
         for (let i = 0; i < 5; i++) g.fillStyle(RED, 0.1 * (0.4 + 0.6 * beat)).fillCircle(x, y, TILE * 0.62 * (1 - i * 0.12));
-        this.cross(x, y);
+        if (m.kind === 'wire') this.snap(x, y, beat);
+        else this.rubble(x, y);
         this.burst(x, y, ago / 0.8, m.kind === 'wire' ? [0xffe27a, 0xff7a5a] : [0xb98a55, 0x8a8178, 0xd9d4c8], TILE, 12);
       } else if (m.kind !== 'part' && ago < SHOWS) {
-        const k = ago / SHOWS;
-        this.actors
-          .get(m)
-          ?.setVisible(true)
-          .setAlpha(Math.min(1, (1 - k) * 2.2))
-          .setPosition(m.kind === 'blink' && m.tx !== undefined && m.ty !== undefined && k > 0.35 ? tileUnitToWorld(m.tx) : x, m.kind === 'blink' && m.tx !== undefined && m.ty !== undefined && k > 0.35 ? tileUnitToWorld(m.ty) : y)
-          .setRotation(m.tx === undefined || m.ty === undefined ? Math.sin(s * 8) * 0.1 : Math.atan2(m.ty - m.y, m.tx - m.x));
-        this.ability(m, k);
+        this.ability(m, ago / SHOWS);
       }
     }
 
@@ -280,6 +297,10 @@ export class WhyShow {
         if (q.t > step) break;
         if (last && Math.hypot(q.x - last.x, q.y - last.y) < 24) continue;
         const p = this.pts[i - 1] as At;
+        if (Math.hypot(q.x - p.x, q.y - p.y) > JUMP) {
+          last = q;
+          continue;
+        }
         const a = Math.atan2(q.y - p.y, q.x - p.x);
         const side = n++ % 2 ? 9 : -9;
         g.fillStyle(RED, 0.9).fillEllipse(q.x - Math.sin(a) * side, q.y + Math.cos(a) * side, 13, 13);

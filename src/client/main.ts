@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { h, render } from 'preact';
 import '@shared/sim'; // registers every part and zombie
+import './core/arcs'; // (cheaper circles)
 import './views'; // registers every part view
 import { measure, trackViewport } from './core/viewport';
 import { blockPageZoom } from './core/noZoom';

@@ -87,6 +87,17 @@ export class ZombieLayer {
     }
   }
 
+  /** Hidden (while "what went wrong" is shown over the lawn, only the one that got in is). */
+  private hidden = false;
+  hide(on: boolean): void {
+    this.hidden = on;
+    for (const v of this.views.values()) for (const o of [v.root, v.shadow, v.hp]) o.setVisible(!on);
+    if (on) {
+      this.under.clear();
+      this.over.clear();
+    }
+  }
+
   get(id: number): ZombieView | undefined {
     return this.views.get(id);
   }
@@ -126,6 +137,7 @@ export class ZombieLayer {
       if (!v) {
         v = this.create(z);
         this.views.set(z.id, v);
+        if (this.hidden) for (const o of [v.root, v.shadow, v.hp]) o.setVisible(false);
       }
       const tx = z.px + (z.x - z.px) * alpha;
       const ty = z.py + (z.y - z.py) * alpha;
@@ -212,6 +224,10 @@ export class ZombieLayer {
         destroyView(v);
         this.views.delete(id);
       }
+    if (this.hidden) {
+      this.under.clear();
+      this.over.clear();
+    }
   }
 
   /**

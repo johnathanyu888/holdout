@@ -56,7 +56,23 @@ export function bossSpot(parts: readonly BossPart[], x: number, y: number, type:
 }
 
 /** The most that putting more into one counts for. */
-const DEEP = 12;
+export const DEEP = 12;
+/** How much harder a part hits for each one put into it after the first (the sim's boost). */
+export const BOSS_BOOST = 0.18;
+
+/** Whether putting another into this one still makes it better. */
+export function bossBoostable(p: BossPart): boolean {
+  return p.type === 'wall' ? p.n < 2 : p.n < DEEP;
+}
+
+/** What boosting it does, in a line (it's at strength n now). */
+export function boostWords(p: BossPart): string {
+  if (p.type === 'wall') return p.n < 2 ? 'Wood becomes stone' : 'As strong as it gets';
+  if (p.n >= DEEP) return 'As strong as it gets';
+  const now = Math.round(BOSS_BOOST * 100 * (p.n - 1));
+  const next = Math.round(BOSS_BOOST * 100 * p.n);
+  return `Hits +${now}% to +${next}%, lasts longer`;
+}
 
 export function bossBuild(parts: readonly BossPart[]): Contraption {
   const c = emptyContraption();

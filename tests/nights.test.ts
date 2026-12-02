@@ -312,8 +312,8 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     const r = await put('ann', 5, 5);
     expect(r).toMatchObject({ ok: true, boss: { week: 1, given: true, mine: 1, players: 1, parts: [{ x: 5, y: 5, type: 'saw_blade', n: 1, by: 'ann' }] } });
     expect((await put('ann', 6, 6)).ok).toBe(false); // (one a night)
-    expect((await put('bob', 5, 5, 'wall')).ok).toBe(false); // (something else there)
-    expect((await put('bob', 5, 5)).boss!.parts).toMatchObject([{ n: 2, by: 'ann' }]);
+    // (on a tile that's taken, whatever's put in boosts what's there)
+    expect((await put('bob', 5, 5, 'wall')).boss!.parts).toMatchObject([{ type: 'saw_blade', n: 2, by: 'ann' }]);
     expect((await boss(db, who('bob'), now)).raid).toBeNull();
     // Sunday: it's closed, and it's come
     const sunday = at(7);

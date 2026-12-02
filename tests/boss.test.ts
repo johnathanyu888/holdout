@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_HOUSE, bossBuild, bossDay, bossHp, bossOffers, bossOutcome, bossPartOpen, bossSpot, crowd, isRaidNight, raidNight, weekOf } from '@shared/boss';
+import { BOSS_HOUSE, bossBoostable, bossBuild, bossDay, bossHp, bossOffers, bossOutcome, bossPartOpen, bossSpot, boostWords, crowd, isRaidNight, raidNight, weekOf } from '@shared/boss';
 import { createSim, step } from '@shared/sim';
 
 const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -17,6 +17,14 @@ describe("the week's boss", { timeout: 60_000 }, () => {
     expect(bossSpot(parts, BOSS_HOUSE.x, BOSS_HOUSE.y, 'wall')).toBe(false);
     expect(bossSpot(parts, 0, 5, 'wall')).toBe(false);
     for (let l = 0; l <= 5; l++) for (let n = 1; n < 20; n++) for (const t of bossOffers(l, n)) expect(bossPartOpen(t, l)).toBe(true);
+  });
+  it('a part put on one that is there boosts it, up to a point', () => {
+    expect(bossBoostable({ x: 5, y: 5, type: 'saw_blade', n: 1 })).toBe(true);
+    expect(bossBoostable({ x: 5, y: 5, type: 'saw_blade', n: 12 })).toBe(false);
+    expect(bossBoostable({ x: 5, y: 5, type: 'wall', n: 1 })).toBe(true);
+    expect(bossBoostable({ x: 5, y: 5, type: 'wall', n: 2 })).toBe(false);
+    expect(boostWords({ x: 5, y: 5, type: 'saw_blade', n: 2 })).toBe('Hits +18% to +36%, lasts longer');
+    expect(boostWords({ x: 5, y: 5, type: 'wall', n: 1 })).toBe('Wood becomes stone');
   });
   it('everything on it has power, and more put into one hits harder', () => {
     const hits = (n: number) => {

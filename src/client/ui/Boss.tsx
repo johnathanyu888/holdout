@@ -2,7 +2,7 @@
 // its raid, and what it leaves for those who helped.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BOSS_HOUSE, bossName, bossOffers, bossSpot, isRaidNight } from '@shared/boss';
+import { BOSS_HOUSE, bossBoostable, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { hasPartDef, partDef } from '@shared/sim';
 import type { BossTile } from '@shared/types/api';
@@ -75,8 +75,8 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
       };
       const beat = 0.5 + 0.5 * Math.sin(t / 260);
       for (const q of parts) {
-        if (offer && q.type === offer) {
-          g.fillStyle = `rgba(255,211,77,${0.2 + 0.18 * beat})`;
+        if (at && q.x === at.x && q.y === at.y) {
+          g.fillStyle = `rgba(255,211,77,${0.25 + 0.25 * beat})`;
           g.fillRect(q.x * T, q.y * T, T, T);
         }
         put(art(q.type), q.x, q.y, q.type === 'wall' ? 1 : 1.12);
@@ -94,8 +94,9 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
       }
       put(icon('home'), BOSS_HOUSE.x, BOSS_HOUSE.y, 1.4);
       if (at) {
-        if (offer && bossSpot(parts, at.x, at.y, offer)) put(art(offer), at.x, at.y, 1.2, 0.65 + 0.35 * beat);
-        g.strokeStyle = offer && !bossSpot(parts, at.x, at.y, offer) ? '#ff6a5a' : '#fff';
+        const taken = parts.some((q) => q.x === at.x && q.y === at.y);
+        if (offer && !taken && bossSpot(parts, at.x, at.y, offer)) put(art(offer), at.x, at.y, 1.2, 0.65 + 0.35 * beat);
+        g.strokeStyle = taken ? '#ffd34d' : offer && !bossSpot(parts, at.x, at.y, offer) ? '#ff6a5a' : '#fff';
         g.lineWidth = 2.5;
         g.strokeRect(at.x * T - 1, at.y * T - 1, T + 2, T + 2);
       }
@@ -137,14 +138,15 @@ export function BossBuild() {
   const offers = bossOffers(me?.level ?? 0, b.night);
   const type = can ? (offer ?? (offers[0] as string)) : null;
   const there = at ? parts.find((q) => q.x === at.x && q.y === at.y) : undefined;
-  const fits = !!at && !!type && bossSpot(parts, at.x, at.y, type);
+  const boosting = can && !!there;
+  const fits = !!at && !!type && (there ? bossBoostable(there) && bossSpot(parts, at.x, at.y, there.type) : bossSpot(parts, at.x, at.y, type));
   const days = b.raidNight - b.night;
   const when = come ? "It's here" : days === 1 ? 'Tomorrow' : `In ${days} days`;
   const total = parts.reduce((n, q) => n + q.n, 0);
   const put = async () => {
     if (!at || !type || busy) return;
     setBusy(true);
-    const r = await session.api.giveBoss(at.x, at.y, type);
+    const r = await session.api.giveBoss(at.x, at.y, there ? there.type : type);
     setBusy(false);
     if (!r.ok || !r.boss) return toast(r.reason ?? "That didn't go in. Try again in a moment");
     sfx.play('powerOn');
@@ -152,13 +154,13 @@ export function BossBuild() {
     setAt(null);
   };
   const tell = there
-    ? `${label(there.type)}${there.n > 1 ? `, ${there.n} deep` : ''}, by u/${there.by}${there.n > 1 ? ' and others' : ''}`
+    ? `${label(there.type)}${there.n > 1 ? ` level ${Math.min(12, there.n)}` : ''}, by u/${there.by}${there.n > 1 ? ' and others' : ''}`
     : at && type
       ? fits
         ? 'Looks good there'
         : 'Not there'
       : can
-        ? 'Tap a tile. On one the same, it gets stronger'
+        ? 'Tap an empty tile to add a part, or a part to boost it'
         : `${total} ${total === 1 ? 'part' : 'parts'} from ${b.players} ${b.players === 1 ? 'player' : 'players'}`;
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
@@ -187,7 +189,24 @@ export function BossBuild() {
             <p class="boss-tell" role="status">
               {tell}
             </p>
-            {can ? (
+            {boosting && there ? (
+              <>
+                <div class="boss-boost">
+                  <img src={art(there.type)} alt="" />
+                  <div>
+                    <b>Boost the {label(there.type).toLowerCase()}</b>
+                    <span>{boostWords(there)}</span>
+                  </div>
+                  <em aria-label={`Level ${Math.min(12, there.n)}`}>
+                    {Math.min(12, there.n)}
+                    <i>{bossBoostable(there) ? `→ ${Math.min(12, there.n + 1)}` : ''}</i>
+                  </em>
+                </div>
+                <button class="big-btn" disabled={!fits || busy} onClick={() => void put()}>
+                  Boost it
+                </button>
+              </>
+            ) : can ? (
               <>
                 <div class="boss-offers" role="group" aria-label="What to add">
                   {offers.map((o) => (

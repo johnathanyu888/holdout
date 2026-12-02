@@ -145,20 +145,37 @@ function slotKind(id: string, hasHouse: boolean): { tag: string; cls: string; te
 }
 
 /** Each part's numbers, for the parts page. */
+/** A part's numbers, as three tiles: what it is, short. */
 const STATS: Record<string, [string, string][]> = {
-  saw_blade: [['Damage', '60 a second'], ['Wears', 'while it spins, even on nothing']],
-  latch: [['Power', 'through wire, and to traps beside it'], ['Runs', 'as many traps as it reaches'], ['Flip it', 'while building, or in the raid']],
-  pressure_plate: [['Runs', 'the nearest trap on it'], ['Stays on', '3s after they step off']],
-  spike_floor: [['Punch', '35 every second'], ['Slows', 'by half'], ['With a saw next', '25% more from the saw']],
-  battery: [['Lasts', '8s, once'], ['Switch it on', 'in the raid'], ['Runs', 'as many traps as it reaches']],
-  flame_vent: [['Fire', '30 a second'], ['Reach', '3 tiles ahead, over walls'], ['Burns on', '10 a second, for 2s']],
-  crusher: [['Slam', '120'], ['Works off', 'a pressure plate only'], ['Back up in', '2.2s']],
-  tesla_coil: [['Zap', '70, and on to the next'], ['Reach', '2.5 tiles'], ['Every', '1.5s']],
-  mortar: [['Blast', '90, 1.5 tiles round'], ['Reach', '5 tiles'], ['Charge', '4s of power'], ['Shells', '1 stone each']],
-  delay: [['Waits', '0.5 to 2s'], ['Sends on', 'full power'], ['Or blinks', 'on and off']],
-  piston: [['Shove', '2 tiles, stunned 1s'], ['Damage', '10, or 30 into a wall'], ['Heavy ones', "don't budge"]],
-  wrecking_ball: [['Hit', '70 to 110'], ['Reach', '1.5 to 3.5 tiles'], ['Knocks', '1 tile out'], ['Winds up', '2.4 to 3.8s']],
+  saw_blade: [['Damage', '60/s'], ['Wears', 'As it spins'], ['Hits', 'Its tile']],
+  latch: [['Runs', 'Any number'], ['Flip it', 'Any time'], ['Powers', 'Wire + beside']],
+  pressure_plate: [['Runs', '1 trap'], ['When', 'Stepped on'], ['Holds', '3s after']],
+  spike_floor: [['Damage', '35/s'], ['Slows', 'By half'], ['Saw beside', '+25%']],
+  battery: [['Lasts', '8s, once'], ['Switch on', 'In the raid'], ['Runs', 'Any number']],
+  flame_vent: [['Damage', '30/s'], ['Reach', '3 tiles'], ['Burn', '10/s for 2s']],
+  crusher: [['Damage', '120'], ['Needs', 'A plate'], ['Reset', '2.2s']],
+  tesla_coil: [['Damage', '70'], ['Reach', '2.5 tiles'], ['Every', '1.5s']],
+  mortar: [['Damage', '90'], ['Reach', '5 tiles'], ['Each shot', '1 stone']],
+  delay: [['Waits', '0.5 to 2s'], ['Sends', 'Full power'], ['Or', 'Blinks']],
+  piston: [['Push', '2 tiles'], ['Stun', '1s'], ['Damage', '10 to 30']],
+  wrecking_ball: [['Damage', '70 to 110'], ['Reach', '1.5 to 3.5'], ['Wind-up', '2.4 to 3.8s']],
 };
+
+/** A part's numbers, as tiles. */
+function StatTiles(p: { type: string }) {
+  const rows = STATS[p.type];
+  if (!rows?.length) return null;
+  return (
+    <dl class="stat-tiles">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** Tray labels: short enough to fit under a 64px button. */
 const SHORT: Record<string, string> = {
@@ -635,7 +652,7 @@ function DraftRound(p: { round: number; total: number; ask: string; offers: read
         ))}
       </div>
       <h1 key={p.round}>{p.ask}</h1>
-      <div class="d2-tabs" role="tablist" key={`t${p.round}`}>
+      <div class={`d2-tabs ${p.offers.length < 2 ? 'one' : ''}`} role="tablist" key={`t${p.round}`}>
         {p.offers.map((o, k) => (
           <button
             key={o.type}
@@ -663,17 +680,8 @@ function DraftRound(p: { round: number; total: number; ask: string; offers: read
         )}
         <div class="d2-words">
           <b>{name(offer)}</b>
-          <p>{walls ? 'Wood and stone. Zombies walk round them, or stop to break through.' : PART_INFO[type]}</p>
-          {!walls && !!STATS[type]?.length && (
-            <dl>
-              {(STATS[type] as [string, string][]).slice(0, 2).map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          <p>{walls ? 'Zombies walk round them, or stop to break through.' : PART_INFO[type]}</p>
+          {!walls && <StatTiles type={type} />}
         </div>
       </div>
       <button class="big-btn" disabled={taken === p.round || auto} onClick={() => take(on)}>
@@ -2006,18 +2014,18 @@ function TimeWarp() {
 
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
-  pressure_plate: 'Runs one trap while stepped on, and 3s after.',
-  battery: '8s of power, switched on in the raid.',
-  delay: 'Delays power, then sends it on at full strength.',
-  tesla_coil: 'Zaps the nearest zombie.',
-  mortar: 'Shells the biggest crowd. Each shot takes 1 stone and 4s of power.',
-  flame_vent: 'Burns zombies 3 tiles ahead, even over walls.',
-  crusher: 'Crushes zombies under it. Needs a pressure plate.',
-  wrecking_ball: 'Hits and knocks back everyone in reach. Longer chain, softer hit.',
-  saw_blade: 'Cuts zombies on it. Stays sharp longest if it only spins when needed.',
-  spike_floor: 'Stabs every second and slows zombies on it.',
-  piston: 'Shoves zombies 2 tiles and stuns them.',
-  latch: 'Flip it on to power its wire and traps beside it.',
+  pressure_plate: 'Powers the nearest trap while a zombie stands on it.',
+  battery: 'A burst of power you switch on in the raid.',
+  delay: 'Holds power back, then sends it on at full strength.',
+  tesla_coil: 'Zaps the nearest zombie, then jumps to the next.',
+  mortar: 'Lobs stones at the biggest crowd, with 4s of power a shot.',
+  flame_vent: 'Burns everything in front of it, even over walls.',
+  crusher: 'Slams down on whatever stands under it.',
+  wrecking_ball: 'Swings and knocks back everyone in reach. A longer chain hits softer.',
+  saw_blade: 'Cuts zombies walking over it. Spin it only when needed.',
+  spike_floor: 'Stabs and slows every zombie crossing it.',
+  piston: 'Shoves zombies back and stuns them.',
+  latch: 'Flip it on to power its wire and the traps beside it.',
 };
 
 // ---- raid -----------------------------------------------------------------------
@@ -2539,16 +2547,7 @@ function Parts() {
               {kind && <span class={`kind-tag ${kind.cls}`}>{kind.tag}</span>}
             </b>
             <p>{locked.has(on) ? '???' : PART_INFO[on]}</p>
-            {!locked.has(on) && (
-              <dl>
-                {(STATS[on] ?? []).map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+            {!locked.has(on) && <StatTiles type={on} />}
           </div>
         </div>
       </div>

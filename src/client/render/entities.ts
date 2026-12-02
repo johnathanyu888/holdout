@@ -231,7 +231,8 @@ export class EntityLayer {
       .renderTexture(LAWN_ORIGIN, LAWN_ORIGIN, GRID * TILE * WIRE_DMG_RES, GRID * TILE * WIRE_DMG_RES)
       .setOrigin(0, 0)
       .setScale(1 / WIRE_DMG_RES)
-      .setDepth(DEPTH.wires + 4_000);
+      .setDepth(DEPTH.wires + 4_000)
+      .setVisible(false);
     const p = tileToWorld(day.inlet.x, day.inlet.y);
     this.inlet = scene.add
       .image(p.x, p.y, TEX.structures, 'power_inlet')
@@ -713,7 +714,7 @@ export class EntityLayer {
   ): void {
     const g = this.wireDmg;
     if (!sim) {
-      if (this.wireDmgSig) this.wireDmgRT.clear();
+      if (this.wireDmgSig) this.wireDmgRT.clear().setVisible(false);
       this.wireDmgSig = '';
       return;
     }
@@ -736,7 +737,8 @@ export class EntityLayer {
     g.clear();
     // drawn in world px, then baked into the texture (which starts at the lawn's corner)
     const bake = () => {
-      this.wireDmgRT.clear();
+      // (an empty one still costs a screenful to draw)
+      this.wireDmgRT.clear().setVisible(!!sig);
       if (sig) this.wireDmgRT.draw(g, -LAWN_ORIGIN * WIRE_DMG_RES, -LAWN_ORIGIN * WIRE_DMG_RES);
     };
     // the four arms: N E S W as unit vectors

@@ -1099,7 +1099,7 @@ export class WorldScene extends Phaser.Scene {
     if (session.practice.value) this.tickPractice(time);
     if (this.raid) {
       const events = this.raid.update(delta);
-      if (events.length) this.fx.consume(events, time);
+      if (events.length && !this.whyShow) this.fx.consume(events, time);
       soundForEvents(events, this.raid.sim);
       if (events.some((e) => e.type === 'wireBroken')) this.findCutOff();
       for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
@@ -1510,10 +1510,12 @@ export class WorldScene extends Phaser.Scene {
   private whyOn(on: boolean): void {
     this.whyShow?.destroy();
     this.whyShow = null;
+    this.zombies.hide(false);
     session.showingWhy.set(false);
     const r = this.raid;
     if (!on || !r || session.phase.value !== 'result') return;
     this.whyShow = new WhyShow(this, r.wrong(), session.store.current, this.entities.placedParts);
+    this.zombies.hide(true);
     session.showingWhy.set(true);
     const f = this.whyShow.frame;
     const v = this.frameView(f);

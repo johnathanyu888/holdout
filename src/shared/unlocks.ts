@@ -26,11 +26,32 @@ export const waveAt = (level: number): number => WAVES[Math.max(0, Math.min(MAX_
 export function zombiesAt(zombies: readonly ZombieGroupSpec[], level: number): ZombieGroupSpec[] {
   if (level >= MAX_LEVEL) return zombies.map((z) => ({ ...z }));
   const k = waveAt(level);
-  return zombies.flatMap((z, i) => {
+  const out = zombies.flatMap((z, i) => {
     if (i > 1 && level < 2) return [];
     return [{ ...z, count: Math.max(1, Math.round(z.count * k)) }];
   });
+  // (on the first nights only a couple can do anything special: the rest just walk)
+  const cap = SPECIALS[level];
+  if (cap === undefined) return out;
+  let left = cap;
+  let walk = 0;
+  for (const z of out) {
+    if (z.type === 'shambler') continue;
+    const keep = Math.min(z.count, left);
+    walk += z.count - keep;
+    z.count = keep;
+    left -= keep;
+  }
+  const kept = out.filter((z) => z.count > 0);
+  if (!walk) return kept;
+  const plain = kept.find((z) => z.type === 'shambler');
+  if (plain) plain.count += walk;
+  else kept.unshift({ ...(out[0] as ZombieGroupSpec), type: 'shambler', count: walk });
+  return kept;
 }
+
+/** How many with an ability come on a night, at the first levels (by level). */
+const SPECIALS: readonly number[] = [2, 3];
 
 // ---- the draft: power, what kills, a backup ----------------------------------------------
 

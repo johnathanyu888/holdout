@@ -384,8 +384,9 @@ class MockApi implements ApiClient {
     const b = (await this.boss()) as Boss;
     if (!this.me.won) return { ok: false, reason: 'Hold tonight first.' };
     if (b.given) return { ok: false, reason: "You've added yours tonight." };
-    if (!bossSpot(b.parts, x, y, type)) return { ok: false, reason: 'Something else is there. Pick another tile.' };
-    local.save('boss', [...(local.load<unknown[]>('boss') ?? []), { week: weekOf(night), night, x, y, type }]);
+    const there = b.parts.find((q) => q.x === x && q.y === y);
+    if (!bossSpot(b.parts, x, y, there ? there.type : type)) return { ok: false, reason: "That can't go there." };
+    local.save('boss', [...(local.load<unknown[]>('boss') ?? []), { week: weekOf(night), night, x, y, type: there ? there.type : type }]);
     return { ok: true, boss: (await this.boss()) as Boss };
   }
 

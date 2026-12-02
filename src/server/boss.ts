@@ -1,6 +1,6 @@
 // The week's boss, kept: the field everyone adds to, who has, and what came of it (see shared/boss.ts).
 
-import { type BossPart, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, isRaidNight, raidNight, weekOf } from '../shared/boss';
+import { type BossPart, bossBoostable, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, isRaidNight, raidNight, weekOf } from '../shared/boss';
 import { nightNumber } from '../shared/demo/days';
 import type { Boss, BossGive, BossRaid, BossTile } from '../shared/types/api';
 import { type Player, type Store, standing, userKey } from './nights';
@@ -68,16 +68,19 @@ export async function giveBoss(db: Store, who: Player, raw: unknown, now: number
   if (!Number.isInteger(x) || !Number.isInteger(y) || typeof type !== 'string' || !isBossPart(type)) return no("That can't go there.");
   const me = await standing(db, who.id, now);
   if (!me.won) return no('Hold tonight first.');
-  if (!bossPartOpen(type, me.level)) return no("You haven't found that part yet.");
   const parts = await field(db, week);
-  if (!bossSpot(parts, x as number, y as number, type)) return no("Something else is there. Pick another tile.");
+  // (on a tile that's taken, it's that part made stronger, whatever it is)
+  const there = parts.find((p) => p.x === x && p.y === y);
+  if (there && !bossBoostable(there)) return no("That one's as strong as it gets.");
+  if (!there && !bossPartOpen(type, me.level)) return no("You haven't found that part yet.");
+  if (!bossSpot(parts, x as number, y as number, there ? there.type : type)) return no("That can't go there.");
   if ((await db.hSetNX(gaveKey(week), `${who.id}:${night}`, `${x},${y}`)) !== 1) return no("You've added yours tonight.");
   const k = `${x},${y}`;
   // (two at once on one tile: the second only counts if it's the same)
   const first = await db.hSetNX(atKey(week), k, JSON.stringify({ t: type, n: 1, by: who.name }));
   if (first !== 1) {
     const was = JSON.parse((await db.hGet(atKey(week), k)) ?? 'null') as { t: string; n: number; by: string } | null;
-    if (!was || was.t !== type) {
+    if (!was) {
       await db.hDel(gaveKey(week), [`${who.id}:${night}`]);
       return no('Someone else just took that tile.');
     }
