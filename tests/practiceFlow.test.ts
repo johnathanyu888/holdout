@@ -48,12 +48,18 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   }
   expect(session.practice.value).toBe('limit');
   expect(powerPreview(session.day, session.store.current).loaded).not.toContain(4);
-  expect(session.coach.value?.step.text).toContain('fourth saw is off');
+  expect(session.coach.value?.step.text).toContain('open its detail card');
   world.applyTool();
   world.input.onTap({ tile: { x: 0, y: 0 } });
   expect(session.practice.value).toBe('limit');
   world.input.onTap({ tile: PRACTICE_SAW });
-  expect(session.practice.value).toBe('lever');
+  expect(session.practice.value).toBe('card-power');
+  expect(session.selected.value).toEqual(PRACTICE_SAW);
+  for (const card of ['card-power', 'card-info', 'card-demo'] as const) {
+    session.practice.set(card); world.tickPractice();
+    expect(session.coach.value?.step.target).toBeTruthy();
+  }
+  session.selected.set(null); session.practice.set('lever'); world.tickPractice();
   const lever = placePart(session.day, session.store.current, 'latch', PRACTICE_LEVER.x, PRACTICE_LEVER.y);
   if (!lever.ok) throw new Error(lever.reason);
   session.store.load(lever.c);
@@ -61,11 +67,14 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.practice.value).toBe('flip');
   world.applyTool();
   world.input.onTap({ tile: PRACTICE_LEVER });
-  expect(session.practice.value).toBe('powered');
+  expect(session.practice.value).toBe('flip');
+  expect(session.selected.value).toEqual(PRACTICE_LEVER);
+  session.store.load({ ...session.store.current, parts: session.store.current.parts.map(p => p.type === 'latch' ? { ...p, config: { on: 1 } } : p) });
+  world.camera.set = vi.fn();
+  world.tickPractice();
   expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(4);
-  world.applyTool();
-  world.input.onTap({ tile: PRACTICE_SAW });
   expect(session.practice.value).toBe('house');
+  expect(session.placingHouse.value).toBe(true);
   const house = placeHouse(session.day, session.store.current, PRACTICE_HOUSE.x, PRACTICE_HOUSE.y);
   if (!house.ok) throw new Error(house.reason);
   session.store.load(house.c);

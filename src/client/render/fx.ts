@@ -47,6 +47,7 @@ export class FxLayer {
     private readonly scene: Phaser.Scene,
     private readonly zombies: ZombieLayer,
     private readonly entities: EntityLayer,
+    private readonly freezeHeld: () => boolean = () => false,
   ) {
     this.makeBloodTextures();
     this.makeSkullTexture();
@@ -564,7 +565,6 @@ export class FxLayer {
     const outerR = R * (SPELLS.freeze.chillRadius / SPELLS.freeze.radius);
     const chill = this.scene.add.circle(wx, wy, outerR, 0xbfeeff, 0).setStrokeStyle(2, 0xdff8ff, 0.55).setDepth(d - 1).setScale(0.3);
     this.scene.tweens.add({ targets: chill, scale: 1, fillAlpha: 0.12, duration: 620, ease: 'Cubic.easeOut' });
-    this.scene.tweens.add({ targets: chill, alpha: 0, delay: HOLD, duration: 420, onComplete: () => chill.destroy() });
     // the ice sheet, frosting in
     const sheet = this.scene.add.circle(wx, wy, R, 0xcff6ff, 0.0).setDepth(d).setScale(0.2);
     this.scene.tweens.add({ targets: sheet, scale: 1, fillAlpha: 0.32, duration: 420, ease: 'Cubic.easeOut' });
@@ -615,7 +615,9 @@ export class FxLayer {
       this.scene.tweens.add({ targets: glint, scale: 1, alpha: 0.2, yoyo: true, repeat: 2, delay: 200 + Math.random() * 1500, duration: 300 });
     }
     // the thaw: the ice splinters into shards and melts away
-    this.scene.time.delayedCall(HOLD, () => {
+    const thaw = () => {
+      if (this.freezeHeld()) { this.scene.time.delayedCall(100, thaw); return; }
+      this.scene.tweens.add({ targets: chill, alpha: 0, duration: 420, onComplete: () => chill.destroy() });
       ticker.remove();
       for (let i = 0; i < 14; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -646,7 +648,8 @@ export class FxLayer {
         },
       });
       sfx.play('wireSnap');
-    });
+    };
+    this.scene.time.delayedCall(HOLD, thaw);
   }
 
   /** A combo's name pops up over the zombie, gold, and floats away. */

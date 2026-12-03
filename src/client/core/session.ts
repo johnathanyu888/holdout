@@ -531,7 +531,7 @@ function createSession() {
     /** Parts given on top of the kit (the lesson's plate and saw). */
     kitBonus,
     /** The first-night guide: its current step and (for a lawn tile) where it is on screen. */
-    coach: new Obs<{ step: CoachStep; at: { x: number; y: number } | null } | null>(null),
+    coach: new Obs<{ step: CoachStep; at: { x: number; y: number; size?: number } | null } | null>(null),
     /** The opening's caption line, if one is showing. */
     caption: new Obs<string | null>(null),
     /** Fight was pressed early: the clock is racing to zero before the raid starts. */

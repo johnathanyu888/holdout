@@ -84,7 +84,7 @@ export function App() {
       {phase === 'opening' && <MapIntro />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && !practice && <Tray />}
-      {phase === 'build' && !practice && <HousePrompt />}
+      {phase === 'build' && (!practice || practice === 'house') && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
       {phase === 'raid' && !session.watching.value && <RaidActions />}
       {phase === 'raid' && session.watching.value && (
@@ -95,7 +95,7 @@ export function App() {
       )}
       {phase === 'raid' && !practice && <Sighting />}
       <ReplayBars />
-      {(phase === 'build' || phase === 'raid') && !practice && <Inspector />}
+      {(phase === 'build' || phase === 'raid') && (!practice || practice.startsWith('card-') || practice === 'flip') && <Inspector />}
       {phase === 'build' && !practice && <InletCard />}
       {phase === 'build' && !practice && <RockCard />}
       {phase === 'build' && !practice && <CardHint />}
@@ -111,7 +111,8 @@ export function App() {
       {sharing && <ShareResult />}
       {boardOpen && <Leaderboard />}
       {partsOpen && <Parts />}
-      {phase === 'build' && practice === 'fight' && <div class="tray-wrap"><div class="fight-dock"><div class="fight-steps two"><FightButton /></div></div></div>}
+      {practice && phase !== 'opening' && phase !== 'result' && <TutorialFocus />}
+      {phase === 'build' && practice === 'fight' && <div class="tray-wrap tutorial-fight"><div class="fight-dock"><div class="fight-steps two"><FightButton /></div></div></div>}
       <StreakLost />
       {streetOpen && <Street />}
       {bossOpen && <BossBuild />}
@@ -1606,6 +1607,33 @@ function CoachSay(p: { x: number; text: string }) {
  * The first-night guide's finger: it bobs over the hotbar slot to tap next, or
  * over the lawn tile to place on, with a short line saying what to do.
  */
+function TutorialFocus() {
+  const coach = useObs(session.coach);
+  const practice = useObs(session.practice);
+  const tool = useObs(session.tool);
+  const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    const track = () => {
+      const el = coach?.step.target ? document.querySelector(coach.step.target) : null;
+      const r = el?.getBoundingClientRect();
+      const at = coach?.at;
+      const size = at?.size ?? 64;
+      const next = r ? { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 } : at ? { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size } : null;
+      setRect(old => old?.x === next?.x && old?.y === next?.y && old?.w === next?.w && old?.h === next?.h ? old : next);
+      raf = requestAnimationFrame(track);
+    };
+    track();
+    return () => cancelAnimationFrame(raf);
+  }, [coach]);
+  if (!rect) return null;
+  const placing = practice === 'inlet' || practice === 'lever' || practice === 'house';
+  return <>
+    <div class="tutorial-focus" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} aria-hidden="true" />
+    {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: rect.x + rect.w / 2, top: rect.y + rect.h / 2, width: rect.w, height: rect.h }} aria-hidden="true"><i /><i /></div>}
+  </>;
+}
+
 function CoachFinger() {
   const coach = useObs(session.coach);
   const [slotAt, setSlotAt] = useState<{ x: number; y: number } | null>(null);
@@ -1656,7 +1684,7 @@ function CoachFinger() {
     );
   if (!coach.step.slot && !coach.step.tile && !coach.step.target)
     return (
-      <div class="coach-banner" key={coach.step.id} aria-live="polite">
+      <div class={`coach-banner ${session.practice.value === 'charge-wait' ? 'tutorial-quiet' : ''}`} key={coach.step.id} aria-live="polite">
         {coach.step.text}
       </div>
     );
@@ -1738,6 +1766,7 @@ function RockCard() {
  * the screen), centred on it and kept on screen. Only for a selected placed part.
  */
 function Inspector() {
+  const practice = useObs(session.practice);
   const sel = useObs(session.selected);
   const anchor = useObs(session.selAnchor);
   const c = useObs(session.store.contraption);
@@ -1842,7 +1871,12 @@ function Inspector() {
         </div>
         {!session.simple && strength !== null && def.kind !== 'trigger' && !def.sensorOnly && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
         <div class="insp-sub">{(type === 'delay' && blink ? BLINK_INFO : PART_INFO[type]) ?? ''}</div>
-        {!raidPhase && <PartLive type={type} />}
+        {!raidPhase && <div data-tutorial="demo"><PartLive type={type} /></div>}
+        {practice?.startsWith('card-') && <button class="small-btn tutorial-card-next" onClick={() => {
+          if (practice === 'card-power') session.practice.set('card-info');
+          else if (practice === 'card-info') session.practice.set('card-demo');
+          else { session.selected.set(null); session.practice.set('lever'); }
+        }}>Next</button>}
         {raidPhase && dur && wearLeft !== null && !session.simple && (
           <span class="dur">
             {`${wearLeft}/${dur}`}
@@ -2165,7 +2199,7 @@ function Won({ r }: { r: RaidResult }) {
   const own = demo && !seen && !target && !practice;
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
   return (
-    <div class="bf">
+    <div class={`bf ${practice ? 'tutorial-win' : ''}`}>
       {/* (for a win of the player's own, not one they're watching) */}
       <div class="bf-confetti" aria-hidden="true">
         {Array.from({ length: seen ? 0 : 26 }, (_, i) => (

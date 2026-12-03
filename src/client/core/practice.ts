@@ -5,14 +5,14 @@ import type { DayConfig } from '@shared/types/day';
 import type { SpawnEntry } from '@shared/sim';
 import type { Standing } from '@shared/types/api';
 
-export type PracticeStep = 'intro' | 'inlet' | 'limit' | 'lever' | 'flip' | 'powered' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'won';
+export type PracticeStep = 'intro' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'won';
 
 /** A separate, tiny first night. The real nightly challenge never supplies its map or kit. */
 export const practiceDay = (): DayConfig => ({
   ...structuredClone(demoDay),
   id: 'first-night',
   scene: 'meadow',
-  mutationName: 'Learn to Hold Out',
+  mutationName: 'Tutorial',
   mutationBlurb: 'Power your traps, then defend your house.',
   mutation: undefined,
   quirk: undefined,
@@ -59,7 +59,7 @@ export const practiceBuild = (): Contraption => ({
 });
 
 /** Two groups of three use the normal forest walk-in from the west edge. */
-export const PRACTICE_SCHEDULE: SpawnEntry[] = [10, 13, 16, 50, 53, 56].map(step => ({ step, x: 0, y: 8, type: 'shambler' }));
+export const PRACTICE_SCHEDULE: SpawnEntry[] = [10, 20, 30, 65, 75, 85].map((step, i) => ({ step, x: 0, y: 7 + i % 3, type: 'shambler' }));
 
 export const tutorialKey = (name: string | null | undefined): string => `tutorial-done:${name?.toLowerCase() ?? 'anonymous'}`;
 

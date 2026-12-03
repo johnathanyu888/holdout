@@ -26,6 +26,17 @@ export class CameraController {
   private punchT0 = 0;
   private punchNow = 0;
   private lastNow = 0;
+  private guideUntil = 0;
+  private guideView: View | null = null;
+
+  /** Allow exploration, then smoothly return to the tutorial's current framing. */
+  guide(v: View, now: number, interacting: boolean): void {
+    if (interacting) this.guideUntil = now + 1400;
+    if (now < this.guideUntil) return;
+    const changed = !this.guideView || Math.abs(v.cx - this.guideView.cx) > 1 || Math.abs(v.cy - this.guideView.cy) > 1 || Math.abs(v.zoom - this.guideView.zoom) > 0.01;
+    const drift = !this.anim && (Math.abs(this.view.cx - v.cx) > 2 || Math.abs(this.view.cy - v.cy) > 2 || Math.abs(this.view.zoom - v.zoom) > 0.01);
+    if (changed || drift) { this.guideView = { ...v }; this.easeTo(v, now, 850); }
+  }
 
   constructor(
     private readonly cam: Phaser.Cameras.Scene2D.Camera,
@@ -137,6 +148,7 @@ export class CameraController {
   }
 
   set(v: View): void {
+    this.guideUntil = this.lastNow + 1400;
     this.anim = null;
     this.view = clampView(v, this.screen);
     this.fitted = false;
