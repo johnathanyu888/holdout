@@ -86,7 +86,7 @@ export function App() {
       {phase === 'build' && !placing && !practice && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
-      {phase === 'raid' && !session.watching.value && !practice && <RaidActions />}
+      {phase === 'raid' && !session.watching.value && <RaidActions />}
       {phase === 'raid' && session.watching.value && (
         <button class="watch-back" onClick={() => session.actions.home()}>
           <IconHome />
@@ -279,9 +279,9 @@ function TopBar() {
             <IconHome />
           </IconBtn>
         )}
-        <IconBtn title="Hand: drags always pan (H)" active={hand} onClick={() => session.handMode.set(!hand)}>
+        {!practiceOn && <IconBtn title="Hand: drags always pan (H)" active={hand} onClick={() => session.handMode.set(!hand)}>
           <IconHand />
-        </IconBtn>
+        </IconBtn>}
         <IconBtn title="Zoom out (-)" onClick={() => session.actions.zoomBy(0.8)}>
           <IconMinus />
         </IconBtn>
@@ -570,7 +570,6 @@ function Briefing() {
           )}
         </div>
           <NightButton />
-          <TutorialButton />
         </div>
       )}
     </div>
@@ -1034,23 +1033,6 @@ function NightButton(p: { plain?: boolean }) {
       <span class="vet-star">★</span>
       <span class="vet-demo">Demo:</span>
       Try another night
-    </button>
-  );
-}
-
-/** The local build's way back into the tutorial: the page again, as someone new (?fresh, see BootScene). */
-function TutorialButton() {
-  if (!import.meta.env.DEV || session.mode !== 'demo') return null; // (for testing: not in the game)
-  const go = () => {
-    const q = new URLSearchParams(location.search);
-    q.set('fresh', '1');
-    location.search = q.toString();
-  };
-  return (
-    <button class="veteran night-btn plain" onClick={go}>
-      <span class="vet-star">★</span>
-      <span class="vet-demo">Demo:</span>
-      Play the tutorial
     </button>
   );
 }
@@ -2074,15 +2056,19 @@ function RaidActions() {
   const r = useObs(session.raid);
   const aim = useObs(session.raidAim);
   const replaying = useObs(session.replaying);
+  const practice = useObs(session.practice);
   if (!r || replaying) return null;
-  const toggle = (a: 'lightning' | 'freeze' | 'overcharge') => session.raidAim.set(aim === a ? null : a);
+  const toggle = (a: 'lightning' | 'freeze' | 'overcharge') => {
+    if (practice && practice !== a) return;
+    session.raidAim.set(aim === a ? null : a);
+  };
   const coolPct = Math.round((r.overCool / 150) * 100);
   const HINT = { lightning: 'Tap a tile: lightning strikes there', freeze: 'Tap a tile: frozen solid in the middle, slowed around it', overcharge: 'Tap one of your traps: double damage for 3s' };
   return (
     <div class="raid-actions">
       {aim && <div class="aim-hint">{HINT[aim]}</div>}
       <div class="ra-row">
-        <button class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0} onClick={() => toggle('lightning')}>
+        <button class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''} ${practice === 'lightning' ? 'practice-next' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>
           </span>
@@ -2091,7 +2077,7 @@ function RaidActions() {
             <small>{r.spells.lightning > 0 ? '1 left tonight' : 'used'}</small>
           </span>
         </button>
-        <button class={`ra2 ra-freeze ${aim === 'freeze' ? 'on' : ''}`} disabled={r.spells.freeze <= 0} onClick={() => toggle('freeze')}>
+        <button class={`ra2 ra-freeze ${aim === 'freeze' ? 'on' : ''} ${practice === 'freeze' ? 'practice-next' : ''}`} disabled={r.spells.freeze <= 0 || !!practice && practice !== 'freeze'} onClick={() => toggle('freeze')}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 V22 M3.5 7 L20.5 17 M20.5 7 L3.5 17 M9 3.5 L12 6 L15 3.5 M9 20.5 L12 18 L15 20.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" /></svg>
           </span>
@@ -2100,7 +2086,7 @@ function RaidActions() {
             <small>{r.spells.freeze > 0 ? '1 left tonight' : 'used'}</small>
           </span>
         </button>
-        <button class={`ra2 ra-over ${aim === 'overcharge' ? 'on' : ''}`} disabled={r.overCool > 0} onClick={() => toggle('overcharge')} style={{ '--cool': `${100 - coolPct}%` }}>
+        <button class={`ra2 ra-over ${aim === 'overcharge' ? 'on' : ''} ${practice === 'overcharge' ? 'practice-next' : ''}`} disabled={r.overCool > 0 || !!practice && practice !== 'overcharge'} onClick={() => toggle('overcharge')} style={{ '--cool': `${100 - coolPct}%` }}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L14 9 H20 L15 13 L17 20 L12 16 L7 20 L9 13 L4 9 H10 Z" fill="currentColor" /></svg>
           </span>
@@ -2164,12 +2150,13 @@ const tonight = (label: string) => (
 const homeLabel = () => (session.left?.result ? 'Back to my win' : 'Back to tonight');
 
 function Won({ r }: { r: RaidResult }) {
+  const practice = useObs(session.practice) === 'won';
   const seen = session.watching.value;
   const target = session.challenge.value;
   const goal = target && r.run ? targetOf(target.result.size, isImproved(r.run.build, target.run.build)) : 0;
   const beat = !!target && r.size !== undefined && r.size <= goal;
   const demo = session.mode === 'demo';
-  const own = demo && !seen && !target;
+  const own = demo && !seen && !target && !practice;
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
   return (
     <div class="bf">
@@ -2181,7 +2168,7 @@ function Won({ r }: { r: RaidResult }) {
       </div>
       <div class="bf-top">
         <div class="eyebrow">
-          NIGHT {session.night} {seen ? 'WON' : 'SURVIVED'}
+          {practice ? 'FIRST NIGHT SURVIVED' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
         </div>
         <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
         {demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size, r.run.level))}
@@ -2220,7 +2207,11 @@ function Won({ r }: { r: RaidResult }) {
             </div>
           )}
         </div>
-        {session.mode === 'sandbox' ? (
+        {practice ? (
+          <button class="big-btn" onClick={() => session.actions.finishPractice()}>
+            Try tonight
+          </button>
+        ) : session.mode === 'sandbox' ? (
           <button class="big-btn" onClick={() => session.actions.backToBuild()}>
             Back to building
           </button>
@@ -2248,7 +2239,7 @@ function Won({ r }: { r: RaidResult }) {
         )}
         {own && !session.trial && <WonFoot />}
         {own && !session.trial && <Week />}
-        {!seen && <NightButton plain />}
+        {!seen && !practice && <NightButton plain />}
       </div>
     </div>
   );
@@ -2655,22 +2646,33 @@ function Leaderboard() {
   );
 }
 
-/** A player's first minute: place, wire, flip, watch. */
+/** The guided first night: one required action at a time, with no time pressure. */
 function Practice() {
   const state = useObs(session.practice);
   const at = useObs(session.practiceAt);
-  if (!state) return null;
+  const aim = useObs(session.raidAim);
+  if (!state || state === 'won') return null;
+  const ability = state === 'freeze' || state === 'lightning' || state === 'overcharge';
+  const lines = {
+    trap: 'Place the saw on the glowing square.',
+    wire: 'Connect the saws to the lever with wire.',
+    flip: 'Tap the glowing lever to power your circuit.',
+    fight: 'Your circuit has power. Press Fight!',
+    freeze: aim === 'freeze' ? 'Tap the glowing zombie to freeze it.' : 'Choose Freeze below. Stop a zombie in its tracks!',
+    lightning: aim === 'lightning' ? 'Tap the frozen zombie to strike it.' : 'Choose Lightning below. Zap the frozen zombie!',
+    overcharge: aim === 'overcharge' ? 'Tap the glowing saw to double its damage.' : 'Choose Overcharge below. Give your saw a boost!',
+    watch: 'Great work! Watch your circuit stop the last zombie.',
+  };
+  const step = ['trap', 'wire', 'flip', 'fight', 'freeze', 'lightning', 'overcharge', 'watch'].indexOf(state);
   return (
     <>
-      {(state === 'flip' || state === 'on') && (
-        <div class="coach-banner practice-say" key={state} role="status">
-          {state === 'flip' ? 'Now tap the lever: power on!' : 'Trap, wire, power. Now build your own'}
-        </div>
-      )}
-      {state === 'flip' && at && <i class="practice-ring" style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-hidden="true" />}
-      <button class="coach-skip" onClick={() => session.actions.skipPractice()}>
-        Skip
-      </button>
+      <div class="practice-guide" role="status" aria-live="polite">
+        <div class="practice-progress" aria-label={`Step ${step + 1} of 8`}>{Array.from({ length: 8 }, (_, i) => <i class={i <= step ? 'done' : ''} key={i} />)}</div>
+        <b>{lines[state]}</b>
+        {ability && <small>The fight waits for you.</small>}
+      </div>
+      {(state === 'flip' || ability && aim === state) && at && <i class="practice-ring" style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-hidden="true" />}
+      {state === 'fight' && <div class="practice-fight"><button class="big-btn practice-next" onClick={() => session.actions.startRaid()}><IconPlay /> Fight</button></div>}
     </>
   );
 }

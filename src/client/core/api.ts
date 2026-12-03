@@ -13,6 +13,7 @@ export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string
 export interface ApiClient {
   readonly mode: ApiMode;
   init(): Promise<InitResponse>;
+  completeTutorial(): Promise<void>;
   /** Tells the server a raid began, or ended (null: it couldn't be told). */
   run(r: RunRequest): Promise<RunResponse | null>;
   /** Posts a won night in the results thread (with the player's note), and saves the raid to watch. */
@@ -58,6 +59,11 @@ const LOST = "Couldn't reach Reddit. Try again in a moment.";
 
 class RedditApi implements ApiClient {
   readonly mode = 'reddit' as const;
+
+  async completeTutorial(): Promise<void> {
+    const res = await postJson('/api/tutorial/complete', {});
+    if (!res.ok) throw new Error(`Saving tutorial completion: ${res.status}`);
+  }
 
   async init(): Promise<InitResponse> {
     return getJson<InitResponse>('/api/init');
@@ -223,6 +229,11 @@ class RedditApi implements ApiClient {
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
+
+  async completeTutorial(): Promise<void> {
+    this.me = { ...this.me, tutorialDone: true };
+    this.keep();
+  }
   private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, got: 0, bit: 0, seen: 0, lost: 0, ...MockApi.kept() };
   private win(): Run | null {
     const w = local.load<Run>('win');

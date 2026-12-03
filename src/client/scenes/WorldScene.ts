@@ -45,13 +45,12 @@ import { hotbarTools } from '../ui/slots';
 import { workingFixtures } from '@shared/build/fixtures';
 import { buildSize } from '@shared/build/generate';
 import type { SpawnEntry } from '@shared/sim';
-import { type Starter, starter } from '@shared/build/starter';
 import { playerDay } from '@shared/run';
 import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_PICKS, practiceDay } from '../core/practice';
+import { PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, practiceBuild } from '../core/practice';
 
 /** How long the raid's opening zoom-out takes (ms). */
 const RAID_ZOOM_MS = 2200;
@@ -203,7 +202,7 @@ export class WorldScene extends Phaser.Scene {
       beat: (s, improve) => this.beat(s, improve),
       home: () => this.home(),
       showWhy: (on) => this.whyOn(on),
-      skipPractice: () => this.endPractice(),
+      finishPractice: () => this.endPractice(),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -310,6 +309,9 @@ export class WorldScene extends Phaser.Scene {
       session.phase.set('build');
       session.clock.stop();
       this.intro();
+    } else if (session.practice.value) {
+      this.intro();
+      this.beginPractice();
     } else if (session.watching.value) {
       // someone's raid: straight into it
       this.intro();
@@ -362,39 +364,31 @@ export class WorldScene extends Phaser.Scene {
     this.openingTimers = [];
     session.caption.set(null);
     this.camera.fitSmooth(this.time.now, 700);
-    if (session.rookie && this.beginPractice()) return;
     // (won already: that's what they come back to)
     session.phase.set(session.returning && session.bringBack() ? 'result' : 'briefing');
   }
 
   // ---- the practice -------------------------------------------------------------
 
-  private first: Starter | null = null;
-  private practiceEnds: number | null = null;
-
-  /** A player's first minute: they place the saw, lay its wire and flip its lever, and three shamblers find out. */
-  private beginPractice(): boolean {
-    const day = practiceDay(session.baseDay);
-    this.first = starter(day);
-    if (!this.first) return false;
-    session.setLevel(0, 0);
-    session.draftPicks.set([...PRACTICE_PICKS]);
-    const { build, saw } = this.first;
-    session.store.load({ ...structuredClone(build), parts: build.parts.filter((p) => p.x !== saw.x || p.y !== saw.y), wires: [] });
+  /** A fixed grass field, with no clock pressure or draft to get in the way. */
+  private beginPractice(): void {
+    const build = practiceBuild();
+    session.store.load({ ...build, parts: build.parts.filter(p => p.id !== 1), wires: [] });
+    session.handMode.set(false);
+    session.clock.stop();
     session.practice.set('trap');
     session.phase.set('build');
     session.tool.set('part:saw_blade');
-    return true;
   }
 
   /** Each frame of it: what's done so far decides what's asked for. */
-  private tickPractice(time: number): void {
-    const first = this.first;
+  private tickPractice(): void {
     const state = session.practice.value;
-    if (!first || !state) return;
+    if (!state || state === 'won') return;
+    const build = practiceBuild();
     const c = session.store.current;
-    const wire = first.build.wires.find((w) => !c.wires.some((q) => q.x === w.x && q.y === w.y));
-    if (state === 'trap' && c.parts.some((p) => p.x === first.saw.x && p.y === first.saw.y)) {
+    const wire = build.wires.find(w => !c.wires.some(q => q.x === w.x && q.y === w.y));
+    if (state === 'trap' && c.parts.some(p => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y)) {
       session.practice.set('wire');
       session.tool.set('wire');
     } else if (state === 'wire' && !wire) {
@@ -403,7 +397,7 @@ export class WorldScene extends Phaser.Scene {
     }
     // the tile to do it on, and where it is on screen
     const now = session.practice.value;
-    const tile = now === 'trap' ? first.saw : now === 'wire' ? (wire ?? null) : null;
+    const tile = now === 'trap' ? PRACTICE_SAW : now === 'wire' ? (wire ?? null) : null;
     if (now === 'trap' && session.tool.value !== 'part:saw_blade') session.tool.set('part:saw_blade');
     if (now === 'wire' && session.tool.value !== 'wire') session.tool.set('wire');
     const on = (t: { x: number; y: number }) => {
@@ -417,38 +411,50 @@ export class WorldScene extends Phaser.Scene {
       if (!cur || cur.at?.x !== at.x || cur.at?.y !== at.y || cur.step.tile?.x !== tile.x || cur.step.tile?.y !== tile.y)
         session.coach.set({ step: { id: now === 'trap' ? 'placeTrap' : 'connect', text: now === 'trap' ? 'Place a saw here' : 'Wire carries power: lay it here', tile }, at });
     } else if (cur) session.coach.set(null);
-    const lever = on(first.lever);
+    const target = this.practiceTarget();
+    const at = target ? on(target) : null;
     const was = session.practiceAt.value;
-    if (!was || was.x !== lever.x || was.y !== lever.y) session.practiceAt.set(lever);
-    if (this.raid?.done) {
-      this.practiceEnds ??= time + 1900;
-      if (time >= this.practiceEnds) this.endPractice();
+    if (was?.x !== at?.x || was?.y !== at?.y) session.practiceAt.set(at);
+    // Let the first shambler appear, then wait safely for the player's spell.
+    if (now === 'freeze' && this.raid && this.raid.sim.tick >= 3 && !this.raid.sim.commands.length) this.raid.paused = true;
+  }
+
+  private practiceTarget(): Tile | null {
+    const state = session.practice.value;
+    if (state === 'flip') return PRACTICE_LEVER;
+    if (state === 'overcharge') return PRACTICE_SAW;
+    if (state === 'freeze' || state === 'lightning') {
+      const z = this.raid?.sim.zombies.find(z => !z.dead);
+      return z ? { x: Math.floor(z.x), y: Math.floor(z.y) } : null;
+    }
+    return null;
+  }
+
+  /** Advance only after the simulation actually accepts the highlighted ability. */
+  private practiceSpells(events: SimEvent[]): void {
+    const raid = this.raid;
+    if (!raid) return;
+    for (const e of events) {
+      if (e.type !== 'spell' || e.kind !== session.practice.value) continue;
+      const next = e.kind === 'freeze' ? 'lightning' : e.kind === 'lightning' ? 'overcharge' : 'watch';
+      session.practice.set(next);
+      raid.paused = next !== 'watch';
+      raid.speed = next === 'watch' ? 2 : 1;
+      this.publishRaid();
     }
   }
 
   private flipPractice(): void {
-    const first = this.first;
-    if (session.practice.value !== 'flip' || !first) return;
-    session.store.load({ ...session.store.current, parts: session.store.current.parts.map((p) => (p.id === first.lever.id ? { ...p, config: { on: 1 } } : p)) });
-    session.practice.set('on');
+    if (session.practice.value !== 'flip') return;
+    session.store.load({ ...session.store.current, parts: session.store.current.parts.map(p => p.id === PRACTICE_LEVER.id ? { ...p, config: { on: 1 } } : p) });
+    session.practice.set('fight');
     sfx.play('powerOn');
-    this.beginRaid(false, { day: session.day, schedule: first.schedule });
-    if (this.raid) this.raid.speed = 2;
   }
 
   private endPractice(): void {
-    if (session.practice.value === null) return;
-    this.practiceEnds = null;
-    session.practice.set(null);
+    if (session.practice.value !== 'won') return;
     session.practiceAt.set(null);
-    session.coach.set(null);
-    session.tool.set('select');
-    this.endRaidVisuals();
-    session.store.load({ house: null, parts: [], wires: [], walls: [], nextId: 1 });
-    session.draftPicks.set([]);
-    session.setLevel(session.ownLevel, session.ownGot);
-    this.camera.fitSmooth(this.time.now, 600);
-    session.phase.set('briefing');
+    this.playNight(session.tonight, dayForNight(session.tonight), false);
   }
 
   /** Screen space the HUD covers at the top and bottom, for fitting the lawn. */
@@ -531,6 +537,12 @@ export class WorldScene extends Phaser.Scene {
    */
   private startRaid(): void {
     if (session.phase.value !== 'build') return;
+    if (session.practice.value) {
+      if (session.practice.value !== 'fight') return;
+      session.practice.set('freeze');
+      this.beginRaid(false, { day: session.day, schedule: PRACTICE_SCHEDULE });
+      return;
+    }
     if (!session.store.current.house) return this.askHouse();
     // Nothing on the lawn would do anything: say so once, and let a second press through.
     const now = performance.now();
@@ -746,7 +758,7 @@ export class WorldScene extends Phaser.Scene {
     session.yard.set(null);
     session.duelUp.set(null);
     session.practice.set(null);
-    this.practiceEnds = null;
+    session.practiceAt.set(null);
     session.result.set(null);
     session.picking.set(false);
     session.placingHouse.set(false);
@@ -974,7 +986,7 @@ export class WorldScene extends Phaser.Scene {
         if (session.phase.value === 'raid' && session.raidAim.value && t && !session.watching.value) return this.cast(t);
         // the practice: the lever's the only thing to touch
         if (session.practice.value) {
-          if (t && this.first && Math.abs(t.x - this.first.lever.x) <= 1 && Math.abs(t.y - this.first.lever.y) <= 1) this.flipPractice();
+          if (t && t.x === PRACTICE_LEVER.x && t.y === PRACTICE_LEVER.y) this.flipPractice();
           return;
         }
         // picking the house's tile: nothing else gets selected
@@ -1002,6 +1014,10 @@ export class WorldScene extends Phaser.Scene {
       },
     };
     this.tool = createTool(id, env);
+    if (session.practice.value) {
+      this.router.setTool({ ...this.tool, capturesDrag: false, capturesDragAt: () => false });
+      return;
+    }
     // Double-tap a placed part to turn it (any tool, including right after placing it).
     const base = this.tool;
     // a drag that starts on suggested wire lays wire along it, as the wire tool would
@@ -1101,9 +1117,10 @@ export class WorldScene extends Phaser.Scene {
       else this.askHouse();
     }
 
-    if (session.practice.value) this.tickPractice(time);
+    if (session.practice.value) this.tickPractice();
     if (this.raid) {
       const events = this.raid.update(delta);
+      if (session.practice.value) this.practiceSpells(events);
       if (events.length && !this.whyShow) this.fx.consume(events, time);
       soundForEvents(events, this.raid.sim);
       if (events.some((e) => e.type === 'wireBroken')) this.findCutOff();
@@ -1121,7 +1138,7 @@ export class WorldScene extends Phaser.Scene {
         this.told = this.raid.sim.tick;
         this.publishRaid();
       }
-      if (this.raid.done && phase === 'raid' && !session.practice.value) {
+      if (this.raid.done && phase === 'raid' && (!session.practice.value || session.practice.value === 'watch')) {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
         else {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
@@ -1330,8 +1347,14 @@ export class WorldScene extends Phaser.Scene {
   private cast(t: Tile): void {
     const aim = session.raidAim.value;
     const raid = this.raid;
-    session.raidAim.set(null);
     if (!aim || !raid || raid.done) return;
+    if (session.practice.value) {
+      const target = this.practiceTarget();
+      if (aim !== session.practice.value || raid.sim.commands.length) return;
+      if (!target || t.x !== target.x || t.y !== target.y) return toast('Tap the glowing target');
+      raid.paused = false;
+    }
+    session.raidAim.set(null);
     if (aim === 'overcharge') {
       const p = raid.sim.parts.find((q) => q.x === t.x && q.y === t.y && hasPartDef(q.type) && partDef(q.type).kind === 'action');
       if (!p) return toast('Tap one of your traps to overcharge it');
@@ -1531,6 +1554,18 @@ export class WorldScene extends Phaser.Scene {
   private showResult(): void {
     const r = this.raid;
     if (!r) return;
+    if (session.practice.value === 'watch' && r.sim.outcome === 'won') {
+      session.completePractice();
+      session.result.set({ outcome: 'won', reason: 'cleared', killed: r.sim.stats.killed, spawned: r.sim.stats.spawned, seconds: r.sim.tick / 10, ...(this.victoryShot ? { shot: this.victoryShot } : {}) });
+      this.victoryShot = null;
+      session.practice.set('won');
+      session.practiceAt.set(null);
+      session.danger.set(0);
+      session.phase.set('result');
+      sfx.setAmbience('none');
+      sfx.play('win');
+      return;
+    }
     // (last night's, or anyone's before tonight's been won: back to tonight)
     if (session.watching.value && (session.watchBack || !session.me.value?.won)) {
       // (the boss's: what came of it, once they're back)
@@ -1566,6 +1601,7 @@ export class WorldScene extends Phaser.Scene {
   // ---- keys -------------------------------------------------------------------
 
   private onKey(e: KeyboardEvent): void {
+    if (session.practice.value) return; // the guided night exposes only the next required action
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const ctrl = e.ctrlKey || e.metaKey;

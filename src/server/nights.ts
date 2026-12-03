@@ -65,6 +65,11 @@ export const winKey = (n: number) => `win:${n}`;
 export const boardKey = (n: number) => `board:${n}`;
 const beatKey = (id: string) => `beat:${id}`;
 export const userKey = (id: string) => `user:${id}`;
+
+/** Tutorial progress is separate from nightly attempts, stars and unlocks. */
+export async function completeTutorial(db: Store, userId: string): Promise<void> {
+  await db.hSet(userKey(userId), { tutorial: '1' });
+}
 const runKey = (id: string) => `run:${id}`;
 
 /** Is this the night it is now (or was, a few minutes ago)? */
@@ -106,6 +111,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     tonight: Number(u[`s${night}`] ?? 0),
     tried: first !== undefined,
     fresh: u.played === undefined,
+    tutorialDone: u.tutorial === '1',
     won: u[`w${night}`] !== undefined,
     wins: Number(u.wins ?? 0),
     level: levelIn(u),

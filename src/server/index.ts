@@ -15,6 +15,7 @@ import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
 import { boss, claimBoss, giveBoss } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
+import { completeTutorial } from './nights';
 import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
@@ -34,6 +35,12 @@ async function player(): Promise<Player | null> {
 }
 
 const api = new Hono();
+
+api.post('/tutorial/complete', async (c) => {
+  if (!context.userId) return c.json({ ok: false }, 401);
+  await completeTutorial(db, context.userId);
+  return c.json({ ok: true });
+});
 
 // (which wave tonight is, and last night was: everything below goes by it)
 api.use('*', async (_c, next) => {

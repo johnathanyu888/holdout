@@ -6,6 +6,7 @@ import { local } from '../core/api';
 import { session, setFlag, toast } from '../core/session';
 import { LEAF_KEYS } from '../render/ambient';
 import { WOODS_KEY } from '../render/woods';
+import { needsPractice, practiceDay, tutorialKey } from '../core/practice';
 
 /** Textures drawn in code that depend on the place. */
 const PLACE_TEXTURES = [...LEAF_KEYS, WOODS_KEY];
@@ -55,6 +56,9 @@ export class BootScene extends Phaser.Scene {
     if (!this.opened) {
       // (once: after that it's kept up to date by each raid's answer)
       session.me.set(session.init?.me ?? null);
+      // A previous offline completion still counts here; retry saving it to the account.
+      if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone)
+        void session.api.completeTutorial().catch(error => console.warn('Syncing tutorial completion failed', error));
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);
       if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) session.rookie = true;
@@ -77,6 +81,18 @@ export class BootScene extends Phaser.Scene {
         return;
       }
       if (got) toast(got.reason);
+      const force = import.meta.env.DEV && new URLSearchParams(location.search).has('fresh');
+      if (force || needsPractice(session.me.value, local.load('played'), local.load(tutorialKey(session.init?.userName)))) {
+        if (force) {
+          const url = new URL(location.href);
+          url.searchParams.delete('fresh');
+          history.replaceState(null, '', url);
+        }
+        session.practice.set('trap');
+        session.loadNight(0, practiceDay(), false);
+        this.scene.restart(); // load the grass field before the guided night starts
+        return;
+      }
     }
     this.scene.start('World');
   }

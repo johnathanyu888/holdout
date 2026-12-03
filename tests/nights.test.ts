@@ -20,10 +20,22 @@ import { bossOutcome } from '@shared/boss';
 import { boss, claimBoss, giveBoss } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
+import { completeTutorial } from '../src/server/nights';
 import { type Store, getRun, giveBack, profile, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
 const DAY = 86_400_000;
 const at = (night: number, hours = 12) => FIRST_NIGHT + (night - 1) * DAY + hours * 3_600_000;
+
+it('remembers tutorial completion on the account without spending a nightly try or granting progress', async () => {
+  const db = fakeDb();
+  const before = await standing(db, 'new-player', at(4));
+  expect(before).toMatchObject({ fresh: true, tutorialDone: false, tried: false, won: false, stars: 0, wins: 0 });
+  await completeTutorial(db, 'new-player');
+  await completeTutorial(db, 'new-player');
+  expect(await standing(db, 'new-player', at(4))).toEqual({ ...before, tutorialDone: true });
+  expect(await standing(db, 'another-player', at(4))).toMatchObject({ tutorialDone: false });
+  expect(await standing(db, 'new-player', at(5))).toMatchObject({ tutorialDone: true, fresh: true, tried: false });
+});
 
 /** Redis, in memory. */
 function fakeDb(): Store {

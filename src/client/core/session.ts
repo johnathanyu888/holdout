@@ -22,6 +22,7 @@ import type { DayConfig } from '@shared/types/day';
 import { type ApiClient, createApi, local } from './api';
 import { Obs } from './observable';
 import { PhaseClock } from './phaseClock';
+import { type PracticeStep, tutorialKey } from './practice';
 
 import { BuildStore } from './store';
 
@@ -91,8 +92,8 @@ export interface Actions {
   beat(saved: SavedRun, improve: boolean): void;
   /** Back to the player's own night, where they left it. */
   home(): void;
-  /** Skips the practice. */
-  skipPractice(): void;
+  /** Leaves the completed first night for tonight's challenge. */
+  finishPractice(): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
@@ -271,9 +272,14 @@ function createSession() {
     challenge: new Obs<SavedRun | null>(null),
     /** Never played before: the practice, a shorter draft and a starter circuit. */
     rookie: false,
-    /** The practice: place the saw, lay the wire, flip the lever, then it's running. */
-    practice: new Obs<'trap' | 'wire' | 'flip' | 'on' | null>(null),
-    /** Where the practice's lever is on screen. */
+    /** The guided first night, including its ability prompts and victory. */
+    practice: new Obs<PracticeStep | null>(null),
+    completePractice(): void {
+      local.save(tutorialKey(this.init?.userName), true);
+      if (this.me.value) this.me.set({ ...this.me.value, tutorialDone: true });
+      void this.api.completeTutorial().catch(error => console.warn('Saving tutorial completion failed', error));
+    },
+    /** Where the practice's next target is on screen. */
     practiceAt: new Obs<{ x: number; y: number } | null>(null),
     /** The leaderboard is open. */
     boardOpen: new Obs(false),
@@ -504,7 +510,7 @@ function createSession() {
       beat: noop,
       home: noop,
       showWhy: noop,
-      skipPractice: noop,
+      finishPractice: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,

@@ -54,6 +54,8 @@ export interface Standing {
   tried: boolean;
   /** Never played before. */
   fresh: boolean;
+  /** The first-night tutorial was completed (older clients may omit this). */
+  tutorialDone?: boolean;
   /** Tonight's been won (by any try), so its builds can be watched. */
   won: boolean;
   /** Nights won in all. */
