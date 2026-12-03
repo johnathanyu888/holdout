@@ -11567,7 +11567,8 @@ body {
 @keyframes tutorial-continue-breathe { 0%, 100% { opacity: 0; } 40%, 60% { opacity: 1; } }
 
 #ui .coach-say.tutorial-text, #ui .coach-banner.tutorial-text { animation: tutorial-card-enter 240ms ease-out both; }
-@keyframes tutorial-card-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes tutorial-card-enter { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+#ui .coach-banner.tutorial-text { left: 50%; right: auto; transform: translateX(-50%); width: max-content; box-sizing: border-box; }
 #ui .tutorial-win { padding-top: max(64px, calc(env(safe-area-inset-top) + 48px)); }
 #ui .tutorial-win h1 { margin: 14px 0 24px; }
 #ui .tutorial-win .star-row { margin-top: 12px; }
@@ -11581,4 +11582,12 @@ body {
 #ui .tutorial-score-stars .star-row { display: flex; gap: 7px; }
 #ui .tutorial-score-stars .star-row i { width: 34px; height: 34px; color: #ffd34d; }
 @keyframes tutorial-score-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+#ui .tutorial-reward { position: absolute; inset: 0; z-index: 78; pointer-events: auto; }
+#ui .tutorial-reward canvas { display: block; width: 100%; height: 100%; }
+#ui .tutorial-win.reward-handoff .star-row { visibility: hidden; }
+#ui .tutorial-win.reward-handoff .star-row i { animation: none; }
+#ui .tutorial-win.reward-handoff .bf-top > :not(.star-row) { animation: reward-copy-in 700ms 250ms ease-out both; }
+#ui .tutorial-win.reward-handoff .bf-bottom { animation: reward-copy-in 700ms 650ms ease-out both; }
+@keyframes reward-copy-in { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { #ui .tutorial-win.reward-handoff .bf-top > :not(.star-row), #ui .tutorial-win.reward-handoff .bf-bottom { animation: fade-in 100ms both; } }
 @media (max-height: 480px) { #ui .tutorial-score { top: 70px; padding: 10px 14px; gap: 4px; } #ui .tutorial-score > svg { width: 24px; height: 24px; } }

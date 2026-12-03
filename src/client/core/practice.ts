@@ -13,7 +13,19 @@ export interface PracticeScore {
   total: number;
   seconds: number;
   benchmark: number;
+  elapsed: number;
+  pieces: RewardPiece[];
 }
+
+export interface RewardPiece {
+  x: number;
+  y: number;
+  src: string;
+  rotation: number;
+  kind: 'part' | 'wall' | 'wire';
+}
+
+export const PRACTICE_SCORE_TIME = { time: 5300, veteran: 8600, handoff: 12900, end: 14400 } as const;
 
 /** A separate, tiny first night. The real nightly challenge never supplies its map or kit. */
 export const practiceDay = (): DayConfig => ({

@@ -74,6 +74,7 @@ export interface GuideInput {
   /** First-night close-up of the inlet's three trap slots. */
   inletLesson?: boolean;
   inletAge?: number;
+  tutorial?: boolean;
   scoreTile?: Tile | null;
   funnelRun?: Tile[] | null;
 }
@@ -86,6 +87,7 @@ export class GuideLayer {
   private readonly labels: Phaser.GameObjects.Text[] = [];
   private used = 0;
   private readonly links: LinkLayer;
+  private readonly bulbs: Phaser.GameObjects.Image[];
   private paths: { key: string; lines: { x: number; y: number }[][] } | null = null;
 
   constructor(
@@ -96,12 +98,22 @@ export class GuideLayer {
     this.g = scene.add.graphics().setDepth(DEPTH.ghost + 10);
     this.glow = scene.add.graphics().setDepth(DEPTH.wires + 5_900);
     this.links = new LinkLayer(day);
+    const key = 'inlet-round-bulb';
+    if (!scene.textures.exists(key)) {
+      const tex = scene.textures.createCanvas(key, 64, 64)!;
+      const ctx = tex.getContext();
+      ctx.beginPath(); ctx.arc(32, 32, 28, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#0d1116'; ctx.stroke(); tex.refresh();
+    }
+    this.bulbs = Array.from({ length: inletMax(day) }, () => scene.add.image(0, 0, key).setDepth(DEPTH.ghost + 11).setVisible(false));
   }
 
   draw(o: GuideInput): void {
     this.g.clear();
     this.under.clear();
     this.glow.clear();
+    for (const bulb of this.bulbs) bulb.setVisible(false);
     this.used = 0;
     if (o.scoreTile) {
       const p = tileToWorld(o.scoreTile.x, o.scoreTile.y);
@@ -317,17 +329,15 @@ export class GuideLayer {
     }
     for (let i = 0; i < slots; i++) {
       const lit = i < loaded.length;
-      const reveal = lit && age !== undefined && count <= slots && i === loaded.length - 1
-        ? Math.max(0, Math.min(1, (age - 1500) / 800)) : lit ? 1 : 0;
+      const newest = lit && age !== undefined && count <= slots && i === loaded.length - 1;
+      const reveal = newest ? Math.max(0, Math.min(1, (age! - 900) / 300)) * (.65 + .35 * Math.sin(age! / 150) ** 2) : lit ? 1 : 0;
       const bx0 = left + i * (2 * r + gap);
-      g.fillStyle(0x3a4250, 1).fillEllipse(bx0, by0, r * 2, r * 2, 96);
+      this.bulbs[i]?.setPosition(bx0, by0).setDisplaySize(r * 2 * 64 / 56, r * 2 * 64 / 56).setTint(reveal > 0 ? CYAN : 0x3a4250).setAlpha(reveal > 0 ? .35 + reveal * .65 : 1).setVisible(true);
       if (reveal > 0) {
         g.fillStyle(CYAN, .35 * reveal).fillEllipse(bx0, by0, (r + 5) * 2, (r + 5) * 2, 96);
-        g.fillStyle(CYAN, reveal).fillCircle(bx0, by0, r);
         g.fillStyle(0xffffff, .6 * reveal).fillEllipse(bx0 - 1.5, by0 - 1.5, 3.6, 3.6, 64);
       }
       if (o.inletLesson) {
-        g.lineStyle(1, reveal > 0 ? CYAN : 0xb7c4ce, .7).strokeEllipse(bx0, by0, (r + 1) * 2, (r + 1) * 2, 96);
         const trap = o.parts.find(p => p.id === loaded[i]);
         if (trap) this.drawInletLink(trap, i, bx0, by0, CYAN);
       }
@@ -335,9 +345,11 @@ export class GuideLayer {
     if (o.inletLesson && loaded.length === slots) {
       const rejected = o.parts.find(p => hasPartDef(p.type) && partDef(p.type).kind === 'action' && !loaded.includes(p.id));
       if (rejected) {
-        this.drawInletLink(rejected, slots, ic.x + span / 2 + 8, by0, RED);
-        if (age === undefined || age > 2200) {
-          g.lineStyle(3, RED, .75).lineBetween(ic.x - span / 2, by0 + r + 7, ic.x + span / 2, by0 + r + 7);
+        const pulse = .5 + .5 * Math.sin(o.time * 7);
+        for (const tile of [this.day.inlet, rejected]) {
+          const at = tileOrigin(tile.x, tile.y);
+          this.glow.fillStyle(RED, .12 + pulse * .22).fillRoundedRect(at.x - 8, at.y - 8, TILE + 16, TILE + 16, 16);
+          this.glow.lineStyle(3, RED, .3 + pulse * .6).strokeRoundedRect(at.x - 3, at.y - 3, TILE + 6, TILE + 6, 12);
         }
       }
     }
@@ -353,6 +365,7 @@ export class GuideLayer {
       const by = c.y - TILE * 0.36;
       const slot = loaded.indexOf(p.id);
       if (slot >= 0) {
+        if (o.tutorial) continue;
         // Plugged into the inlet: a numbered cyan badge (which of its 3 slots).
         g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, 11);
         g.fillStyle(CYAN, 1).fillCircle(bx, by, 8.5);
@@ -497,6 +510,7 @@ export class GuideLayer {
   }
 
   destroy(): void {
+    for (const bulb of this.bulbs) bulb.destroy();
     this.g.destroy();
     this.under.destroy();
     for (const t of this.labels) t.destroy();

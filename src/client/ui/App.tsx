@@ -1,6 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
+import { TutorialReward } from './TutorialReward';
 import { practiceFunnelRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
@@ -88,7 +89,7 @@ export function App() {
       {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
       {phase === 'raid' && !session.watching.value && !practice?.startsWith('score-') && <RaidActions />}
-      {practice?.startsWith('score-') && <TutorialScore />}
+      <TutorialScore />
       {phase === 'raid' && session.watching.value && (
         <button class="watch-back" onClick={() => session.actions.home()}>
           <IconHome />
@@ -1639,11 +1640,7 @@ function CoachSay(p: { x: number; y: number; text: string }) {
 function TutorialScore() {
   const score = useObs(session.practiceScore);
   if (!score) return null;
-  return <div class="tutorial-score" key={score.stage} aria-live="polite">
-    {score.stage === 'parts' ? <><IconParts /><b>{score.count}</b><span>Parts</span></>
-      : score.stage === 'time' ? <><IconClockFace /><b>{score.seconds.toFixed(1)}s</b><span>Raid</span></>
-      : <><div class="tutorial-score-stars">{starRow(score.total < score.benchmark ? 3 : 2)}</div><b>{score.total} &lt; {score.benchmark}</b><span>Veteran beaten</span></>}
-  </div>;
+  return <TutorialReward><StarIcon /><IconClockFace /><Flame /></TutorialReward>;
 }
 
 function TutorialFocus() {
@@ -2257,6 +2254,7 @@ const homeLabel = () => (session.left?.result ? 'Back to my win' : 'Back to toni
 
 function Won({ r }: { r: RaidResult }) {
   const practice = useObs(session.practice) === 'won';
+  const scoring = useObs(session.practiceScore) !== null;
   const seen = session.watching.value;
   const target = session.challenge.value;
   const goal = target && r.run ? targetOf(target.result.size, isImproved(r.run.build, target.run.build)) : 0;
@@ -2265,7 +2263,7 @@ function Won({ r }: { r: RaidResult }) {
   const own = demo && !seen && !target && !practice;
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
   useEffect(() => {
-    if (!practice) return;
+    if (!practice || scoring) return;
     const next = () => session.actions.finishPractice();
     const key = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); next(); } };
     // Let the victory animation settle before a tap can leave it.
@@ -2274,9 +2272,9 @@ function Won({ r }: { r: RaidResult }) {
       window.addEventListener('keydown', key);
     }, 1000);
     return () => { clearTimeout(timer); window.removeEventListener('pointerdown', next); window.removeEventListener('keydown', key); };
-  }, [practice]);
+  }, [practice, scoring]);
   return (
-    <div class={`bf ${practice ? 'tutorial-win' : ''}`}>
+    <div class={`bf ${practice ? 'tutorial-win' : ''} ${practice && scoring ? 'reward-handoff' : ''}`}>
       {/* (for a win of the player's own, not one they're watching) */}
       <div class="bf-confetti" aria-hidden="true">
         {Array.from({ length: seen ? 0 : 26 }, (_, i) => (

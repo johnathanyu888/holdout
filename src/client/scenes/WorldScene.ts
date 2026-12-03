@@ -51,6 +51,8 @@ import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
 import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_INLET_MS, PRACTICE_VETERAN_SIZE, practiceFunnelRun, practiceFunnelPlacement, practicePlacement } from '../core/practice';
+import { PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
+import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
 /** How long the raid's opening zoom-out takes (ms). */
 const RAID_ZOOM_MS = 2200;
@@ -392,10 +394,11 @@ export class WorldScene extends Phaser.Scene {
   /** One existing finger pointer guides placements, explanations and raid controls. */
   private practiceSawCount = 0;
   private inletUntil = 0;
-  private inletFocused = false;
   private scoreStarted: number | null = null;
+  private scorePieces: RewardPiece[] = [];
 
   private tickPractice(): void {
+    if (this.scoreStarted !== null) { this.tickPracticeScore(this.time.now); return; }
     let state = session.practice.value;
     if (!state || state === 'intro' || state === 'won' || session.phase.value === 'opening') return;
     if (state.startsWith('score-')) { this.tickPracticeScore(this.time.now); return; }
@@ -422,7 +425,6 @@ export class WorldScene extends Phaser.Scene {
     if (state === 'inlet' && sawCount > this.practiceSawCount) {
       this.practiceSawCount = sawCount;
       this.inletUntil = this.time.now + PRACTICE_INLET_MS;
-      this.inletFocused = false;
       session.practice.set('inlet-slot');
     }
     if (state === 'inlet-slot' && this.time.now >= this.inletUntil)
@@ -505,22 +507,14 @@ export class WorldScene extends Phaser.Scene {
       const x1 = Math.max(...bounds.map(p => p.x)) + 2;
       const y1 = Math.max(...bounds.map(p => p.y)) + 3;
       const wideView = this.frameView({ ...tileOrigin(x0, y0), w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
-      const inletElapsed = PRACTICE_INLET_MS - (this.inletUntil - this.time.now);
-      const recentSaw = c.parts.filter(p => p.type === 'saw_blade').at(-1);
       const view = state === 'inlet-slot'
-        ? inletElapsed < 700 && recentSaw
-          ? { cx: tileToWorld(recentSaw.x, recentSaw.y).x, cy: tileToWorld(recentSaw.x, recentSaw.y).y, zoom: 1.15 }
-          : { cx: point!.x, cy: point!.y, zoom: Math.min(4, screen.w / (2.5 * TILE), screen.h / (2.5 * TILE)) }
+        ? { cx: point!.x, cy: point!.y, zoom: Math.min(1.15, screen.w / (6 * TILE), screen.h / (6 * TILE)) }
         : state === 'funnel' && tile
         ? this.frameView({ ...tileOrigin(2, 4), w: 10 * TILE, h: 7 * TILE })
         : session.phase.value === 'raid' && !tile
         ? wideView
         : { cx: point!.x, cy: point!.y - (state?.startsWith('card-') ? 2 * TILE : 0), zoom: session.phase.value === 'raid' ? wideView.zoom : Math.min(1.15, screen.w / (6 * TILE), screen.h / (6 * TILE)) };
-      if (state === 'inlet-slot' && inletElapsed >= 700 && !this.inletFocused) {
-        this.inletFocused = true;
-        this.camera.easeTo(view, this.time.now, 500);
-      }
-      this.camera.guide(view, this.time.now, this.router.gesture !== 'idle' && this.router.gesture !== undefined);
+      this.camera.guide(view, this.time.now, ['pan', 'pinch', 'toolDrag'].includes(this.router.gesture), state === 'inlet-slot' ? 'in-out' : 'out');
     }
     let at: { x: number; y: number; size?: number } | null = null;
     if (tile) {
@@ -536,6 +530,19 @@ export class WorldScene extends Phaser.Scene {
   private beginPracticeScore(now: number): void {
     if (this.scoreStarted !== null) return;
     this.scoreStarted = now;
+    const c = session.store.current;
+    const images = new Map<string, string>();
+    const image = (frame: string) => {
+      if (!images.has(frame)) images.set(frame, this.textures?.getBase64?.(TEX.parts, frame) ?? `assets/icons/${frame.startsWith('wall_') ? 'wall_wood_ew_a' : frame}.svg`);
+      return images.get(frame)!;
+    };
+    const hasWall = (x: number, y: number) => c.walls.some(w => w.x === x && w.y === y);
+    const hasWire = (x: number, y: number) => c.wires.some(w => w.x === x && w.y === y) || c.parts.some(p => p.x === x && p.y === y) || session.day.inlet.x === x && session.day.inlet.y === y;
+    this.scorePieces = [
+      ...c.parts.map(p => ({ x: p.x, y: p.y, src: image(p.type), rotation: p.rot * Math.PI / 2, kind: 'part' as const })),
+      ...c.wires.map(w => { const f = wireSprite(maskOf(w.x, w.y, hasWire)); return { x: w.x, y: w.y, src: image(f.frame), rotation: f.turns * Math.PI / 2, kind: 'wire' as const }; }),
+      ...c.walls.map(w => ({ x: w.x, y: w.y, src: image(wallSprite(w.material, maskOf(w.x, w.y, hasWall), w.x, w.y)), rotation: 0, kind: 'wall' as const })),
+    ];
     session.practice.set('score-parts');
     session.coach.set(null);
     session.raidAim.set(null);
@@ -550,29 +557,20 @@ export class WorldScene extends Phaser.Scene {
     const elapsed = now - this.scoreStarted;
     const c = session.store.current;
     const total = buildSize(c);
-    const stage = elapsed < 3300 ? 'parts' : elapsed < 5100 ? 'time' : 'veteran';
-    const count = stage === 'parts' ? Math.max(1, Math.min(total, Math.floor((elapsed - 700) / 70) + 1)) : total;
-    const seconds = Math.round(this.raid.sim.tick / 10 * (stage === 'time' ? Math.min(1, (elapsed - 3300) / 900) : 1) * 10) / 10;
-    const next = { stage, count, total, seconds, benchmark: PRACTICE_VETERAN_SIZE } as const;
-    session.practice.set(stage === 'parts' ? 'score-parts' : stage === 'time' ? 'score-time' : 'score-veteran');
-    const old = session.practiceScore.value;
-    if (!old || old.stage !== stage || old.count !== count || old.seconds !== seconds) session.practiceScore.set(next);
-    if (this.camera.guide) {
-      const first = c.parts.find(p => p.type === 'saw_blade') ?? PRACTICE_SAW;
-      const point = tileToWorld(first.x, first.y);
-      const screen = this.camera.size;
-      const view = elapsed < 700
-        ? { cx: point.x, cy: point.y, zoom: Math.min(2.4, screen.w / (4 * TILE), screen.h / (4 * TILE)) }
-        : this.frameView(this.buildFrame());
-      this.camera.guide(view, now, this.router.gesture !== 'idle' && this.router.gesture !== undefined);
-    }
-    if (elapsed >= 7600) {
+    const stage = elapsed < PRACTICE_SCORE_TIME.time ? 'parts' : elapsed < PRACTICE_SCORE_TIME.veteran ? 'time' : 'veteran';
+    const count = stage === 'parts' ? Math.max(1, Math.min(total, Math.floor((elapsed - 1400) / 110) + 1)) : total;
+    const seconds = this.raid.sim.tick / 10;
+    session.practiceScore.set({ stage, count, total, seconds, benchmark: PRACTICE_VETERAN_SIZE, elapsed, pieces: this.scorePieces });
+    if (elapsed < PRACTICE_SCORE_TIME.handoff) session.practice.set(stage === 'parts' ? 'score-parts' : stage === 'time' ? 'score-time' : 'score-veteran');
+    if (this.camera.guide) this.camera.guide(this.frameView(this.buildFrame()), now, false);
+    if (elapsed >= PRACTICE_SCORE_TIME.handoff && session.practice.value !== 'won') this.showResult();
+    if (elapsed >= PRACTICE_SCORE_TIME.end) {
       this.scoreStarted = null;
+      this.scorePieces = [];
       session.practiceScore.set(null);
       const home = c.house ?? PRACTICE_HOUSE;
       const point = tileToWorld(home.x, home.y);
       this.fx?.celebrate(point.x, point.y, VICTORY_PARTY_MS);
-      this.showResult();
     }
   }
 
@@ -610,7 +608,7 @@ export class WorldScene extends Phaser.Scene {
     session.selected.set({ ...PRACTICE_LEVER });
   }
   private endPractice(): void {
-    if (session.practice.value !== 'won') return;
+    if (session.practice.value !== 'won' || session.practiceScore.value) return;
     session.practiceAt.set(null);
     this.playNight(session.tonight, dayForNight(session.tonight), false, true);
   }
@@ -1371,6 +1369,10 @@ export class WorldScene extends Phaser.Scene {
     else this.listenNearby();
     this.ambient.update(t);
     this.entities.update(t, this.after?.sim ?? this.raid?.sim ?? null, this.after ? Math.min(1, this.after.acc / 100) : this.raid && !this.raid.done ? this.raid.alpha : 1);
+    const inletLesson = session.practice.value === 'inlet-slot' || session.practice.value === 'limit';
+    const loaded = this.entities.previewData?.loaded ?? [];
+    const rejected = inletLesson && loaded.length >= 3 ? this.entities.placedParts.find(p => hasPartDef(p.type) && partDef(p.type).kind === 'action' && !loaded.includes(p.id)) : null;
+    this.entities.inletLimitFeedback(rejected?.id ?? null, t);
     if (this.raid && !this.raid.done) this.fx.storm(time);
     this.guides.draw({
       strengths: !session.simple,
@@ -1389,6 +1391,7 @@ export class WorldScene extends Phaser.Scene {
       coachTile: session.practice.value === 'inlet-slot' ? null : session.coach.value?.step.tile ?? null,
       scoreTile: session.practiceScore.value?.stage === 'parts' ? [...session.store.current.parts, ...session.store.current.wires, ...session.store.current.walls][session.practiceScore.value.count - 1] : null,
       inletLesson: session.practice.value === 'inlet-slot' || session.practice.value === 'limit',
+      tutorial: !!session.practice.value,
       inletAge: session.practice.value === 'inlet-slot' ? PRACTICE_INLET_MS - (this.inletUntil - this.time.now) : undefined,
       funnelRun: session.practice.value === 'funnel' ? practiceFunnelRun(session.store.current) : null,
       // The inlet pulses with a red "!" all through building until a trap is wired to it.
@@ -1404,7 +1407,7 @@ export class WorldScene extends Phaser.Scene {
 
     // Ghost preview (build only), hover and selection outlines.
     const ghostTile = this.hover?.tile ?? null;
-    const tutorialGhost = !session.practice.value || !!ghostTile && occupantAt(session.day, session.store.current, ghostTile.x, ghostTile.y).kind === 'empty';
+    const tutorialGhost = !session.practice.value || this.router.gesture === 'toolDrag' || !!ghostTile && occupantAt(session.day, session.store.current, ghostTile.x, ghostTile.y).kind === 'empty';
     this.ghost.draw(phase === 'build' && tutorialGhost ? (this.tool?.ghost(ghostTile) ?? null) : null, px * dpr);
     this.hoverG.clear();
     const ht = this.hover?.tile;

@@ -185,6 +185,7 @@ function fillStar(g: Phaser.GameObjects.Graphics, x: number, y: number, inner: n
 
 export class EntityLayer {
   private readonly parts = new Map<number, Phaser.GameObjects.Image>();
+  private limitTrap: number | null = null;
   private readonly wires = new Map<number, Phaser.GameObjects.Image>();
   private readonly walls = new Map<number, Phaser.GameObjects.Image>();
   private readonly stubs = new Map<string, Stub>();
@@ -253,6 +254,22 @@ export class EntityLayer {
   /** Sprite of a placed part (for effects). */
   partSprite(id: number): Phaser.GameObjects.Image | undefined {
     return this.parts.get(id);
+  }
+
+  /** A full inlet and its fourth trap breathe red together, without shaking. */
+  inletLimitFeedback(id: number | null, time: number): void {
+    if (this.limitTrap !== null && this.limitTrap !== id) this.parts.get(this.limitTrap)?.setScale(PART_SCALE).clearTint();
+    if (id === null) {
+      if (this.limitTrap !== null) this.inlet.clearTint();
+      this.limitTrap = null;
+      return;
+    }
+    this.limitTrap = id;
+    const pulse = .5 + .5 * Math.sin(time * 7);
+    const channel = Math.round(145 + (1 - pulse) * 110);
+    const tint = (255 << 16) | (channel << 8) | channel;
+    this.parts.get(id)?.setScale(PART_SCALE * (1 + pulse * .22)).setTint(tint);
+    this.inlet.setTint(tint);
   }
 
   houseSprite(): Phaser.GameObjects.Image | null {

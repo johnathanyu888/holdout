@@ -42,7 +42,7 @@ export interface ToolHandler {
 }
 
 export interface RouterHooks {
-  /** Mouse hover (not touch). null when the pointer leaves the canvas. */
+  /** Mouse hover or the active placement finger. null when placement ends. */
   hover?(p: PointerInfo | null): void;
 }
 
@@ -136,6 +136,7 @@ export class InputRouter {
 
     if (this.down.size === 2) {
       this.cancelTool();
+      this.hooks.hover?.(null);
       const [a, b] = [...this.down.values()] as [Point, Point];
       this.mode = {
         kind: 'pinch',
@@ -149,9 +150,11 @@ export class InputRouter {
 
     const panButton = e.pointerType === 'mouse' && (e.button === 1 || e.button === 2);
     if (panButton || this.spaceHeld || this._handMode) {
+      this.hooks.hover?.(null);
       this.mode = { kind: 'pan', id: e.pointerId, last: p };
     } else if (e.button === 0 || e.pointerType !== 'mouse') {
       this.mode = { kind: 'pending', id: e.pointerId, start: p };
+      if (e.pointerType !== 'mouse') this.hooks.hover?.(this.info(p));
     }
   }
 
@@ -171,7 +174,9 @@ export class InputRouter {
           this.mode = { kind: 'toolDrag', id: m.id };
           this.tool.onDragStart?.(start);
           this.tool.onDragMove?.(this.info(p));
+          this.hooks.hover?.(this.info(p));
         } else {
+          this.hooks.hover?.(null);
           this.camera.panBy(p.x - m.start.x, p.y - m.start.y);
           this.mode = { kind: 'pan', id: m.id, last: p };
         }
@@ -184,7 +189,7 @@ export class InputRouter {
         return;
       case 'toolDrag':
         if (e.pointerId === m.id) this.tool?.onDragMove?.(this.info(p));
-        if (e.pointerType === 'mouse') this.hooks.hover?.(this.info(p));
+        this.hooks.hover?.(this.info(p));
         return;
       case 'pinch': {
         if (this.down.size < 2) return;
@@ -217,6 +222,7 @@ export class InputRouter {
     }
     if (this.down.size === 0 && this.mode.kind === 'settle') this.mode = { kind: 'idle' };
     if (this.down.size === 0 && e.pointerType === 'mouse') this.hooks.hover?.(this.info(p));
+    else if (this.down.size === 0) this.hooks.hover?.(null);
   }
 
   /**

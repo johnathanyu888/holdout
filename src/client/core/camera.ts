@@ -21,7 +21,7 @@ export class CameraController {
   private screen: Screen;
   /** True until the player moves the camera; a fitted camera re-fits on resize. */
   private fitted = true;
-  private anim: { from: View; t0: number; ms: number; scale?: number; to?: View } | null = null;
+  private anim: { from: View; t0: number; ms: number; scale?: number; to?: View; easing?: 'out' | 'in-out' } | null = null;
   private punchAmp = 0;
   private punchT0 = 0;
   private punchNow = 0;
@@ -30,12 +30,12 @@ export class CameraController {
   private guideView: View | null = null;
 
   /** Allow exploration, then smoothly return to the tutorial's current framing. */
-  guide(v: View, now: number, interacting: boolean): void {
+  guide(v: View, now: number, interacting: boolean, easing: 'out' | 'in-out' = 'out'): void {
     if (interacting) this.guideUntil = now + 1400;
     if (now < this.guideUntil) return;
     const changed = !this.guideView || Math.abs(v.cx - this.guideView.cx) > 1 || Math.abs(v.cy - this.guideView.cy) > 1 || Math.abs(v.zoom - this.guideView.zoom) > 0.01;
     const drift = !this.anim && (Math.abs(this.view.cx - v.cx) > 2 || Math.abs(this.view.cy - v.cy) > 2 || Math.abs(this.view.zoom - v.zoom) > 0.01);
-    if (changed || drift) { this.guideView = { ...v }; this.easeTo(v, now, 850); }
+    if (changed || drift) { this.guideView = { ...v }; this.easeTo(v, now, 850, easing); }
   }
 
   constructor(
@@ -106,8 +106,8 @@ export class CameraController {
   }
 
   /** Eases to a given view over `ms` (driven by tick()), e.g. closing in on the build. */
-  easeTo(to: View, now: number, ms = 450): void {
-    this.anim = { from: { ...this.view }, t0: now, ms, to: { ...to } };
+  easeTo(to: View, now: number, ms = 450, easing: 'out' | 'in-out' = 'out'): void {
+    this.anim = { from: { ...this.view }, t0: now, ms, to: { ...to }, easing };
     this.fitted = false;
   }
 
@@ -137,7 +137,7 @@ export class CameraController {
     // (never so far out that the edge of the scenery shows)
     const to = a.to ? fit : { ...fit, zoom: Math.min(fit.zoom, Math.max(coverZoom(this.screen), fit.zoom * (a.scale ?? 1))) };
     const k = Math.max(0, Math.min(1, (now - a.t0) / a.ms));
-    const e = 1 - (1 - k) ** 3;
+    const e = a.easing === 'in-out' ? k * k * k * (k * (k * 6 - 15) + 10) : 1 - (1 - k) ** 3;
     this.view = {
       cx: a.from.cx + (to.cx - a.from.cx) * e,
       cy: a.from.cy + (to.cy - a.from.cy) * e,
