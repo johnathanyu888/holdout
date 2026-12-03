@@ -1614,6 +1614,32 @@ function TutorialFocus() {
   const tool = useObs(session.tool);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useEffect(() => {
+    const selector = coach?.step.target;
+    if (!selector) return;
+    let raf = 0;
+    let moved: HTMLElement | null = null;
+    let original = '';
+    let dx = 0;
+    let dy = 0;
+    const center = () => {
+      const target = document.querySelector<HTMLElement>(selector);
+      const container = target?.closest<HTMLElement>('.raid-actions, .tutorial-fight, .inspector');
+      if (target && container) {
+        if (moved !== container) {
+          if (moved) moved.style.translate = original;
+          moved = container; original = container.style.translate; dx = dy = 0;
+        }
+        const box = target.getBoundingClientRect();
+        dx += window.innerWidth / 2 - (box.left + box.width / 2);
+        dy += window.innerHeight / 2 - (box.top + box.height / 2);
+        container.style.translate = `${dx}px ${dy}px`;
+      }
+      raf = requestAnimationFrame(center);
+    };
+    center();
+    return () => { cancelAnimationFrame(raf); if (moved) moved.style.translate = original; };
+  }, [coach?.step.target]);
+  useEffect(() => {
     if (!practice?.startsWith('card-')) return;
     const advance = (event: MouseEvent) => {
       event.preventDefault();
@@ -1643,11 +1669,7 @@ function TutorialFocus() {
   if (!rect) return null;
   const placing = practice === 'inlet' || practice === 'lever' || practice === 'house';
   return <>
-    <div class="tutorial-shade" style={{ left: 0, top: 0, width: '100%', height: `${Math.max(0, rect.y)}px` }} aria-hidden="true" />
-    <div class="tutorial-shade" style={{ left: 0, top: `${Math.max(0, rect.y + rect.h)}px`, width: '100%', bottom: 0 }} aria-hidden="true" />
-    <div class="tutorial-shade" style={{ left: 0, top: `${Math.max(0, rect.y)}px`, width: `${Math.max(0, rect.x)}px`, height: `${rect.h}px` }} aria-hidden="true" />
-    <div class="tutorial-shade" style={{ left: `${Math.max(0, rect.x + rect.w)}px`, top: `${Math.max(0, rect.y)}px`, right: 0, height: `${rect.h}px` }} aria-hidden="true" />
-    <div class="tutorial-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />
+    <div class="tutorial-shade" style={{ background: `radial-gradient(ellipse ${Math.max(42, rect.w * .95)}px ${Math.max(42, rect.h * .95)}px at ${rect.x + rect.w / 2}px ${rect.y + rect.h / 2}px, transparent 0%, transparent 76%, rgba(17,20,23,.44) 100%)` }} aria-hidden="true" />
     {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: `${rect.x + rect.w / 2}px`, top: `${rect.y + rect.h / 2}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
 }

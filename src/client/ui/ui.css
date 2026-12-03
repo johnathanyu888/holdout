@@ -11520,8 +11520,7 @@ body {
 }
 
 /* Tutorial emphasis uses the existing controls, cards and pointer. */
-.tutorial-shade { position: fixed; pointer-events: none; z-index: 45; background: rgba(17,20,23,.68); }
-.tutorial-focus { position: fixed; pointer-events: none; z-index: 46; border: 2px solid #ffe19a; border-radius: 8px; background: transparent; box-shadow: none; }
+.tutorial-shade { position: fixed; inset: 0; pointer-events: none; z-index: 45; }
 #ui .coach, #ui .coach-banner { z-index: 65; }
 .tutorial-pulse { position: fixed; z-index: 46; pointer-events: none; transform: translate(-50%,-50%); }
 .tutorial-pulse i { position: absolute; inset: 0; border: 3px solid #ffe8a0; border-radius: 50%; animation: tutorial-ripple 1.8s ease-out infinite; }

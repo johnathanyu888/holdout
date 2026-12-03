@@ -458,9 +458,10 @@ export class WorldScene extends Phaser.Scene {
       const y0 = Math.min(...bounds.map(p => p.y)) - 2;
       const x1 = Math.max(...bounds.map(p => p.x)) + 2;
       const y1 = Math.max(...bounds.map(p => p.y)) + 3;
-      const view = session.phase.value === 'raid'
+      const wideView = this.frameView({ ...tileOrigin(x0, y0), w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
+      const view = session.phase.value === 'raid' && !tile
         ? this.frameView({ ...tileOrigin(x0, y0), w: (x1 - x0) * TILE, h: (y1 - y0) * TILE })
-        : { cx: point!.x, cy: point!.y + TILE, zoom: Math.min(1.15, screen.w / (6 * TILE), screen.h / (6 * TILE)) };
+        : { cx: point!.x, cy: point!.y, zoom: session.phase.value === 'raid' ? wideView.zoom : Math.min(1.15, screen.w / (6 * TILE), screen.h / (6 * TILE)) };
       this.camera.guide(view, this.time.now, this.router.gesture !== 'idle' && this.router.gesture !== undefined);
     }
     let at: { x: number; y: number; size?: number } | null = null;
