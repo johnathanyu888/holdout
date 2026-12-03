@@ -3,6 +3,7 @@ import { needsPractice, practiceBuild, practiceDay, practicePlacement, PRACTICE_
 import { createApi } from '../src/client/core/api';
 import { placePart, placeWires, validate } from '@shared/build/rules';
 import { createSim, powerPreview, snapshot, step } from '@shared/sim';
+import { nextTile } from '@shared/sim/core/pathing';
 import { RaidRunner } from '../src/client/core/raid';
 import type { Standing } from '@shared/types/api';
 
@@ -46,6 +47,21 @@ describe('the guided first night', () => {
     expect(sim.zombies[0]!.ext.enter).toBe(1);
     expect(PRACTICE_SCHEDULE).toHaveLength(6);
     expect(PRACTICE_SCHEDULE.every(z => z.x === 0)).toBe(true);
+  });
+
+  it('routes every west-edge approach through the funnel and its first saw', () => {
+    const sim = createSim(practiceDay(), practiceBuild(), { schedule: PRACTICE_SCHEDULE });
+    for (let y = 0; y < 16; y++) {
+      const route: [number, number][] = [[0, y]];
+      for (let i = 0; i < 256; i++) {
+        const tile = route[route.length - 1]!;
+        const next = nextTile(sim.field, sim.wallHp, ...tile);
+        if (!next) break;
+        route.push(next);
+      }
+      expect(route).toContainEqual([3, 8]);
+      expect(route).toContainEqual([PRACTICE_SAW.x, PRACTICE_SAW.y]);
+    }
   });
 
   it('cannot lose even with no traps, and keeps that protection in replay snapshots', () => {

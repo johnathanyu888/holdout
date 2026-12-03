@@ -420,7 +420,7 @@ export function MapIntro() {
         <em>
           <i>{session.practice.value ? 'Tutorial' : `Night ${session.night}`}</i>
           <i>
-            <s>{shown}</s> zombies
+            <s>{session.practice.value ? zombies : shown}</s> zombies
           </i>
         </em>
       </div>

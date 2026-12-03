@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SimEvent } from '@shared/sim';
 import { powerPreview } from '@shared/sim';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, practicePlacement } from '../src/client/core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_WALLS, practicePlacement } from '../src/client/core/practice';
 import { placeHouse, placePart, placeWires } from '@shared/build/rules';
 import { dayForNight } from '@shared/demo/days';
 
@@ -23,6 +23,10 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   await boot.create();
   expect(session.practice.value).toBe('intro');
   expect(session.day.scene).toBe('meadow');
+  expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
+  session.setLevel(0, 0);
+  expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
+  expect(session.day.materials.wood).toBe(15);
   expect(boot.scene.restart).toHaveBeenCalledOnce();
   await boot.create();
   expect(boot.scene.start).toHaveBeenCalledWith('World');
@@ -43,12 +47,17 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
     expect(session.coach.value?.step.tile).toEqual(next.tile);
     const result = next.tool === 'wire' ? placeWires(session.day, session.store.current, [next.tile]) : placePart(session.day, session.store.current, 'saw_blade', next.tile.x, next.tile.y);
     if (!result.ok) throw new Error(result.reason);
-    session.store.load(result.c);
+    session.store.commit(result.c);
     world.tickPractice();
+    if (session.practice.value === 'inlet-slot') {
+      expect(session.coach.value?.step.tile).toEqual(session.day.inlet);
+      world.time.now += 3001;
+      world.tickPractice();
+    }
   }
   expect(session.practice.value).toBe('limit');
   expect(powerPreview(session.day, session.store.current).loaded).not.toContain(4);
-  expect(session.coach.value?.step.text).toContain('open its detail card');
+  expect(session.coach.value?.step.text).toContain('Tap this saw');
   world.applyTool();
   world.input.onTap({ tile: { x: 0, y: 0 } });
   expect(session.practice.value).toBe('limit');
@@ -73,14 +82,35 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   world.camera.set = vi.fn();
   world.tickPractice();
   expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(4);
+  expect(session.practice.value).toBe('funnel');
+  const pointer = (x: number, y: number) => ({ tile: { x, y }, screen: { x: 0, y: 0 }, world: { x: 256 + x * 64, y: 256 + y * 64 } });
+  for (const [from, to] of [[7, -4], [9, 20]] as const) {
+    world.applyTool();
+    expect(world.input.capturesDragAt(pointer(3, from))).toBe(true);
+    expect(world.input.capturesDragAt(pointer(6, from))).toBe(false);
+    world.input.onDragStart(pointer(3, from));
+    // A sideways or overshooting drag stays on this wall and cannot fill the gap.
+    world.input.onDragMove(pointer(10, to));
+    world.input.onDragEnd(pointer(10, to));
+  }
+  expect(session.store.current.walls).toHaveLength(PRACTICE_WALLS.length);
+  expect(session.store.current.walls.some(w => w.y === 8)).toBe(false);
   expect(session.practice.value).toBe('house');
   expect(session.placingHouse.value).toBe(true);
   const house = placeHouse(session.day, session.store.current, PRACTICE_HOUSE.x, PRACTICE_HOUSE.y);
   if (!house.ok) throw new Error(house.reason);
-  session.store.load(house.c);
+  session.store.commit(house.c);
   world.tickPractice();
   expect(session.practice.value).toBe('fight');
   expect(session.coach.value?.step.target).toBe('.fight-saw');
+  session.store.undo(); world.tickPractice();
+  expect(session.practice.value).toBe('house');
+  session.store.undo(); world.tickPractice();
+  expect(session.practice.value).toBe('funnel');
+  session.store.redo(); world.tickPractice();
+  expect(session.practice.value).toBe('house');
+  session.store.redo(); world.tickPractice();
+  expect(session.practice.value).toBe('fight');
 
   const { RaidRunner } = await import('../src/client/core/raid');
   const run = vi.spyOn(session.api, 'run');
@@ -89,9 +119,14 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   world.tell('start');
   expect(session.practice.value).toBe('raid');
   let forest = false;
+  let lightningKills = 0;
+  let boostedHits = 0;
   const advance = () => {
     const events: SimEvent[] = world.raid.update(100);
     if (world.raid.sim.zombies.some((z: { x: number }) => z.x < 0)) forest = true;
+    lightningKills += events.filter(e => e.type === 'death' && e.partId === 0).length;
+    const saw = world.raid.sim.parts.find((p: { x: number; y: number }) => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y);
+    if (saw?.s.over > 0) boostedHits += events.filter(e => e.type === 'hit' && e.partId === saw.id).length;
     world.practiceSpells(events);
     world.tickPractice();
     return events;
@@ -122,6 +157,8 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.practice.value).toBe('watch');
   for (let i = 0; i < 600 && !world.raid.done; i++) advance();
   expect(world.raid.sim.outcome).toBe('won');
+  expect(lightningKills).toBeGreaterThan(0);
+  expect(boostedHits).toBeGreaterThan(0);
   world.showResult();
   expect(session.phase.value).toBe('result');
   expect(session.practice.value).toBe('won');

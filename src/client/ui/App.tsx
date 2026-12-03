@@ -249,13 +249,13 @@ function TopBar() {
           {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Practice' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
+          {practiceOn ? 'Tutorial' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
       {phase === 'briefing' && <StreakChip />}
       <div class="btn-row">
-        {building && !placingNow && !practiceOn && (
+        {building && (!placingNow || practiceOn) && (
           <>
             <IconBtn title="Undo (Ctrl+Z)" disabled={!session.store.canUndo} onClick={() => session.store.undo()}>
               <IconUndo />
@@ -1614,34 +1614,9 @@ function TutorialFocus() {
   const tool = useObs(session.tool);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useEffect(() => {
-    const selector = coach?.step.target;
-    if (!selector) return;
-    let raf = 0;
-    let moved: HTMLElement | null = null;
-    let original = '';
-    let dx = 0;
-    let dy = 0;
-    const center = () => {
-      const target = document.querySelector<HTMLElement>(selector);
-      const container = target?.closest<HTMLElement>('.raid-actions, .tutorial-fight, .inspector');
-      if (target && container) {
-        if (moved !== container) {
-          if (moved) moved.style.translate = original;
-          moved = container; original = container.style.translate; dx = dy = 0;
-        }
-        const box = target.getBoundingClientRect();
-        dx += window.innerWidth / 2 - (box.left + box.width / 2);
-        dy += window.innerHeight / 2 - (box.top + box.height / 2);
-        container.style.translate = `${dx}px ${dy}px`;
-      }
-      raf = requestAnimationFrame(center);
-    };
-    center();
-    return () => { cancelAnimationFrame(raf); if (moved) moved.style.translate = original; };
-  }, [coach?.step.target]);
-  useEffect(() => {
     if (!practice?.startsWith('card-')) return;
     const advance = (event: MouseEvent) => {
+      if ((event.target as Element)?.closest('.topbar')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const step = session.practice.value;
@@ -1649,8 +1624,8 @@ function TutorialFocus() {
       else if (step === 'card-info') session.practice.set('card-demo');
       else if (step === 'card-demo') { session.selected.set(null); session.practice.set('lever'); }
     };
-    window.addEventListener('click', advance, true);
-    return () => window.removeEventListener('click', advance, true);
+    window.addEventListener('pointerdown', advance, true);
+    return () => window.removeEventListener('pointerdown', advance, true);
   }, [practice]);
   useEffect(() => {
     let raf = 0;
@@ -1667,9 +1642,13 @@ function TutorialFocus() {
     return () => cancelAnimationFrame(raf);
   }, [coach]);
   if (!rect) return null;
-  const placing = practice === 'inlet' || practice === 'lever' || practice === 'house';
+  const rx = rect.w * .75 + 150;
+  const ry = rect.h * .75 + 150;
+  const clear = Math.hypot(rect.w / 2 / rx, rect.h / 2 / ry) * 100 + 1;
+  const placing = practice === 'inlet' || practice === 'lever' || practice === 'funnel' || practice === 'house';
   return <>
-    <div class="tutorial-shade" style={{ background: `radial-gradient(ellipse ${Math.max(42, rect.w * .95)}px ${Math.max(42, rect.h * .95)}px at ${rect.x + rect.w / 2}px ${rect.y + rect.h / 2}px, transparent 0%, transparent 76%, rgba(17,20,23,.44) 100%)` }} aria-hidden="true" />
+    <div class="tutorial-shade" style={{ background: `radial-gradient(ellipse ${rx}px ${ry}px at ${rect.x + rect.w / 2}px ${rect.y + rect.h / 2}px, transparent 0%, transparent ${clear}%, rgba(17,20,23,.12) ${clear + (100 - clear) * .45}%, rgba(17,20,23,.44) 100%)` }} aria-hidden="true" />
+    {practice?.startsWith('card-') && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: `${rect.x + rect.w / 2}px`, top: `${rect.y + rect.h / 2}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
 }

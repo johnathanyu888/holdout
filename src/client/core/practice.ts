@@ -5,7 +5,7 @@ import type { DayConfig } from '@shared/types/day';
 import type { SpawnEntry } from '@shared/sim';
 import type { Standing } from '@shared/types/api';
 
-export type PracticeStep = 'intro' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'won';
+export type PracticeStep = 'intro' | 'inlet-slot' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'won';
 
 /** A separate, tiny first night. The real nightly challenge never supplies its map or kit. */
 export const practiceDay = (): DayConfig => ({
@@ -13,7 +13,7 @@ export const practiceDay = (): DayConfig => ({
   id: 'first-night',
   scene: 'meadow',
   mutationName: 'Tutorial',
-  mutationBlurb: 'Power your traps, then defend your house.',
+  mutationBlurb: 'Build a funnel. Defend your house.',
   mutation: undefined,
   quirk: undefined,
   draft: undefined,
@@ -21,7 +21,7 @@ export const practiceDay = (): DayConfig => ({
   obstacles: [],
   inlet: { x: 8, y: 7 },
   kit: { saw_blade: 4, latch: 1 },
-  materials: { wire: 4, wood: 0, stone: 0 },
+  materials: { wire: 4, wood: 15, stone: 0 },
   buildSeconds: 60,
   raidMaxSeconds: 40,
   spawns: { seed: 'first-night', zombies: [{ type: 'shambler', count: 6 }], firstStep: 10, groupGap: 40, groupMin: 3, groupMax: 3 },
@@ -29,9 +29,15 @@ export const practiceDay = (): DayConfig => ({
 
 export const PRACTICE_SAWS = [7, 6, 5, 4].map(x => ({ x, y: 8 }));
 export const PRACTICE_SAW = PRACTICE_SAWS[3]!;
-export const PRACTICE_LEVER = { x: 3, y: 7 };
+export const PRACTICE_LEVER = { x: 4, y: 6 };
 export const PRACTICE_HOUSE = { x: 9, y: 8 };
 export const PRACTICE_WIRES = [7, 6, 5, 4].map(x => ({ x, y: 7 }));
+export const PRACTICE_WALLS = [7, 6, 5, 4, 3, 2, 1, 0, 9, 10, 11, 12, 13, 14, 15].map(y => ({ x: 3, y }));
+
+/** Leave a one-tile entrance in front of the first saw. */
+export function practiceFunnelPlacement(c: Contraption): Tile | null {
+  return PRACTICE_WALLS.find(tile => !c.walls.some(w => w.x === tile.x && w.y === tile.y)) ?? null;
+}
 
 /** The next placement, always performed by the player on an initially empty lawn. */
 export function practicePlacement(c: Contraption): { tool: string; tile: Tile; text: string } | null {
@@ -39,9 +45,9 @@ export function practicePlacement(c: Contraption): { tool: string; tile: Tile; t
     const wire = PRACTICE_WIRES[i]!;
     const saw = PRACTICE_SAWS[i]!;
     if (!c.wires.some(w => w.x === wire.x && w.y === wire.y))
-      return { tool: 'wire', tile: wire, text: i === 0 ? 'The inlet supplies power. Place wire here.' : 'Extend the wire to the next trap.' };
+      return { tool: 'wire', tile: wire, text: i === 0 ? 'Connect wire to the inlet.' : 'Extend the wire.' };
     if (!c.parts.some(p => p.x === saw.x && p.y === saw.y))
-      return { tool: 'part:saw_blade', tile: saw, text: i === 3 ? 'Connect a fourth saw. Watch what happens.' : `Connect saw ${i + 1} to the inlet.` };
+      return { tool: 'part:saw_blade', tile: saw, text: i === 3 ? 'Add a fourth saw.' : 'Add a saw.' };
   }
   return null;
 }
@@ -54,12 +60,12 @@ export const practiceBuild = (): Contraption => ({
     { ...PRACTICE_LEVER, id: 5, type: 'latch', rot: 0, config: { on: 0 } },
   ],
   wires: PRACTICE_WIRES.map(w => ({ ...w })),
-  walls: [],
+  walls: PRACTICE_WALLS.map(tile => ({ ...tile, material: 'wood' })),
   nextId: 6,
 });
 
 /** Two groups of three use the normal forest walk-in from the west edge. */
-export const PRACTICE_SCHEDULE: SpawnEntry[] = [10, 20, 30, 65, 75, 85].map((step, i) => ({ step, x: 0, y: 7 + i % 3, type: 'shambler' }));
+export const PRACTICE_SCHEDULE: SpawnEntry[] = [10, 20, 30, 65, 75, 85].map((step, i) => ({ step, x: 0, y: [5, 8, 11][i % 3]!, type: 'shambler' }));
 
 export const tutorialKey = (name: string | null | undefined): string => `tutorial-done:${name?.toLowerCase() ?? 'anonymous'}`;
 

@@ -11543,3 +11543,6 @@ body {
 }
 #ui .tutorial-text::before { content: 'TUTORIAL'; display: block; color: #edc86a; font-size: 10px; letter-spacing: .13em; font-weight: 800; margin-bottom: 6px; }
 #ui .tutorial-continue { display: block; margin-top: 8px; color: #c7d7c6; font-size: 12px; font-weight: 400; }
+
+#ui .tutorial-card-focus { position: fixed; z-index: 64; border: 2px solid #ffe181; border-radius: 6px; box-shadow: 0 0 12px #ffd45b55; pointer-events: none; box-sizing: border-box; }
+#ui .tutorial-text { font-family: var(--font); font-size: 13px; font-weight: 400; font-style: normal; letter-spacing: .01em; text-shadow: none; -webkit-text-stroke: 0; text-align: center; }

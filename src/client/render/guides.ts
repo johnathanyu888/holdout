@@ -71,6 +71,9 @@ export interface GuideInput {
   wireHint?: boolean;
   /** The first-night guide's target tile (where to place the next thing). */
   coachTile?: Tile | null;
+  /** First-night close-up of the inlet's three trap slots. */
+  inletLesson?: boolean;
+  funnelLesson?: boolean;
 }
 
 export class GuideLayer {
@@ -101,6 +104,20 @@ export class GuideLayer {
     if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
+    if (o.funnelLesson && o.coachTile) {
+      const upper = o.coachTile.y < 8;
+      for (let y = upper ? 0 : 9; y <= (upper ? 7 : 15); y++) {
+        if (o.c.walls.some(w => w.x === 3 && w.y === y)) continue;
+        const p = tileOrigin(3, y);
+        this.g.lineStyle(2, AMBER, .7).strokeRoundedRect(p.x + 5, p.y + 5, TILE - 10, TILE - 10, 5);
+      }
+      const start = tileToWorld(3, o.coachTile.y);
+      const end = tileToWorld(3, upper ? 0 : 15);
+      const dir = upper ? -1 : 1;
+      this.g.lineStyle(3, AMBER, .8).lineBetween(start.x, start.y, end.x, end.y)
+        .lineBetween(end.x, end.y, end.x - 10, end.y - dir * 14)
+        .lineBetween(end.x, end.y, end.x + 10, end.y - dir * 14);
+    }
     if (o.building && o.preview) {
       if (o.wireHint) this.drawWireHint(o.time);
       this.drawInletSlots(o);
@@ -274,7 +291,7 @@ export class GuideLayer {
     const loaded = pv.loaded;
     const ic = tileToWorld(this.day.inlet.x, this.day.inlet.y);
     // Three bulbs on the inlet itself, along its bottom edge: lit = a slot in use.
-    const r = 5;
+    const r = o.inletLesson ? 7 : 5;
     const gap = 5;
     const slots = inletMax(this.day);
     const span = slots * 2 * r + (slots - 1) * gap;
@@ -287,6 +304,32 @@ export class GuideLayer {
       if (lit) g.fillStyle(CYAN, 0.35).fillCircle(bx0, by0, r + 3);
       g.fillStyle(lit ? CYAN : 0x3a4250, 1).fillCircle(bx0, by0, r);
       if (lit) g.fillStyle(0xffffff, 0.6).fillCircle(bx0 - 1.5, by0 - 1.5, 1.8);
+      if (o.inletLesson) {
+        g.lineStyle(1.5, lit ? CYAN : 0xb7c4ce, 1).strokeCircle(bx0, by0, r + 1);
+        if (lit) {
+          const pulse = (o.time * 1.1) % 1;
+          g.lineStyle(2, CYAN, 1 - pulse).strokeCircle(bx0, by0, r + 3 + pulse * 10);
+          const trap = o.parts.find(p => p.id === loaded[i]);
+          if (trap) {
+            const to = tileToWorld(trap.x, trap.y);
+            g.lineStyle(2, CYAN, .5).lineBetween(bx0, by0 + r, to.x, to.y);
+            g.fillStyle(CYAN, 1).fillCircle(bx0 + (to.x - bx0) * pulse, by0 + (to.y - by0) * pulse, 3);
+          }
+          this.labelAt(bx0, by0, String(i + 1), 0x0d1116, 10, false);
+        }
+      }
+    }
+    if (o.inletLesson) {
+      this.labelAt(ic.x, ic.y - TILE * .48, `${loaded.length} / ${slots}`, CYAN, 18, false);
+      const rejected = o.parts.find(p => hasPartDef(p.type) && partDef(p.type).kind === 'action' && !loaded.includes(p.id));
+      if (rejected && loaded.length === slots) {
+        const from = tileToWorld(rejected.x, rejected.y);
+        const pulse = (o.time * 1.1) % 1;
+        g.lineStyle(2, RED, .45).lineBetween(from.x, from.y, ic.x, by0 + r + 7);
+        g.fillStyle(RED, 1).fillCircle(from.x + (ic.x - from.x) * pulse, from.y + (by0 + r + 7 - from.y) * pulse, 4);
+        g.lineStyle(4, RED, 1).lineBetween(ic.x - span / 2, by0 + r + 7, ic.x + span / 2, by0 + r + 7);
+        g.lineStyle(3, RED, .7 + .3 * Math.sin(o.time * 6)).strokeCircle(from.x, from.y, TILE * .46);
+      }
     }
     const loadedSet = new Set(loaded);
     for (const p of o.parts) {

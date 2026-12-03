@@ -198,7 +198,9 @@ function createSession() {
   // cleared trees and rocks gave (wood and stone), plus any bonus parts.
   const applyKit = () => {
     // (the same as the server works it out: see run.ts)
-    const k = playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx(), level, got);
+    const k = baseDay.id === 'first-night'
+      ? structuredClone(baseDay)
+      : playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx(), level, got);
     for (const [t, n] of Object.entries(kitBonus.value)) k.kit[t] = (k.kit[t] ?? 0) + n;
     day.kit = k.kit;
     day.materials = k.materials;
