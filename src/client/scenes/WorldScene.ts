@@ -205,6 +205,7 @@ export class WorldScene extends Phaser.Scene {
       home: () => this.home(),
       showWhy: (on) => this.whyOn(on),
       finishPractice: () => this.endPractice(),
+      continuePracticeLesson: () => this.continuePracticeLesson(),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -383,6 +384,7 @@ export class WorldScene extends Phaser.Scene {
   private beginPractice(): void {
     this.practiceSawCount = 0;
     this.scoreStarted = null;
+    this.wearTaught = false;
     session.practiceScore.set(null);
     session.handMode.set(false);
     session.clock.stop();
@@ -396,6 +398,8 @@ export class WorldScene extends Phaser.Scene {
   private inletUntil = 0;
   private scoreStarted: number | null = null;
   private scorePieces: RewardPiece[] = [];
+  private scoreMarked = false;
+  private wearTaught = false;
 
   private tickPractice(): void {
     if (this.scoreStarted !== null) { this.tickPracticeScore(this.time.now); return; }
@@ -484,6 +488,9 @@ export class WorldScene extends Phaser.Scene {
     } else if (state === 'fight') {
       target = '.fight-saw';
       text = 'Fight!';
+    } else if (state === 'trap-wear' || state === 'wire-wear') {
+      tile = state === 'trap-wear' ? PRACTICE_SAW : { x: 4, y: 7 };
+      text = state === 'trap-wear' ? 'Attacks wear traps.' : 'Footsteps wear wires.';
     } else if (state === 'freeze' || state === 'lightning' || state === 'overcharge') {
       const names = { freeze: 'Freeze', lightning: 'Lightning', overcharge: 'Overcharge' };
       if (session.raidAim.value !== state) {
@@ -530,6 +537,9 @@ export class WorldScene extends Phaser.Scene {
   private beginPracticeScore(now: number): void {
     if (this.scoreStarted !== null) return;
     this.scoreStarted = now;
+    this.scoreMarked = false;
+    // Keep the battlefield exactly where the last hit happened.
+    this.camera.set?.({ ...this.camera.current });
     const c = session.store.current;
     const images = new Map<string, string>();
     const image = (frame: string) => {
@@ -538,17 +548,16 @@ export class WorldScene extends Phaser.Scene {
     };
     const hasWall = (x: number, y: number) => c.walls.some(w => w.x === x && w.y === y);
     const hasWire = (x: number, y: number) => c.wires.some(w => w.x === x && w.y === y) || c.parts.some(p => p.x === x && p.y === y) || session.day.inlet.x === x && session.day.inlet.y === y;
+    const pose = (sprite: Phaser.GameObjects.Image | undefined, rotation: number, scale: number) => ({ rotation: sprite?.rotation ?? rotation, scale: sprite ? sprite.displayWidth / TILE : scale, alpha: sprite?.alpha ?? 1, tint: sprite?.tintTopLeft ?? 0xffffff, flipX: sprite?.flipX ?? false, flipY: sprite?.flipY ?? false });
     this.scorePieces = [
-      ...c.parts.map(p => ({ x: p.x, y: p.y, src: image(p.type), rotation: p.rot * Math.PI / 2, kind: 'part' as const })),
-      ...c.wires.map(w => { const f = wireSprite(maskOf(w.x, w.y, hasWire)); return { x: w.x, y: w.y, src: image(f.frame), rotation: f.turns * Math.PI / 2, kind: 'wire' as const }; }),
-      ...c.walls.map(w => ({ x: w.x, y: w.y, src: image(wallSprite(w.material, maskOf(w.x, w.y, hasWall), w.x, w.y)), rotation: 0, kind: 'wall' as const })),
+      ...c.parts.map(p => ({ x: p.x, y: p.y, src: image(p.type), ...pose(this.entities?.partSprite(p.id), p.rot * Math.PI / 2, 1.2), kind: 'part' as const })),
+      ...c.wires.map(w => { const f = wireSprite(maskOf(w.x, w.y, hasWire)); return { x: w.x, y: w.y, src: image(f.frame), ...pose(this.entities?.buildSprite('wire', w.x, w.y), f.turns * Math.PI / 2, 1.02), kind: 'wire' as const }; }),
+      ...c.walls.map(w => ({ x: w.x, y: w.y, src: image(wallSprite(w.material, maskOf(w.x, w.y, hasWall), w.x, w.y)), ...pose(this.entities?.buildSprite('wall', w.x, w.y), 0, 1.02), kind: 'wall' as const })),
     ];
     session.practice.set('score-parts');
     session.coach.set(null);
     session.raidAim.set(null);
     session.danger.set(0);
-    this.fx?.finishDeaths();
-    this.fx?.markDeaths();
     this.tickPracticeScore(now);
   }
 
@@ -558,11 +567,11 @@ export class WorldScene extends Phaser.Scene {
     const c = session.store.current;
     const total = buildSize(c);
     const stage = elapsed < PRACTICE_SCORE_TIME.time ? 'parts' : elapsed < PRACTICE_SCORE_TIME.veteran ? 'time' : 'veteran';
-    const count = stage === 'parts' ? Math.max(1, Math.min(total, Math.floor((elapsed - 1400) / 110) + 1)) : total;
+    const count = stage === 'parts' ? Math.max(1, Math.min(total, Math.floor((elapsed - PRACTICE_SCORE_TIME.lead - 1400) / 110) + 1)) : total;
     const seconds = this.raid.sim.tick / 10;
-    session.practiceScore.set({ stage, count, total, seconds, benchmark: PRACTICE_VETERAN_SIZE, elapsed, pieces: this.scorePieces });
+    session.practiceScore.set({ stage, count, total, seconds, benchmark: PRACTICE_VETERAN_SIZE, elapsed, pieces: this.scorePieces, view: { ...this.camera.current, ...this.camera.size } });
     if (elapsed < PRACTICE_SCORE_TIME.handoff) session.practice.set(stage === 'parts' ? 'score-parts' : stage === 'time' ? 'score-time' : 'score-veteran');
-    if (this.camera.guide) this.camera.guide(this.frameView(this.buildFrame()), now, false);
+    if (!this.scoreMarked && elapsed >= 650) { this.scoreMarked = true; this.fx?.finishDeaths(); this.fx?.markDeaths(); }
     if (elapsed >= PRACTICE_SCORE_TIME.handoff && session.practice.value !== 'won') this.showResult();
     if (elapsed >= PRACTICE_SCORE_TIME.end) {
       this.scoreStarted = null;
@@ -601,6 +610,22 @@ export class WorldScene extends Phaser.Scene {
       raid.speed = 1;
       this.publishRaid();
     }
+    const saw = raid.sim.parts.find(p => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y);
+    if (!this.wearTaught && session.practice.value === 'watch' && saw && events.some(e => e.type === 'hit' && e.partId === saw.id)) {
+      this.wearTaught = true;
+      raid.paused = true;
+      session.practice.set('trap-wear');
+      this.publishRaid();
+    }
+  }
+
+  private continuePracticeLesson(): void {
+    const state = session.practice.value;
+    if (state !== 'trap-wear' && state !== 'wire-wear') return;
+    session.practice.set(state === 'trap-wear' ? 'wire-wear' : 'watch');
+    if (this.raid) this.raid.paused = state === 'trap-wear';
+    this.publishRaid();
+    this.tickPractice();
   }
 
   private flipPractice(): void {

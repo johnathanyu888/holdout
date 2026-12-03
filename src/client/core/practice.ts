@@ -5,7 +5,7 @@ import type { DayConfig } from '@shared/types/day';
 import type { SpawnEntry } from '@shared/sim';
 import type { Standing } from '@shared/types/api';
 
-export type PracticeStep = 'intro' | 'inlet-slot' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'score-parts' | 'score-time' | 'score-veteran' | 'won';
+export type PracticeStep = 'intro' | 'inlet-slot' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'trap-wear' | 'wire-wear' | 'score-parts' | 'score-time' | 'score-veteran' | 'won';
 
 export interface PracticeScore {
   stage: 'parts' | 'time' | 'veteran';
@@ -15,6 +15,7 @@ export interface PracticeScore {
   benchmark: number;
   elapsed: number;
   pieces: RewardPiece[];
+  view: { cx: number; cy: number; zoom: number; w: number; h: number };
 }
 
 export interface RewardPiece {
@@ -23,9 +24,14 @@ export interface RewardPiece {
   src: string;
   rotation: number;
   kind: 'part' | 'wall' | 'wire';
+  scale: number;
+  alpha: number;
+  tint: number;
+  flipX: boolean;
+  flipY: boolean;
 }
 
-export const PRACTICE_SCORE_TIME = { time: 5300, veteran: 8600, handoff: 12900, end: 14400 } as const;
+export const PRACTICE_SCORE_TIME = { lead: 900, time: 6200, veteran: 9500, handoff: 13800, end: 15300 } as const;
 
 /** A separate, tiny first night. The real nightly challenge never supplies its map or kit. */
 export const practiceDay = (): DayConfig => ({

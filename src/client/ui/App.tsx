@@ -1628,7 +1628,12 @@ function CoachSay(p: { x: number; y: number; text: string }) {
   return (
     <div class={`coach-say ${session.practice.value ? 'tutorial-text' : ''}`} ref={ref} style={{ translate: `${dx}px ${dy}px` }}>
       {p.text}
-      {session.practice.value?.startsWith('card-') && <span class="tutorial-continue">Tap to continue</span>}
+      {(session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <div class={`wear-visual ${session.practice.value}`} aria-hidden="true">
+        <img class="wear-part" src={icon(session.practice.value === 'trap-wear' ? 'saw_blade' : 'wire_straight')} alt="" />
+        <img class="wear-zombie" src={icon('shambler')} alt="" />
+        <div class="wear-meter"><i /></div>
+      </div>}
+      {(session.practice.value?.startsWith('card-') || session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <span class="tutorial-continue">Tap to continue</span>}
     </div>
   );
 }
@@ -1650,13 +1655,14 @@ function TutorialFocus() {
   const build = useObs(session.store.contraption);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useEffect(() => {
-    if (!practice?.startsWith('card-')) return;
+    if (!practice?.startsWith('card-') && practice !== 'trap-wear' && practice !== 'wire-wear') return;
     const advance = (event: MouseEvent) => {
       if ((event.target as Element)?.closest('.topbar')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const step = session.practice.value;
-      if (step === 'card-power') session.practice.set('card-info');
+      if (step === 'trap-wear' || step === 'wire-wear') session.actions.continuePracticeLesson();
+      else if (step === 'card-power') session.practice.set('card-info');
       else if (step === 'card-info') session.practice.set('card-demo');
       else if (step === 'card-demo') { session.selected.set(null); session.practice.set('lever'); }
     };

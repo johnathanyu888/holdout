@@ -256,6 +256,10 @@ export class EntityLayer {
     return this.parts.get(id);
   }
 
+  buildSprite(kind: 'wire' | 'wall', x: number, y: number): Phaser.GameObjects.Image | undefined {
+    return (kind === 'wire' ? this.wires : this.walls).get(key(x, y));
+  }
+
   /** A full inlet and its fourth trap breathe red together, without shaking. */
   inletLimitFeedback(id: number | null, time: number): void {
     if (this.limitTrap !== null && this.limitTrap !== id) this.parts.get(this.limitTrap)?.setScale(PART_SCALE).clearTint();

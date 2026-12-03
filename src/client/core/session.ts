@@ -94,6 +94,8 @@ export interface Actions {
   home(): void;
   /** Leaves the completed first night for tonight's challenge. */
   finishPractice(): void;
+  /** Continues the paused tutorial's damage lesson. */
+  continuePracticeLesson(): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
@@ -517,6 +519,7 @@ function createSession() {
       home: noop,
       showWhy: noop,
       finishPractice: noop,
+      continuePracticeLesson: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,

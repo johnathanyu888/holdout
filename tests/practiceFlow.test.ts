@@ -157,7 +157,20 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
     world.cast(world.practiceTarget());
     expect(advance()).toContainEqual(expect.objectContaining({ type: 'spell', kind: ability }));
   }
+  for (let i = 0; i < 600 && session.practice.value === 'watch'; i++) advance();
+  expect(session.practice.value).toBe('trap-wear');
+  expect(world.raid.paused).toBe(true);
+  expect(world.raid.sim.parts.find((p: { x: number; y: number }) => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y)?.s.wear).toBeGreaterThan(0);
+  const wearTick = world.raid.sim.tick;
+  for (let i = 0; i < 20; i++) advance();
+  expect(world.raid.sim.tick).toBe(wearTick);
+  world.continuePracticeLesson();
+  expect(session.practice.value).toBe('wire-wear');
+  expect(session.coach.value?.step.tile).toEqual({ x: 4, y: 7 });
+  expect(world.raid.paused).toBe(true);
+  world.continuePracticeLesson();
   expect(session.practice.value).toBe('watch');
+  expect(world.raid.paused).toBe(false);
   for (let i = 0; i < 600 && !world.raid.done; i++) advance();
   expect(world.raid.sim.outcome).toBe('won');
   expect(lightningKills).toBeGreaterThan(0);
@@ -165,7 +178,8 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   world.beginPracticeScore(world.time.now);
   expect(session.practice.value).toBe('score-parts');
   expect(session.practiceScore.value).toMatchObject({ stage: 'parts', count: 1, total: 30, benchmark: 33 });
-  world.time.now += 5100; world.tickPractice();
+  expect(session.practiceScore.value?.view).toMatchObject(world.camera.current);
+  world.time.now += 6000; world.tickPractice();
   expect(session.practiceScore.value?.count).toBe(30);
   world.time.now += 1000; world.tickPractice();
   expect(session.practice.value).toBe('score-time');
