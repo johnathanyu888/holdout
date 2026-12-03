@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SimEvent } from '@shared/sim';
 import { powerPreview } from '@shared/sim';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_WALLS, practicePlacement } from '../src/client/core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_WALLS, PRACTICE_WALL_RUNS, PRACTICE_INLET_MS, practicePlacement } from '../src/client/core/practice';
 import { placeHouse, placePart, placeWires } from '@shared/build/rules';
 import { dayForNight } from '@shared/demo/days';
 
@@ -26,7 +26,7 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
   session.setLevel(0, 0);
   expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
-  expect(session.day.materials.wood).toBe(15);
+  expect(session.day.materials.wood).toBe(21);
   expect(boot.scene.restart).toHaveBeenCalledOnce();
   await boot.create();
   expect(boot.scene.start).toHaveBeenCalledWith('World');
@@ -51,7 +51,8 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
     world.tickPractice();
     if (session.practice.value === 'inlet-slot') {
       expect(session.coach.value?.step.tile).toEqual(session.day.inlet);
-      world.time.now += 3001;
+      expect(session.coach.value?.step.text).toBe('');
+      world.time.now += PRACTICE_INLET_MS + 1;
       world.tickPractice();
     }
   }
@@ -84,17 +85,19 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(4);
   expect(session.practice.value).toBe('funnel');
   const pointer = (x: number, y: number) => ({ tile: { x, y }, screen: { x: 0, y: 0 }, world: { x: 256 + x * 64, y: 256 + y * 64 } });
-  for (const [from, to] of [[7, -4], [9, 20]] as const) {
+  for (const run of PRACTICE_WALL_RUNS) {
+    const from = run[0]!, to = run[run.length - 1]!;
     world.applyTool();
-    expect(world.input.capturesDragAt(pointer(3, from))).toBe(true);
-    expect(world.input.capturesDragAt(pointer(6, from))).toBe(false);
-    world.input.onDragStart(pointer(3, from));
-    // A sideways or overshooting drag stays on this wall and cannot fill the gap.
-    world.input.onDragMove(pointer(10, to));
-    world.input.onDragEnd(pointer(10, to));
+    expect(world.input.capturesDragAt(pointer(from.x, from.y))).toBe(true);
+    expect(world.input.capturesDragAt(pointer(0, 0))).toBe(false);
+    world.input.onDragStart(pointer(from.x, from.y));
+    const dx = Math.sign(to.x - from.x), dy = Math.sign(to.y - from.y);
+    // Overshooting the edge stays on the guided wall segment.
+    world.input.onDragMove(pointer(to.x + dx * 4, to.y + dy * 4));
+    world.input.onDragEnd(pointer(to.x + dx * 4, to.y + dy * 4));
   }
   expect(session.store.current.walls).toHaveLength(PRACTICE_WALLS.length);
-  expect(session.store.current.walls.some(w => w.y === 8)).toBe(false);
+  expect(session.store.current.walls.some(w => w.x === 3 && w.y === 8)).toBe(false);
   expect(session.practice.value).toBe('house');
   expect(session.placingHouse.value).toBe(true);
   const house = placeHouse(session.day, session.store.current, PRACTICE_HOUSE.x, PRACTICE_HOUSE.y);

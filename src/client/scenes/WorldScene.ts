@@ -50,7 +50,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, practiceFunnelPlacement, practicePlacement } from '../core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_INLET_MS, practiceFunnelRun, practiceFunnelPlacement, practicePlacement } from '../core/practice';
 
 /** How long the raid's opening zoom-out takes (ms). */
 const RAID_ZOOM_MS = 2200;
@@ -391,7 +391,7 @@ export class WorldScene extends Phaser.Scene {
     const c = session.store.current;
     const lever = c.parts.find(p => p.type === 'latch');
     const raid = this.raid;
-    const approaching = raid?.sim.zombies.find(z => !z.dead && !z.ext.enter && z.x >= 2.5);
+    const approaching = raid?.sim.zombies.find(z => !z.dead && !z.ext.enter && Math.hypot(z.x - 3.5, z.y - 8.5) < 2.5);
     const atTrap = raid?.sim.zombies.some(z => !z.dead && !z.ext.enter && Math.hypot(z.x - PRACTICE_SAW.x - .5, z.y - PRACTICE_SAW.y - .5) < 1.2);
     // Undo/redo returns the guide to the earliest unfinished build action.
     if (session.phase.value === 'build') {
@@ -410,7 +410,7 @@ export class WorldScene extends Phaser.Scene {
     if (sawCount < this.practiceSawCount) this.practiceSawCount = sawCount;
     if (state === 'inlet' && sawCount > this.practiceSawCount) {
       this.practiceSawCount = sawCount;
-      this.inletUntil = this.time.now + 3000;
+      this.inletUntil = this.time.now + PRACTICE_INLET_MS;
       session.practice.set('inlet-slot');
     }
     if (state === 'inlet-slot' && this.time.now >= this.inletUntil)
@@ -440,7 +440,6 @@ export class WorldScene extends Phaser.Scene {
       if (next) ({ tool, tile, text } = next);
     } else if (state === 'inlet-slot') {
       tile = session.day.inlet;
-      text = sawCount <= 3 ? `${sawCount} of 3 slots used.` : 'All 3 slots are full.';
     } else if (state === 'limit') {
       tile = PRACTICE_SAW;
       text = 'No free slot. Tap this saw.';
@@ -461,7 +460,9 @@ export class WorldScene extends Phaser.Scene {
     } else if (state === 'funnel') {
       tile = practiceFunnelPlacement(c) ?? undefined;
       tool = 'wall:wood';
-      text = tile && tile.y < 8 ? 'Drag up from here to build a wall.' : 'Drag down. Leave the gap open.';
+      const run = practiceFunnelRun(c);
+      const end = run?.[run.length - 1];
+      text = !tile || !end ? '' : end.y < tile.y ? 'Drag up.' : end.y > tile.y ? 'Drag down.' : end.x > tile.x ? 'Drag right.' : 'Drag left. Keep the entrance open.';
     } else if (state === 'house') {
       tile = PRACTICE_HOUSE;
       tool = 'house';
@@ -486,20 +487,23 @@ export class WorldScene extends Phaser.Scene {
       const screen = this.camera.size;
       const focus = tile ?? (session.phase.value === 'build' ? PRACTICE_SAW : null);
       const point = focus ? tileToWorld(focus.x, focus.y) : null;
-      const bounds = [...c.parts, ...c.wires, ...(c.house ? [c.house] : []), { x: -4, y: 6 }, { x: 0, y: 10 }];
+      const bounds = [...c.parts, ...c.wires, ...c.walls, ...(c.house ? [c.house] : []), ...PRACTICE_SCHEDULE];
       const x0 = Math.min(...bounds.map(p => p.x)) - 1;
       const y0 = Math.min(...bounds.map(p => p.y)) - 2;
       const x1 = Math.max(...bounds.map(p => p.x)) + 2;
       const y1 = Math.max(...bounds.map(p => p.y)) + 3;
       const wideView = this.frameView({ ...tileOrigin(x0, y0), w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
-      const inletLink = state === 'inlet-slot' && this.inletUntil - this.time.now < 1500;
-      const view = inletLink
-        ? this.frameView({ ...tileOrigin(3, 6), w: 7 * TILE, h: 4 * TILE })
+      const inletElapsed = PRACTICE_INLET_MS - (this.inletUntil - this.time.now);
+      const recentSaw = c.parts.filter(p => p.type === 'saw_blade').at(-1);
+      const view = state === 'inlet-slot'
+        ? inletElapsed < 1000 && recentSaw
+          ? { cx: tileToWorld(recentSaw.x, recentSaw.y).x, cy: tileToWorld(recentSaw.x, recentSaw.y).y, zoom: 1.15 }
+          : { cx: point!.x, cy: point!.y, zoom: Math.min(4, screen.w / (2.5 * TILE), screen.h / (2.5 * TILE)) }
         : state === 'funnel' && tile
-        ? this.frameView({ ...tileOrigin(1, tile.y < 8 ? -1 : 8), w: 7 * TILE, h: 9 * TILE })
+        ? this.frameView({ ...tileOrigin(2, 4), w: 10 * TILE, h: 7 * TILE })
         : session.phase.value === 'raid' && !tile
         ? wideView
-        : { cx: point!.x, cy: point!.y, zoom: session.phase.value === 'raid' ? wideView.zoom : Math.min(state === 'inlet-slot' ? 1.7 : 1.15, screen.w / ((state === 'inlet-slot' ? 4 : 6) * TILE), screen.h / (6 * TILE)) };
+        : { cx: point!.x, cy: point!.y - (state?.startsWith('card-') ? 2 * TILE : 0), zoom: session.phase.value === 'raid' ? wideView.zoom : Math.min(1.15, screen.w / (6 * TILE), screen.h / (6 * TILE)) };
       this.camera.guide(view, this.time.now, this.router.gesture !== 'idle' && this.router.gesture !== undefined);
     }
     let at: { x: number; y: number; size?: number } | null = null;
@@ -522,7 +526,7 @@ export class WorldScene extends Phaser.Scene {
     if (state === 'house') return PRACTICE_HOUSE;
     if (state === 'limit' || state === 'powered' || state === 'overcharge') return PRACTICE_SAW;
     if (state === 'freeze' || state === 'lightning') {
-      const z = this.raid?.sim.zombies.find(z => !z.dead && !z.ext.enter);
+      const z = this.raid?.sim.zombies.filter(z => !z.dead && !z.ext.enter).sort((a, b) => Math.hypot(a.x - 3.5, a.y - 8.5) - Math.hypot(b.x - 3.5, b.y - 8.5))[0];
       return z ? { x: Math.floor(z.x), y: Math.floor(z.y) } : null;
     }
     return null;
@@ -1058,6 +1062,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Build: a trap just got wired to the inlet: the power runs out to it, with a "thunk-zzzt". */
   private surgeNewlyPowered(c: Contraption): void {
+    if (session.practice.value) return;
     const loaded = new Set(this.entities.previewData?.loaded ?? []);
     const fresh = [...loaded].filter((id) => !this.poweredBefore.has(id));
     this.poweredBefore = loaded;
@@ -1117,21 +1122,26 @@ export class WorldScene extends Phaser.Scene {
     this.tool = createTool(id, env);
     if (session.practice.value) {
       const guided = this.tool;
-      let wing: 'upper' | 'lower' | null = null;
-      const wallPointer = (p: PointerInfo): PointerInfo => ({ ...p, tile: { x: 3, y: wing === 'upper' ? Math.max(0, Math.min(7, (p.tile ?? worldToTile(p.world.x, p.world.y)).y)) : Math.max(9, Math.min(15, (p.tile ?? worldToTile(p.world.x, p.world.y)).y)) } });
+      let wallRun: Tile[] | null = null;
+      const wallPointer = (p: PointerInfo): PointerInfo => {
+        const start = wallRun![0]!;
+        const end = wallRun![wallRun!.length - 1]!;
+        const raw = p.tile ?? worldToTile(p.world.x, p.world.y);
+        return { ...p, tile: { x: Math.max(Math.min(start.x, end.x), Math.min(Math.max(start.x, end.x), raw.x)), y: Math.max(Math.min(start.y, end.y), Math.min(Math.max(start.y, end.y), raw.y)) } };
+      };
       this.router.setTool({ ...guided, capturesDrag: false,
-        capturesDragAt: p => session.practice.value === 'funnel' && p.tile?.x === 3 && p.tile.y !== 8,
+        capturesDragAt: p => session.practice.value === 'funnel' && !!practiceFunnelRun(session.store.current)?.some(t => t.x === p.tile?.x && t.y === p.tile.y),
         onDragStart: p => {
-          wing = p.tile && p.tile.y < 8 ? 'upper' : 'lower';
-          guided.onDragStart?.(wallPointer(p));
+          wallRun = practiceFunnelRun(session.store.current);
+          if (wallRun) guided.onDragStart?.(wallPointer(p));
         },
-        onDragMove: p => { if (wing) guided.onDragMove?.(wallPointer(p)); },
+        onDragMove: p => { if (wallRun) guided.onDragMove?.(wallPointer(p)); },
         onDragEnd: p => {
-          if (wing) { guided.onDragMove?.(wallPointer(p)); guided.onDragEnd?.(wallPointer(p)); }
-          wing = null;
+          if (wallRun) { guided.onDragMove?.(wallPointer(p)); guided.onDragEnd?.(wallPointer(p)); }
+          wallRun = null;
           this.tickPractice();
         },
-        onCancel: () => { wing = null; guided.onCancel?.(); },
+        onCancel: () => { wallRun = null; guided.onCancel?.(); },
         onTap: p => {
         const target = this.practiceTarget();
         if (session.practice.value === 'house' && p.tile && p.tile.x < 8) return toast('Place your house behind the saws');
@@ -1315,9 +1325,10 @@ export class WorldScene extends Phaser.Scene {
       rot: session.rot.value,
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
       housing: phase === 'build' && session.placingHouse.value,
-      coachTile: session.coach.value?.step.tile ?? null,
+      coachTile: session.practice.value === 'inlet-slot' ? null : session.coach.value?.step.tile ?? null,
       inletLesson: session.practice.value === 'inlet-slot' || session.practice.value === 'limit',
-      funnelLesson: session.practice.value === 'funnel',
+      inletAge: session.practice.value === 'inlet-slot' ? PRACTICE_INLET_MS - (this.inletUntil - this.time.now) : undefined,
+      funnelRun: session.practice.value === 'funnel' ? practiceFunnelRun(session.store.current) : null,
       // The inlet pulses with a red "!" all through building until a trap is wired to it.
       wireHint: phase === 'build' && !session.practice.value && !session.coach.value && !inletInUse(session.day, session.store.current),
     });

@@ -21,7 +21,7 @@ export const practiceDay = (): DayConfig => ({
   obstacles: [],
   inlet: { x: 8, y: 7 },
   kit: { saw_blade: 4, latch: 1 },
-  materials: { wire: 4, wood: 15, stone: 0 },
+  materials: { wire: 4, wood: 21, stone: 0 },
   buildSeconds: 60,
   raidMaxSeconds: 40,
   spawns: { seed: 'first-night', zombies: [{ type: 'shambler', count: 6 }], firstStep: 10, groupGap: 40, groupMin: 3, groupMax: 3 },
@@ -32,7 +32,18 @@ export const PRACTICE_SAW = PRACTICE_SAWS[3]!;
 export const PRACTICE_LEVER = { x: 4, y: 6 };
 export const PRACTICE_HOUSE = { x: 9, y: 8 };
 export const PRACTICE_WIRES = [7, 6, 5, 4].map(x => ({ x, y: 7 }));
-export const PRACTICE_WALLS = [7, 6, 5, 4, 3, 2, 1, 0, 9, 10, 11, 12, 13, 14, 15].map(y => ({ x: 3, y }));
+export const PRACTICE_WALL_RUNS: Tile[][] = [
+  [7, 6, 5].map(y => ({ x: 3, y })),
+  [4, 5, 6, 7, 8, 9, 10].map(x => ({ x, y: 5 })),
+  [6, 7, 8, 9].map(y => ({ x: 10, y })),
+  [9, 8, 7, 6, 5, 4, 3].map(x => ({ x, y: 9 })),
+];
+export const PRACTICE_WALLS = PRACTICE_WALL_RUNS.flat();
+export const PRACTICE_INLET_MS = 6000;
+
+export function practiceFunnelRun(c: Contraption): Tile[] | null {
+  return PRACTICE_WALL_RUNS.find(run => run.some(tile => !c.walls.some(w => w.x === tile.x && w.y === tile.y))) ?? null;
+}
 
 /** Leave a one-tile entrance in front of the first saw. */
 export function practiceFunnelPlacement(c: Contraption): Tile | null {
@@ -64,8 +75,15 @@ export const practiceBuild = (): Contraption => ({
   nextId: 6,
 });
 
-/** Two groups of three use the normal forest walk-in from the west edge. */
-export const PRACTICE_SCHEDULE: SpawnEntry[] = [10, 20, 30, 65, 75, 85].map((step, i) => ({ step, x: 0, y: [5, 8, 11][i % 3]!, type: 'shambler' }));
+/** A real forest walk-in from all four sides, with separated entry points. */
+export const PRACTICE_SCHEDULE: SpawnEntry[] = [
+  { step: 10, x: 0, y: 6, type: 'shambler' },
+  { step: 20, x: 6, y: 0, type: 'shambler' },
+  { step: 30, x: 15, y: 6, type: 'shambler' },
+  { step: 65, x: 7, y: 15, type: 'shambler' },
+  { step: 75, x: 0, y: 11, type: 'shambler' },
+  { step: 85, x: 15, y: 11, type: 'shambler' },
+];
 
 export const tutorialKey = (name: string | null | undefined): string => `tutorial-done:${name?.toLowerCase() ?? 'anonymous'}`;
 

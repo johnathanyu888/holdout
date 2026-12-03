@@ -1641,13 +1641,22 @@ function TutorialFocus() {
     track();
     return () => cancelAnimationFrame(raf);
   }, [coach]);
-  if (!rect) return null;
-  const rx = rect.w * .75 + 150;
-  const ry = rect.h * .75 + 150;
-  const clear = Math.hypot(rect.w / 2 / rx, rect.h / 2 / ry) * 100 + 1;
+  if (!rect || practice === 'inlet-slot') return null;
   const placing = practice === 'inlet' || practice === 'lever' || practice === 'funnel' || practice === 'house';
   return <>
-    <div class="tutorial-shade" style={{ background: `radial-gradient(ellipse ${rx}px ${ry}px at ${rect.x + rect.w / 2}px ${rect.y + rect.h / 2}px, transparent 0%, transparent ${clear}%, rgba(17,20,23,.12) ${clear + (100 - clear) * .45}%, rgba(17,20,23,.44) 100%)` }} aria-hidden="true" />
+    <svg class="tutorial-shade" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <filter id="tutorial-feather" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="14" />
+          <feComponentTransfer><feFuncA type="linear" slope="2" /></feComponentTransfer>
+        </filter>
+        <mask id="tutorial-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+          <rect width="100%" height="100%" fill="white" />
+          <rect x={rect.x - 8} y={rect.y - 8} width={rect.w + 16} height={rect.h + 16} rx="7" fill="black" filter="url(#tutorial-feather)" />
+        </mask>
+      </defs>
+      <rect width="100%" height="100%" fill="rgba(12,17,22,.58)" mask="url(#tutorial-cutout)" />
+    </svg>
     {practice?.startsWith('card-') && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: `${rect.x + rect.w / 2}px`, top: `${rect.y + rect.h / 2}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
@@ -1684,7 +1693,7 @@ function CoachFinger() {
     track();
     return () => cancelAnimationFrame(raf);
   }, [coach?.step.id]);
-  if (!coach) return null;
+  if (!coach || session.practice.value === 'inlet-slot') return null;
   if (coach.step.id === 'flip' && onBtn)
     return (
       <div class="coach on-slot" style={{ left: `${onBtn.x}px`, top: `${onBtn.y}px` }} aria-live="polite">
@@ -2213,6 +2222,17 @@ function Won({ r }: { r: RaidResult }) {
   const demo = session.mode === 'demo';
   const own = demo && !seen && !target && !practice;
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
+  useEffect(() => {
+    if (!practice) return;
+    const next = () => session.actions.finishPractice();
+    const key = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); next(); } };
+    // Let the victory animation settle before a tap can leave it.
+    const timer = window.setTimeout(() => {
+      window.addEventListener('pointerdown', next);
+      window.addEventListener('keydown', key);
+    }, 1000);
+    return () => { clearTimeout(timer); window.removeEventListener('pointerdown', next); window.removeEventListener('keydown', key); };
+  }, [practice]);
   return (
     <div class={`bf ${practice ? 'tutorial-win' : ''}`}>
       {/* (for a win of the player's own, not one they're watching) */}
@@ -2226,7 +2246,7 @@ function Won({ r }: { r: RaidResult }) {
           {practice ? 'FIRST NIGHT SURVIVED' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
         </div>
         <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
-        {demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size, r.run.level))}
+        {practice ? starRow(3) : demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size, r.run.level))}
         {own && <NextStar />}
         {own && !session.trial && r.run && (
           <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
@@ -2263,9 +2283,7 @@ function Won({ r }: { r: RaidResult }) {
           )}
         </div>
         {practice ? (
-          <button class="big-btn" onClick={() => session.actions.finishPractice()}>
-            Try tonight
-          </button>
+          <p class="tutorial-victory-continue">Tap anywhere to continue</p>
         ) : session.mode === 'sandbox' ? (
           <button class="big-btn" onClick={() => session.actions.backToBuild()}>
             Back to building

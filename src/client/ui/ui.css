@@ -11546,3 +11546,22 @@ body {
 
 #ui .tutorial-card-focus { position: fixed; z-index: 64; border: 2px solid #ffe181; border-radius: 6px; box-shadow: 0 0 12px #ffd45b55; pointer-events: none; box-sizing: border-box; }
 #ui .tutorial-text { font-family: var(--font); font-size: 13px; font-weight: 400; font-style: normal; letter-spacing: .01em; text-shadow: none; -webkit-text-stroke: 0; text-align: center; }
+
+/* Tutorial prompts share one type style across placement, cards and raid steps. */
+#ui .coach-say.tutorial-text, #ui .coach-banner.tutorial-text {
+  font: 500 14px/1.4 var(--font);
+  font-synthesis: none;
+  letter-spacing: 0;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+#ui .tutorial-text .tutorial-continue { font: 400 12px/1.4 var(--font); }
+#ui .coach-banner.tutorial-quiet { font-weight: 400; }
+#ui .tutorial-pulse i { border-width: 2px; filter: blur(2px); animation-name: tutorial-soft-ripple; }
+@keyframes tutorial-soft-ripple { from { transform: scale(.9); opacity: .55; } to { transform: scale(2.1); opacity: 0; } }
+#ui .tray-wrap.tutorial-fight { position: absolute; bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); left: 50%; right: auto; transform: translateX(-50%); padding: 0; display: block; animation-name: tutorial-fight-enter; }
+#ui .tutorial-fight .fight-dock, #ui .tutorial-fight .fight-steps { width: 100%; margin: 0; }
+#ui .tutorial-fight .fight-saw { justify-content: center; }
+@keyframes tutorial-fight-enter { from { opacity: 0; translate: 0 30px; } to { opacity: 1; translate: 0 0; } }
+#ui .tutorial-victory-continue { margin: 20px 0 8px; text-align: center; font: 600 16px/1.4 var(--font); color: #fff8e2; animation: tutorial-continue-breathe 2.6s ease-in-out infinite; }
+@keyframes tutorial-continue-breathe { 0%, 100% { opacity: 0; } 40%, 60% { opacity: 1; } }

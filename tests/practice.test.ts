@@ -46,13 +46,17 @@ describe('the guided first night', () => {
     expect(sim.zombies[0]!.x).toBeLessThan(0);
     expect(sim.zombies[0]!.ext.enter).toBe(1);
     expect(PRACTICE_SCHEDULE).toHaveLength(6);
-    expect(PRACTICE_SCHEDULE.every(z => z.x === 0)).toBe(true);
+    expect(PRACTICE_SCHEDULE.some(z => z.x === 0)).toBe(true);
+    expect(PRACTICE_SCHEDULE.some(z => z.x === 15)).toBe(true);
+    expect(PRACTICE_SCHEDULE.some(z => z.y === 0)).toBe(true);
+    expect(PRACTICE_SCHEDULE.some(z => z.y === 15)).toBe(true);
   });
 
-  it('routes every west-edge approach through the funnel and its first saw', () => {
+  it('routes every edge of the map through the enclosure entrance and its first saw', () => {
     const sim = createSim(practiceDay(), practiceBuild(), { schedule: PRACTICE_SCHEDULE });
-    for (let y = 0; y < 16; y++) {
-      const route: [number, number][] = [[0, y]];
+    const edges: [number, number][] = Array.from({ length: 16 }, (_, i) => [[0, i], [15, i], [i, 0], [i, 15]] as [number, number][]).flat();
+    for (const entry of edges) {
+      const route: [number, number][] = [entry];
       for (let i = 0; i < 256; i++) {
         const tile = route[route.length - 1]!;
         const next = nextTile(sim.field, sim.wallHp, ...tile);
