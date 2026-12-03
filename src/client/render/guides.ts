@@ -74,6 +74,7 @@ export interface GuideInput {
   /** First-night close-up of the inlet's three trap slots. */
   inletLesson?: boolean;
   inletAge?: number;
+  scoreTile?: Tile | null;
   funnelRun?: Tile[] | null;
 }
 
@@ -102,6 +103,11 @@ export class GuideLayer {
     this.under.clear();
     this.glow.clear();
     this.used = 0;
+    if (o.scoreTile) {
+      const p = tileToWorld(o.scoreTile.x, o.scoreTile.y);
+      this.g.lineStyle(4, AMBER, 1).strokeEllipse(p.x, p.y, TILE * 1.2, TILE * 1.2, 96);
+      this.under.fillStyle(AMBER, .3).fillEllipse(p.x, p.y, TILE * 1.3, TILE * 1.3, 96);
+    }
     if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
@@ -301,8 +307,8 @@ export class GuideLayer {
     g.fillStyle(0x0d1116, 0.9).fillRoundedRect(ic.x - span / 2 - 4, by0 - r - 3, span + 8, 2 * r + 6, r + 3);
     const count = o.parts.filter(p => hasPartDef(p.type) && partDef(p.type).kind === 'action').length;
     const age = o.inletAge;
-    if (age !== undefined && age < 1000) {
-      const glow = Math.sin(Math.PI * Math.max(0, age) / 1000);
+    if (age !== undefined && age < 700) {
+      const glow = Math.sin(Math.PI * Math.max(0, age) / 700);
       for (const tile of [...o.c.wires, ...o.c.parts, this.day.inlet]) {
         const at = tileOrigin(tile.x, tile.y);
         this.glow.fillStyle(CYAN, .35 * glow).fillRoundedRect(at.x - 5, at.y - 5, TILE + 10, TILE + 10, 14);
@@ -312,16 +318,16 @@ export class GuideLayer {
     for (let i = 0; i < slots; i++) {
       const lit = i < loaded.length;
       const reveal = lit && age !== undefined && count <= slots && i === loaded.length - 1
-        ? Math.max(0, Math.min(1, (age - 2200) / 1600)) : lit ? 1 : 0;
+        ? Math.max(0, Math.min(1, (age - 1500) / 800)) : lit ? 1 : 0;
       const bx0 = left + i * (2 * r + gap);
-      g.fillStyle(0x3a4250, 1).fillCircle(bx0, by0, r);
+      g.fillStyle(0x3a4250, 1).fillEllipse(bx0, by0, r * 2, r * 2, 96);
       if (reveal > 0) {
-        g.fillStyle(CYAN, .35 * reveal).fillCircle(bx0, by0, r + 5);
+        g.fillStyle(CYAN, .35 * reveal).fillEllipse(bx0, by0, (r + 5) * 2, (r + 5) * 2, 96);
         g.fillStyle(CYAN, reveal).fillCircle(bx0, by0, r);
-        g.fillStyle(0xffffff, .6 * reveal).fillCircle(bx0 - 1.5, by0 - 1.5, 1.8);
+        g.fillStyle(0xffffff, .6 * reveal).fillEllipse(bx0 - 1.5, by0 - 1.5, 3.6, 3.6, 64);
       }
       if (o.inletLesson) {
-        g.lineStyle(1, reveal > 0 ? CYAN : 0xb7c4ce, .7).strokeCircle(bx0, by0, r + 1);
+        g.lineStyle(1, reveal > 0 ? CYAN : 0xb7c4ce, .7).strokeEllipse(bx0, by0, (r + 1) * 2, (r + 1) * 2, 96);
         const trap = o.parts.find(p => p.id === loaded[i]);
         if (trap) this.drawInletLink(trap, i, bx0, by0, CYAN);
       }

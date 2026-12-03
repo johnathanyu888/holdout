@@ -11565,3 +11565,20 @@ body {
 @keyframes tutorial-fight-enter { from { opacity: 0; translate: 0 30px; } to { opacity: 1; translate: 0 0; } }
 #ui .tutorial-victory-continue { margin: 20px 0 8px; text-align: center; font: 600 16px/1.4 var(--font); color: #fff8e2; animation: tutorial-continue-breathe 2.6s ease-in-out infinite; }
 @keyframes tutorial-continue-breathe { 0%, 100% { opacity: 0; } 40%, 60% { opacity: 1; } }
+
+#ui .coach-say.tutorial-text, #ui .coach-banner.tutorial-text { animation: tutorial-card-enter 240ms ease-out both; }
+@keyframes tutorial-card-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+#ui .tutorial-win { padding-top: max(64px, calc(env(safe-area-inset-top) + 48px)); }
+#ui .tutorial-win h1 { margin: 14px 0 24px; }
+#ui .tutorial-win .star-row { margin-top: 12px; }
+@media (max-height: 520px) { #ui .tutorial-win { padding-top: max(30px, env(safe-area-inset-top)); } #ui .tutorial-win h1 { margin: 10px 0 16px; } }
+@media (prefers-reduced-motion: reduce) { #ui .coach-say.tutorial-text, #ui .coach-banner.tutorial-text { animation: fade-in 100ms ease; } }
+
+#ui .tutorial-score { position: absolute; z-index: 66; left: 50%; top: clamp(76px, 14vh, 150px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(280px, calc(100% - 32px)); padding: 16px; background: #19251fed; border: 2px solid #edc86a; border-radius: 14px; color: #fff8e2; text-align: center; animation: tutorial-score-in 300ms ease-out both; pointer-events: none; }
+#ui .tutorial-score > svg { width: 30px; height: 30px; color: #edc86a; }
+#ui .tutorial-score > b { font: 800 clamp(30px, 7vw, 44px)/1 var(--font); font-variant-numeric: tabular-nums; }
+#ui .tutorial-score > span { font: 500 14px/1.3 var(--font); }
+#ui .tutorial-score-stars .star-row { display: flex; gap: 7px; }
+#ui .tutorial-score-stars .star-row i { width: 34px; height: 34px; color: #ffd34d; }
+@keyframes tutorial-score-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@media (max-height: 480px) { #ui .tutorial-score { top: 70px; padding: 10px 14px; gap: 4px; } #ui .tutorial-score > svg { width: 24px; height: 24px; } }

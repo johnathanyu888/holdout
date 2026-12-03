@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { needsPractice, practiceBuild, practiceDay, practicePlacement, PRACTICE_SAW, PRACTICE_SCHEDULE, tutorialKey } from '../src/client/core/practice';
+import { needsPractice, practiceVeteranBuild, PRACTICE_VETERAN_SIZE, practiceBuild, practiceDay, practicePlacement, PRACTICE_SAW, PRACTICE_SCHEDULE, tutorialKey } from '../src/client/core/practice';
 import { createApi } from '../src/client/core/api';
 import { placePart, placeWires, validate } from '@shared/build/rules';
 import { createSim, powerPreview, snapshot, step } from '@shared/sim';
@@ -66,6 +66,15 @@ describe('the guided first night', () => {
       expect(route).toContainEqual([3, 8]);
       expect(route).toContainEqual([PRACTICE_SAW.x, PRACTICE_SAW.y]);
     }
+  });
+
+  it('uses a valid, winning veteran reference with more pieces than the guided build', () => {
+    const build = practiceVeteranBuild();
+    expect(validate(practiceDay(), build)).toEqual([]);
+    expect(PRACTICE_VETERAN_SIZE).toBe(33);
+    const sim = createSim(practiceDay(), build, { schedule: PRACTICE_SCHEDULE });
+    for (let i = 0; i < 600 && sim.outcome === 'running'; i++) step(sim);
+    expect(sim.outcome).toBe('won');
   });
 
   it('cannot lose even with no traps, and keeps that protection in replay snapshots', () => {

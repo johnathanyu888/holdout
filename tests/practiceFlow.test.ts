@@ -26,7 +26,7 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
   session.setLevel(0, 0);
   expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
-  expect(session.day.materials.wood).toBe(21);
+  expect(session.day.materials.wood).toBe(24);
   expect(boot.scene.restart).toHaveBeenCalledOnce();
   await boot.create();
   expect(boot.scene.start).toHaveBeenCalledWith('World');
@@ -58,7 +58,7 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   }
   expect(session.practice.value).toBe('limit');
   expect(powerPreview(session.day, session.store.current).loaded).not.toContain(4);
-  expect(session.coach.value?.step.text).toContain('Tap this saw');
+  expect(session.coach.value?.step.text).toBe('Inlet full');
   world.applyTool();
   world.input.onTap({ tile: { x: 0, y: 0 } });
   expect(session.practice.value).toBe('limit');
@@ -162,7 +162,18 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(world.raid.sim.outcome).toBe('won');
   expect(lightningKills).toBeGreaterThan(0);
   expect(boostedHits).toBeGreaterThan(0);
-  world.showResult();
+  world.beginPracticeScore(world.time.now);
+  expect(session.practice.value).toBe('score-parts');
+  expect(session.practiceScore.value).toMatchObject({ stage: 'parts', count: 1, total: 30, benchmark: 33 });
+  world.time.now += 3200; world.tickPractice();
+  expect(session.practiceScore.value?.count).toBe(30);
+  world.time.now += 1000; world.tickPractice();
+  expect(session.practice.value).toBe('score-time');
+  expect(session.practiceScore.value?.seconds).toBe(world.raid.sim.tick / 10);
+  world.time.now += 1100; world.tickPractice();
+  expect(session.practice.value).toBe('score-veteran');
+  world.time.now += 2400; world.tickPractice();
+  expect(session.practiceScore.value).toBeNull();
   expect(session.phase.value).toBe('result');
   expect(session.practice.value).toBe('won');
   expect(session.result.value).toMatchObject({ outcome: 'won', killed: 6, spawned: 6 });
@@ -185,4 +196,16 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.practice.value).toBeNull();
   expect(reload.scene.restart).not.toHaveBeenCalled();
   expect(reload.scene.start).toHaveBeenCalledWith('World');
+});
+
+it('keeps danger quiet until zombies are within two tiles of the house', async () => {
+  const { session } = await import('../src/client/core/session');
+  const { WorldScene } = await import('../src/client/scenes/WorldScene');
+  const world = new WorldScene() as unknown as Record<string, any>;
+  const z = { x: 8.5, y: 5.5, dead: false, ext: {} };
+  world.raid = { sim: { outcome: 'running', house: { x: 5, y: 5 }, zombies: [z] } };
+  world.updateDanger(); expect(session.danger.value).toBe(0);
+  z.x = 7.6; world.updateDanger(); expect(session.danger.value).toBe(0);
+  z.x = 7; world.updateDanger(); expect(session.danger.value).toBeGreaterThan(0);
+  session.danger.set(0);
 });

@@ -1,6 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
+import { practiceFunnelRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
 import { DuelWon, HowToBeat, Knock, SawButton, Street, loadDuels } from './Duels';
@@ -84,9 +85,10 @@ export function App() {
       {phase === 'opening' && <MapIntro />}
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && !practice && <Tray />}
-      {phase === 'build' && (!practice || practice === 'house') && <HousePrompt />}
+      {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && <CoachSpotlight />}
-      {phase === 'raid' && !session.watching.value && <RaidActions />}
+      {phase === 'raid' && !session.watching.value && !practice?.startsWith('score-') && <RaidActions />}
+      {practice?.startsWith('score-') && <TutorialScore />}
       {phase === 'raid' && session.watching.value && (
         <button class="watch-back" onClick={() => session.actions.home()}>
           <IconHome />
@@ -111,7 +113,7 @@ export function App() {
       {sharing && <ShareResult />}
       {boardOpen && <Leaderboard />}
       {partsOpen && <Parts />}
-      {practice && phase !== 'opening' && phase !== 'result' && <TutorialFocus />}
+      {practice && !practice.startsWith('score-') && phase !== 'opening' && phase !== 'result' && <TutorialFocus />}
       {phase === 'build' && practice === 'fight' && <div class="tray-wrap tutorial-fight"><div class="fight-dock"><div class="fight-steps two"><FightButton /></div></div></div>}
       <StreakLost />
       {streetOpen && <Street />}
@@ -1585,21 +1587,47 @@ function CoachSkip() {
  * The guide's speech bubble, centred over the finger at screen x, but slid sideways
  * to stay on screen when the finger is near an edge (the finger itself stays put).
  */
-function CoachSay(p: { x: number; text: string }) {
+function CoachSay(p: { x: number; y: number; text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [dx, setDx] = useState(0);
+  const [dy, setDy] = useState(0);
   const screen = useScreen();
   useLayoutEffect(() => {
     const w = ref.current?.offsetWidth ?? 0;
+    const h = ref.current?.offsetHeight ?? 0;
     const margin = 10;
     const left = p.x - w / 2;
     const right = p.x + w / 2;
-    setDx(left < margin ? margin - left : right > window.innerWidth - margin ? window.innerWidth - margin - right : 0);
-  }, [p.x, p.text, screen]);
+    let shiftX = left < margin ? margin - left : right > window.innerWidth - margin ? window.innerWidth - margin - right : 0;
+    let shiftY = 0;
+    if (session.practice.value && p.y - h - 46 < 62) {
+      const coach = session.coach.value;
+      const target = coach?.step.target ? document.querySelector(coach.step.target)?.getBoundingClientRect() : null;
+      const bottom = target?.bottom ?? p.y + (coach?.at?.size ?? 64) / 2;
+      const below = bottom + 16;
+      shiftY = below - (p.y - h - 46);
+      if (below + h > window.innerHeight - 10 && target) {
+        const sideX = target.left >= w + 26 ? target.left - 16 - w / 2 : target.right + 16 + w / 2;
+        shiftX = Math.max(margin + w / 2, Math.min(window.innerWidth - margin - w / 2, sideX)) - p.x;
+        shiftY = Math.max(62, Math.min(window.innerHeight - h - 10, target.top)) - (p.y - h - 46);
+      }
+    }
+    if (session.practice.value === 'funnel') {
+      const run = practiceFunnelRun(session.store.current);
+      if (run && run[0]?.x === run[run.length - 1]?.x) {
+        const gap = (session.coach.value?.at?.size ?? 64) / 2 + 16;
+        const side = p.x >= w + gap + margin ? -1 : 1;
+        shiftX = side * (w / 2 + gap);
+        shiftX = Math.max(margin + w / 2 - p.x, Math.min(window.innerWidth - margin - w / 2 - p.x, shiftX));
+        shiftY = h / 2 + 46;
+      }
+    }
+    setDx(shiftX); setDy(shiftY);
+  }, [p.x, p.y, p.text, screen]);
   return (
-    <div class={`coach-say ${session.practice.value ? 'tutorial-text' : ''}`} ref={ref} style={{ translate: `${dx}px 0` }}>
+    <div class={`coach-say ${session.practice.value ? 'tutorial-text' : ''}`} ref={ref} style={{ translate: `${dx}px ${dy}px` }}>
       {p.text}
-      {session.practice.value?.startsWith('card-') && <span class="tutorial-continue">Click anywhere to continue</span>}
+      {session.practice.value?.startsWith('card-') && <span class="tutorial-continue">Tap to continue</span>}
     </div>
   );
 }
@@ -1608,10 +1636,21 @@ function CoachSay(p: { x: number; text: string }) {
  * The first-night guide's finger: it bobs over the hotbar slot to tap next, or
  * over the lawn tile to place on, with a short line saying what to do.
  */
+function TutorialScore() {
+  const score = useObs(session.practiceScore);
+  if (!score) return null;
+  return <div class="tutorial-score" key={score.stage} aria-live="polite">
+    {score.stage === 'parts' ? <><IconParts /><b>{score.count}</b><span>Parts</span></>
+      : score.stage === 'time' ? <><IconClockFace /><b>{score.seconds.toFixed(1)}s</b><span>Raid</span></>
+      : <><div class="tutorial-score-stars">{starRow(score.total < score.benchmark ? 3 : 2)}</div><b>{score.total} &lt; {score.benchmark}</b><span>Veteran beaten</span></>}
+  </div>;
+}
+
 function TutorialFocus() {
   const coach = useObs(session.coach);
   const practice = useObs(session.practice);
   const tool = useObs(session.tool);
+  const build = useObs(session.store.contraption);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useEffect(() => {
     if (!practice?.startsWith('card-')) return;
@@ -1634,14 +1673,18 @@ function TutorialFocus() {
       const r = el?.getBoundingClientRect();
       const at = coach?.at;
       const size = at?.size ?? 64;
-      const next = r ? { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 } : at ? { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size } : null;
+      const run = practice === 'funnel' ? practiceFunnelRun(build) : null;
+      const tile = coach?.step.tile;
+      const chain = run && at && tile ? run.map(t => ({ x: at.x + (t.x - tile.x) * size, y: at.y + (t.y - tile.y) * size })) : null;
+      const next = chain?.length ? { x: Math.min(...chain.map(p => p.x)) - size / 2 - 6, y: Math.min(...chain.map(p => p.y)) - size / 2 - 6, w: Math.max(...chain.map(p => p.x)) - Math.min(...chain.map(p => p.x)) + size + 12, h: Math.max(...chain.map(p => p.y)) - Math.min(...chain.map(p => p.y)) + size + 12 } : r ? { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 } : at ? { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size } : null;
       setRect(old => old?.x === next?.x && old?.y === next?.y && old?.w === next?.w && old?.h === next?.h ? old : next);
       raf = requestAnimationFrame(track);
     };
     track();
     return () => cancelAnimationFrame(raf);
-  }, [coach]);
+  }, [coach, practice, build]);
   if (!rect || practice === 'inlet-slot') return null;
+  const pulse = coach?.at ? { x: coach.at.x, y: coach.at.y, size: coach.at.size ?? 64 } : null;
   const placing = practice === 'inlet' || practice === 'lever' || practice === 'funnel' || practice === 'house';
   return <>
     <svg class="tutorial-shade" width="100%" height="100%" aria-hidden="true">
@@ -1658,7 +1701,7 @@ function TutorialFocus() {
       <rect width="100%" height="100%" fill="rgba(12,17,22,.58)" mask="url(#tutorial-cutout)" />
     </svg>
     {practice?.startsWith('card-') && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
-    {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: `${rect.x + rect.w / 2}px`, top: `${rect.y + rect.h / 2}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true"><i /><i /></div>}
+    {placing && tool !== 'select' && pulse && <div class="tutorial-pulse" style={{ left: `${pulse.x}px`, top: `${pulse.y}px`, width: `${pulse.size}px`, height: `${pulse.size}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
 }
 
@@ -1697,7 +1740,7 @@ function CoachFinger() {
   if (coach.step.id === 'flip' && onBtn)
     return (
       <div class="coach on-slot" style={{ left: `${onBtn.x}px`, top: `${onBtn.y}px` }} aria-live="polite">
-        <CoachSay x={onBtn.x} text="Switch it On" />
+        <CoachSay x={onBtn.x} y={onBtn.y} text="Switch on" />
         <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
           <path
             d="M15 4 C15 1.5 19 1.5 19 4 V20 L19.5 14 C19.5 11.5 23.5 11.5 23.5 14 V21 L24 16.5 C24 14 28 14 28 16.5 V23 L28.5 19.5 C28.5 17 32.5 17 32.5 19.5 V31 C32.5 39 27 45 20 45 C14 45 10.5 41.5 8 36 L4 27 C3 24.5 6.5 22.5 8.5 25 L15 32 Z"
@@ -1712,7 +1755,7 @@ function CoachFinger() {
     );
   if (!coach.step.slot && !coach.step.tile && !coach.step.target)
     return (
-      <div class={`coach-banner ${session.practice.value ? 'tutorial-text' : ''} ${session.practice.value === 'charge-wait' ? 'tutorial-quiet' : ''}`} key={coach.step.id} aria-live="polite">
+      <div class={`coach-banner ${session.practice.value ? 'tutorial-text' : ''} ${session.practice.value === 'charge-wait' ? 'tutorial-quiet' : ''}`} key={`${coach.step.id}:${coach.step.text}`} aria-live="polite">
         {coach.step.text}
       </div>
     );
@@ -1720,7 +1763,7 @@ function CoachFinger() {
   if (!at) return null;
   return (
     <div class={`coach ${coach.step.slot || coach.step.target ? 'on-slot' : 'on-tile'}`} style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-live="polite">
-      <CoachSay key={coach.step.id} x={at.x} text={coach.step.text} />
+      <CoachSay key={`${coach.step.id}:${coach.step.text}`} x={at.x} y={at.y} text={coach.step.text} />
       <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
         <path
           d="M15 4 C15 1.5 19 1.5 19 4 V20 L19.5 14 C19.5 11.5 23.5 11.5 23.5 14 V21 L24 16.5 C24 14 28 14 28 16.5 V23 L28.5 19.5 C28.5 17 32.5 17 32.5 19.5 V31 C32.5 39 27 45 20 45 C14 45 10.5 41.5 8 36 L4 27 C3 24.5 6.5 22.5 8.5 25 L15 32 Z"
@@ -1900,7 +1943,6 @@ function Inspector() {
         {!session.simple && strength !== null && def.kind !== 'trigger' && !def.sensorOnly && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
         <div class="insp-sub">{(type === 'delay' && blink ? BLINK_INFO : PART_INFO[type]) ?? ''}</div>
         {!raidPhase && <div data-tutorial="demo"><PartLive type={type} /></div>}
-        {practice?.startsWith('card-') && <p class="tutorial-card-hint">Click anywhere to continue</p>}
         {raidPhase && dur && wearLeft !== null && !session.simple && (
           <span class="dur">
             {`${wearLeft}/${dur}`}

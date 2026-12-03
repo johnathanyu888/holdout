@@ -22,7 +22,7 @@ import type { DayConfig } from '@shared/types/day';
 import { type ApiClient, createApi, local } from './api';
 import { Obs } from './observable';
 import { PhaseClock } from './phaseClock';
-import { type PracticeStep, tutorialKey } from './practice';
+import { type PracticeStep, type PracticeScore, tutorialKey } from './practice';
 
 import { BuildStore } from './store';
 
@@ -276,6 +276,7 @@ function createSession() {
     rookie: false,
     /** The guided first night, including its ability prompts and victory. */
     practice: new Obs<PracticeStep | null>(null),
+    practiceScore: new Obs<PracticeScore | null>(null),
     completePractice(): void {
       local.save(tutorialKey(this.init?.userName), true);
       if (this.me.value) this.me.set({ ...this.me.value, tutorialDone: true });

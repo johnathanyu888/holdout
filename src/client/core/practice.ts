@@ -5,7 +5,15 @@ import type { DayConfig } from '@shared/types/day';
 import type { SpawnEntry } from '@shared/sim';
 import type { Standing } from '@shared/types/api';
 
-export type PracticeStep = 'intro' | 'inlet-slot' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'won';
+export type PracticeStep = 'intro' | 'inlet-slot' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'score-parts' | 'score-time' | 'score-veteran' | 'won';
+
+export interface PracticeScore {
+  stage: 'parts' | 'time' | 'veteran';
+  count: number;
+  total: number;
+  seconds: number;
+  benchmark: number;
+}
 
 /** A separate, tiny first night. The real nightly challenge never supplies its map or kit. */
 export const practiceDay = (): DayConfig => ({
@@ -21,7 +29,7 @@ export const practiceDay = (): DayConfig => ({
   obstacles: [],
   inlet: { x: 8, y: 7 },
   kit: { saw_blade: 4, latch: 1 },
-  materials: { wire: 4, wood: 21, stone: 0 },
+  materials: { wire: 4, wood: 24, stone: 0 },
   buildSeconds: 60,
   raidMaxSeconds: 40,
   spawns: { seed: 'first-night', zombies: [{ type: 'shambler', count: 6 }], firstStep: 10, groupGap: 40, groupMin: 3, groupMax: 3 },
@@ -39,7 +47,7 @@ export const PRACTICE_WALL_RUNS: Tile[][] = [
   [9, 8, 7, 6, 5, 4, 3].map(x => ({ x, y: 9 })),
 ];
 export const PRACTICE_WALLS = PRACTICE_WALL_RUNS.flat();
-export const PRACTICE_INLET_MS = 6000;
+export const PRACTICE_INLET_MS = 3500;
 
 export function practiceFunnelRun(c: Contraption): Tile[] | null {
   return PRACTICE_WALL_RUNS.find(run => run.some(tile => !c.walls.some(w => w.x === tile.x && w.y === tile.y))) ?? null;
@@ -56,9 +64,9 @@ export function practicePlacement(c: Contraption): { tool: string; tile: Tile; t
     const wire = PRACTICE_WIRES[i]!;
     const saw = PRACTICE_SAWS[i]!;
     if (!c.wires.some(w => w.x === wire.x && w.y === wire.y))
-      return { tool: 'wire', tile: wire, text: i === 0 ? 'Connect wire to the inlet.' : 'Extend the wire.' };
+      return { tool: 'wire', tile: wire, text: 'Wire' };
     if (!c.parts.some(p => p.x === saw.x && p.y === saw.y))
-      return { tool: 'part:saw_blade', tile: saw, text: i === 3 ? 'Add a fourth saw.' : 'Add a saw.' };
+      return { tool: 'part:saw_blade', tile: saw, text: i === 3 ? 'One more' : 'Add saw' };
   }
   return null;
 }
@@ -74,6 +82,17 @@ export const practiceBuild = (): Contraption => ({
   walls: PRACTICE_WALLS.map(tile => ({ ...tile, material: 'wood' })),
   nextId: 6,
 });
+
+/** An overbuilt, valid reference for the tutorial's scoring comparison. */
+export function practiceVeteranBuild(): Contraption {
+  const c = practiceBuild();
+  return { ...c,
+    parts: c.parts.map(p => p.type === 'latch' ? { ...p, config: { on: 1 } } : p),
+    walls: [...c.walls, ...[{ x: 8, y: 6 }, { x: 9, y: 6 }, { x: 9, y: 7 }].map(tile => ({ ...tile, material: 'wood' as const }))],
+  };
+}
+const veteran = practiceVeteranBuild();
+export const PRACTICE_VETERAN_SIZE = veteran.parts.length + veteran.wires.length + veteran.walls.length;
 
 /** A real forest walk-in from all four sides, with separated entry points. */
 export const PRACTICE_SCHEDULE: SpawnEntry[] = [
