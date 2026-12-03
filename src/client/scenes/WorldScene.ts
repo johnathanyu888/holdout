@@ -305,6 +305,11 @@ export class WorldScene extends Phaser.Scene {
       });
     }
 
+    this.beginNight();
+  }
+
+  /** Choose the opening once the new map and its scene are ready. */
+  private beginNight(): void {
     if (session.mode === 'sandbox') {
       session.phase.set('build');
       session.clock.stop();
@@ -317,12 +322,13 @@ export class WorldScene extends Phaser.Scene {
       this.intro();
       session.phase.set('build');
       this.beginRaid();
-    } else if (session.loads > 0) {
+    } else if (session.loads > 0 && !session.openingPending) {
       // another night, from the picker: no opening again
       this.intro();
       session.phase.set(session.returning && session.bringBack() ? 'result' : 'briefing');
     } else {
       // A normal game goes straight into the opening (the post's Play button was the way in).
+      session.openingPending = false;
       this.cameras.main.fadeIn(900, 6, 10, 14);
       this.beginOpening();
     }
@@ -606,7 +612,7 @@ export class WorldScene extends Phaser.Scene {
   private endPractice(): void {
     if (session.practice.value !== 'won') return;
     session.practiceAt.set(null);
-    this.playNight(session.tonight, dayForNight(session.tonight), false);
+    this.playNight(session.tonight, dayForNight(session.tonight), false, true);
   }
 
   /** Screen space the HUD covers at the top and bottom, for fitting the lawn. */
@@ -835,9 +841,10 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Another night: everything here goes, and the world starts again in its place (through the loader). */
-  private playNight(n: number, next: DayConfig, trial: boolean): void {
+  private playNight(n: number, next: DayConfig, trial: boolean, opening = false): void {
     this.leave();
     session.loadNight(n, next, trial);
+    session.openingPending = opening;
     this.scene.start('Boot');
   }
 

@@ -436,6 +436,8 @@ function createSession() {
     },
     /** Counts the nights loaded, so work started on one isn't finished on another. */
     loads: 0,
+    /** Play the full map introduction after the tutorial hands over to tonight. */
+    openingPending: false,
     /** The night picker is open. */
     picking: new Obs(false),
     get baseDay(): DayConfig {
@@ -445,6 +447,7 @@ function createSession() {
     /** Swaps in another night (everything holds the same `day` object, so it's refilled in place) with nothing built. */
     loadNight(n: number, next: DayConfig, trial: boolean): void {
       this.loads++;
+      this.openingPending = false;
       this.sharing.set(false);
       this.watching.set(null);
       this.challenge.set(null);

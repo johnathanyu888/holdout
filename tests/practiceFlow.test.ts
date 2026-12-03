@@ -180,15 +180,29 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.result.value?.run).toBeUndefined();
   expect(session.me.value).toMatchObject({ tutorialDone: true, fresh: true, stars: 0, wins: 0, tried: false, won: false });
   expect(run).not.toHaveBeenCalled();
-  world.playNight = vi.fn((n, day, trial) => {
-    session.practice.set(null);
-    session.phase.set('boot');
-    session.loadNight(n, day, trial);
-  });
+  world.endRaidVisuals = vi.fn();
+  world.scene = { start: vi.fn() };
+  const playNight = vi.spyOn(world, 'playNight');
   world.endPractice();
-  expect(world.playNight).toHaveBeenCalledWith(session.tonight, dayForNight(session.tonight), false);
+  expect(playNight).toHaveBeenCalledWith(session.tonight, dayForNight(session.tonight), false, true);
+  expect(world.scene.start).toHaveBeenCalledWith('Boot');
+  expect(session.openingPending).toBe(true);
   expect(session.draftPicks.value).toEqual([]);
   expect(session.store.current.parts).toEqual([]);
+  world.endPractice();
+  expect(playNight).toHaveBeenCalledOnce();
+  world.cameras = { main: { fadeIn: vi.fn() } };
+  world.intro = vi.fn();
+  world.beginNight();
+  expect(session.phase.value).toBe('opening');
+  expect(session.openingPending).toBe(false);
+  world.endOpening();
+  expect(session.phase.value).toBe('briefing');
+  // Picking another night keeps its normal, shorter transition.
+  session.loadNight(session.tonight, dayForNight(session.tonight), false);
+  world.beginNight();
+  expect(session.phase.value).toBe('briefing');
+  expect(world.intro).toHaveBeenCalledOnce();
   const reload = new BootScene();
   reload.scene = { start: vi.fn(), restart: vi.fn() } as never;
   session.init = null;
