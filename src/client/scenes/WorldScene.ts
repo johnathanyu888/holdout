@@ -51,6 +51,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
+import { PRACTICE_PICKS, practiceDay } from '../core/practice';
 
 /** How long the raid's opening zoom-out takes (ms). */
 const RAID_ZOOM_MS = 2200;
@@ -373,9 +374,11 @@ export class WorldScene extends Phaser.Scene {
 
   /** A player's first minute: they place the saw, lay its wire and flip its lever, and three shamblers find out. */
   private beginPractice(): boolean {
-    const day = playerDay(session.baseDay, (session.baseDay.draft?.rounds ?? []).map(() => 0 as const), [], []);
+    const day = practiceDay(session.baseDay);
     this.first = starter(day);
     if (!this.first) return false;
+    session.setLevel(0, 0);
+    session.draftPicks.set([...PRACTICE_PICKS]);
     const { build, saw } = this.first;
     session.store.load({ ...structuredClone(build), parts: build.parts.filter((p) => p.x !== saw.x || p.y !== saw.y), wires: [] });
     session.practice.set('trap');
@@ -429,7 +432,7 @@ export class WorldScene extends Phaser.Scene {
     session.store.load({ ...session.store.current, parts: session.store.current.parts.map((p) => (p.id === first.lever.id ? { ...p, config: { on: 1 } } : p)) });
     session.practice.set('on');
     sfx.play('powerOn');
-    this.beginRaid(false, { day: playerDay(session.baseDay, (session.baseDay.draft?.rounds ?? []).map(() => 0 as const), [], []), schedule: first.schedule });
+    this.beginRaid(false, { day: session.day, schedule: first.schedule });
     if (this.raid) this.raid.speed = 2;
   }
 
@@ -442,6 +445,8 @@ export class WorldScene extends Phaser.Scene {
     session.tool.set('select');
     this.endRaidVisuals();
     session.store.load({ house: null, parts: [], wires: [], walls: [], nextId: 1 });
+    session.draftPicks.set([]);
+    session.setLevel(session.ownLevel, session.ownGot);
     this.camera.fitSmooth(this.time.now, 600);
     session.phase.set('briefing');
   }
