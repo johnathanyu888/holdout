@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { needsPractice, practiceBuild, practiceDay, PRACTICE_SAW, PRACTICE_SCHEDULE, tutorialKey } from '../src/client/core/practice';
+import { needsPractice, practiceBuild, practiceDay, practicePlacement, PRACTICE_SAW, PRACTICE_SCHEDULE, tutorialKey } from '../src/client/core/practice';
 import { createApi } from '../src/client/core/api';
 import { placePart, placeWires, validate } from '@shared/build/rules';
-import { createSim, step } from '@shared/sim';
+import { createSim, powerPreview, snapshot, step } from '@shared/sim';
 import { RaidRunner } from '../src/client/core/raid';
 import type { Standing } from '@shared/types/api';
 
@@ -10,57 +10,60 @@ const newcomer: Standing = { fresh: true, streak: 0, stars: 0, tonight: 0, tried
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the guided first night', () => {
-  it('uses a fixed grass field and exactly the parts needed for the guided circuit', () => {
+  it('builds every component from an empty lawn and demonstrates the real inlet limit before the lever', () => {
     const day = practiceDay();
     expect(day.scene).toBe('meadow');
     expect(day.draft).toBeUndefined();
     expect(day.obstacles).toEqual([]);
-    const build = practiceBuild();
-    const initial = { ...build, parts: build.parts.filter(p => p.id !== 1), wires: [] };
-    expect(validate(day, initial)).toEqual([]);
-    const placed = placePart(day, initial, 'saw_blade', PRACTICE_SAW.x, PRACTICE_SAW.y);
-    if (!placed.ok) throw new Error(placed.reason);
-    const wired = placeWires(day, placed.c, build.wires);
-    if (!wired.ok) throw new Error(wired.reason);
-    expect(validate(day, wired.c)).toEqual([]);
-    // A new tutorial always gets clean objects, even after the previous one was edited.
-    day.kit.saw_blade = 0;
-    expect(practiceDay().kit.saw_blade).toBe(2);
+    let build = { house: null, parts: [], wires: [], walls: [], nextId: 1 } as ReturnType<typeof practiceBuild>;
+    for (let i = 0; i < 8; i++) {
+      const next = practicePlacement(build)!;
+      const result = next.tool === 'wire' ? placeWires(day, build, [next.tile]) : placePart(day, build, 'saw_blade', next.tile.x, next.tile.y);
+      if (!result.ok) throw new Error(result.reason);
+      build = result.c;
+    }
+    expect(practicePlacement(build)).toBeNull();
+    expect(build.parts).toHaveLength(4);
+    expect(build.house).toBeNull();
+    const before = powerPreview(day, build);
+    expect(before.loaded).toHaveLength(3);
+    expect(before.loaded).not.toContain(4);
+    const inletOnly = createSim(day, { ...build, house: practiceBuild().house }, { schedule: [] });
+    step(inletOnly);
+    expect(inletOnly.parts.find(p => p.id === 4)?.input.c).toBe(0);
+    const ready = practiceBuild();
+    ready.parts.find(p => p.type === 'latch')!.config = { on: 1 };
+    expect(validate(day, ready)).toEqual([]);
+    const after = powerPreview(day, ready);
+    expect(after.leverPowered).toHaveLength(4);
+    expect(after.inputs.get(4)!.c).toBeGreaterThan(0);
   });
 
-  it('shows all three real abilities, waits safely at each prompt, and wins in under ten simulated seconds', () => {
-    const build = practiceBuild();
-    build.parts.find(p => p.type === 'latch')!.config = { on: 1 };
-    const raid = new RaidRunner(practiceDay(), build, { schedule: PRACTICE_SCHEDULE });
-    while (raid.sim.tick < 3) raid.update(100);
-    const z = raid.sim.zombies[0]!;
-    raid.paused = true;
-    for (let i = 0; i < 600; i++) raid.update(100);
-    expect(raid.sim.tick).toBe(3);
-    expect(z.dead).toBe(false);
-    raid.paused = false;
-    raid.sim.commands.push({ kind: 'freeze', x: z.x, y: z.y });
-    expect(raid.update(100)).toContainEqual(expect.objectContaining({ type: 'spell', kind: 'freeze' }));
-    expect(z.ext.freeze).toBeGreaterThan(0);
-    raid.sim.commands.push({ kind: 'lightning', x: z.x, y: z.y });
-    expect(raid.update(100)).toContainEqual(expect.objectContaining({ type: 'spell', kind: 'lightning' }));
-    expect(z.dead).toBe(true);
-    raid.sim.commands.push({ kind: 'overcharge', partId: 1 });
-    expect(raid.update(100)).toContainEqual(expect.objectContaining({ type: 'spell', kind: 'overcharge', partId: 1 }));
-    for (let i = 0; i < 100 && !raid.done; i++) raid.update(100);
-    expect(raid.sim.outcome).toBe('won');
-    expect(raid.sim.tick).toBeLessThan(100);
-    expect(raid.sim.stats.killed).toBe(2);
+  it('spawns six zombies outside the checkerboard using the normal forest walk-in', () => {
+    const sim = createSim(practiceDay(), practiceBuild(), { schedule: PRACTICE_SCHEDULE });
+    while (sim.stats.spawned < 1) step(sim);
+    expect(sim.zombies[0]!.x).toBeLessThan(0);
+    expect(sim.zombies[0]!.ext.enter).toBe(1);
+    expect(PRACTICE_SCHEDULE).toHaveLength(6);
+    expect(PRACTICE_SCHEDULE.every(z => z.x === 0)).toBe(true);
   });
 
-  it('is forgiving: the powered circuit alone can stop the tiny wave', () => {
-    const build = practiceBuild();
-    build.parts.find(p => p.type === 'latch')!.config = { on: 1 };
-    const sim = createSim(practiceDay(), build, { schedule: PRACTICE_SCHEDULE });
-    for (let i = 0; i < 300 && sim.outcome === 'running'; i++) step(sim);
-    expect(sim.outcome).toBe('won');
+  it('cannot lose even with no traps, and keeps that protection in replay snapshots', () => {
+    const build = { ...practiceBuild(), parts: [], wires: [] };
+    const safe = createSim(practiceDay(), build, { schedule: PRACTICE_SCHEDULE, protectHouse: true });
+    for (let i = 0; i < 600 && safe.outcome === 'running'; i++) step(safe);
+    expect(safe.outcome).toBe('won');
+    expect(safe.stats.killed).toBe(6);
+    expect(safe.stats.breachBy).toBeNull();
+    expect(snapshot(safe).protectedHouse).toBe(true);
+    const normal = createSim(practiceDay(), build, { schedule: PRACTICE_SCHEDULE });
+    for (let i = 0; i < 600 && normal.outcome === 'running'; i++) step(normal);
+    expect(normal.outcome).toBe('lost');
+    const cap = { ...practiceDay(), raidMaxSeconds: 0.2 };
+    const timeout = createSim(cap, build, { schedule: [{ step: 0, type: 'shambler', x: 0, y: 8 }], protectHouse: true });
+    for (let i = 0; i < 10 && timeout.outcome === 'running'; i++) step(timeout);
+    expect(timeout.outcome).toBe('won');
   });
-
   it('only offers practice to a first-time player who has not completed it', () => {
     expect(needsPractice(newcomer, null, null)).toBe(true);
     expect(needsPractice({ ...newcomer, fresh: false }, null, null)).toBe(false);

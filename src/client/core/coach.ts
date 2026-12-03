@@ -21,13 +21,15 @@ import type { Contraption } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 
 export interface CoachStep {
-  id: 'sensor' | 'placeSensor' | 'flip' | 'wire' | 'connect' | 'trap' | 'placeTrap' | 'end';
+  id: 'sensor' | 'placeSensor' | 'flip' | 'wire' | 'connect' | 'trap' | 'placeTrap' | 'end' | 'practice';
   /** What the bubble says. */
   text: string;
   /** Point at this hotbar slot... */
   slot?: string;
   /** ...or at this lawn tile (the item in hand can only go here). */
   tile?: Tile;
+  /** An existing game control to point at (Fight or a raid ability). */
+  target?: string;
 }
 
 const D4 = [

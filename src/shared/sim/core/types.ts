@@ -152,6 +152,8 @@ export interface SimState {
   dangerDirty: boolean;
   fieldDirty: boolean;
   outcome: Outcome;
+  /** Client-only first-night safety; normal and server-validated runs leave this off. */
+  protectedHouse?: boolean;
   stats: { spawned: number; killed: number; breachBy: number | null; combos: number };
   /** Parts the player switched on this step (batteries), by id: applied at the start of the next step. */
   activate: number[];

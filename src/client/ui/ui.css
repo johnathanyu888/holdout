@@ -7191,56 +7191,6 @@ body {
   color: #ffd34d;
 }
 
-/* ---- the practice: the lever to flip ---------------------------------------------------------- */
-.practice-say {
-  z-index: 6;
-}
-.practice-guide {
-  position: absolute;
-  top: calc(var(--safe-t) + 70px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(420px, calc(100% - 28px));
-  box-sizing: border-box;
-  padding: 14px 18px;
-  border: 2px solid #ffd34d;
-  border-radius: 16px;
-  background: rgba(12, 20, 16, 0.95);
-  text-align: center;
-  box-shadow: 0 8px 28px #0006;
-  pointer-events: none;
-  z-index: 6;
-}
-.practice-guide b { display: block; font-size: 16px; line-height: 1.35; }
-.practice-guide small { display: block; margin-top: 6px; color: #b8ccbf; }
-.practice-progress { display: flex; gap: 5px; margin-bottom: 10px; }
-.practice-progress i { flex: 1; height: 4px; border-radius: 3px; background: #ffffff24; }
-.practice-progress i.done { background: #ffd34d; }
-.practice-fight { position: absolute; bottom: calc(var(--safe-b) + 24px); left: 50%; transform: translateX(-50%); width: min(240px, calc(100% - 40px)); pointer-events: auto; }
-.practice-fight .big-btn { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.practice-fight svg { width: 24px; height: 24px; }
-#ui .practice-next { outline: 3px solid #ffd34d; outline-offset: 5px; box-shadow: 0 0 28px #ffd34d66; }
-@media (max-height: 520px) and (min-width: 560px) {
-  .practice-guide { top: calc(var(--safe-t) + 54px); padding: 8px 14px; }
-  .practice-guide b { font-size: 13px; }
-  .practice-guide small { display: none; }
-  .practice-progress { margin-bottom: 6px; }
-}
-.practice-ring {
-  position: absolute;
-  z-index: 5;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
-  border: 4px solid #ffd34d;
-  border-radius: 50%;
-  pointer-events: none;
-  animation: practice-ring 0.9s ease-in-out infinite;
-}
-@keyframes practice-ring {
-  0%, 100% { transform: scale(0.8); opacity: 1; }
-  50% { transform: scale(1.12); opacity: 0.75; }
-}
 @media (max-width: 480px) {
   .board small {
     display: none;

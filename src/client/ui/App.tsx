@@ -99,7 +99,7 @@ export function App() {
       {phase === 'build' && !practice && <InletCard />}
       {phase === 'build' && !practice && <RockCard />}
       {phase === 'build' && !practice && <CardHint />}
-      {phase === 'build' && <CoachFinger />}
+      {(phase === 'build' || phase === 'raid') && <CoachFinger />}
       {phase === 'build' && !practice && <CoachSkip />}
       {phase === 'build' && session.mode === 'demo' && !practice && <NextHint />}
       {phase === 'build' && session.mode === 'demo' && !practice && <TimeWarning />}
@@ -111,7 +111,7 @@ export function App() {
       {sharing && <ShareResult />}
       {boardOpen && <Leaderboard />}
       {partsOpen && <Parts />}
-      {practice && <Practice />}
+      {phase === 'build' && practice === 'fight' && <div class="tray-wrap"><div class="fight-dock"><div class="fight-steps two"><FightButton /></div></div></div>}
       <StreakLost />
       {streetOpen && <Street />}
       {bossOpen && <BossBuild />}
@@ -928,16 +928,21 @@ function Tray() {
                 <b>Place house</b>
               </button>
             )}
-            <button class="fight-saw" aria-label="Fight" onClick={() => session.actions.startRaid()}>
-              <img class="fs-saw" src={icon('saw_blade')} alt="" />
-              <span class="fs-text">
-                <b>Fight!</b>
-              </span>
-            </button>
+            <FightButton />
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+/** The same Fight button is used in the main game and the guided first night. */
+function FightButton() {
+  return (
+    <button class="fight-saw" aria-label="Fight" onClick={() => session.actions.startRaid()}>
+      <img class="fs-saw" src={icon('saw_blade')} alt="" />
+      <span class="fs-text"><b>Fight!</b></span>
+    </button>
   );
 }
 
@@ -1607,17 +1612,18 @@ function CoachFinger() {
   // follow the slot every frame (it can appear a moment later, when the item bar switches tab)
   useEffect(() => {
     const id = coach?.step.slot;
-    if (!id) return setSlotAt(null);
+    const target = coach?.step.target;
+    if (!id && !target) return setSlotAt(null);
     let raf = 0;
     const place = () => {
-      const el = document.querySelector<HTMLElement>(`[data-slot="${id}"]`);
+      const el = document.querySelector<HTMLElement>(target ?? `[data-slot="${id}"]`);
       const r = el?.getBoundingClientRect();
       setSlotAt((cur) => (!r ? null : cur && cur.x === r.left + r.width / 2 && cur.y === r.top ? cur : { x: r.left + r.width / 2, y: r.top }));
       raf = requestAnimationFrame(place);
     };
     place();
     return () => cancelAnimationFrame(raf);
-  }, [coach?.step.slot]);
+  }, [coach?.step.slot, coach?.step.target]);
   const [onBtn, setOnBtn] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (coach?.step.id !== 'flip') return setOnBtn(null);
@@ -1648,16 +1654,16 @@ function CoachFinger() {
         </svg>
       </div>
     );
-  if (!coach.step.slot && !coach.step.tile)
+  if (!coach.step.slot && !coach.step.tile && !coach.step.target)
     return (
       <div class="coach-banner" key={coach.step.id} aria-live="polite">
         {coach.step.text}
       </div>
     );
-  const at = coach.step.slot ? slotAt : coach.at;
+  const at = coach.step.slot || coach.step.target ? slotAt : coach.at;
   if (!at) return null;
   return (
-    <div class={`coach ${coach.step.slot ? 'on-slot' : 'on-tile'}`} style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-live="polite">
+    <div class={`coach ${coach.step.slot || coach.step.target ? 'on-slot' : 'on-tile'}`} style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-live="polite">
       <CoachSay key={coach.step.id} x={at.x} text={coach.step.text} />
       <svg class="coach-hand" viewBox="0 0 40 48" aria-hidden="true">
         <path
@@ -2066,9 +2072,9 @@ function RaidActions() {
   const HINT = { lightning: 'Tap a tile: lightning strikes there', freeze: 'Tap a tile: frozen solid in the middle, slowed around it', overcharge: 'Tap one of your traps: double damage for 3s' };
   return (
     <div class="raid-actions">
-      {aim && <div class="aim-hint">{HINT[aim]}</div>}
+      {aim && !practice && <div class="aim-hint">{HINT[aim]}</div>}
       <div class="ra-row">
-        <button class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''} ${practice === 'lightning' ? 'practice-next' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
+        <button data-ability="lightning" class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>
           </span>
@@ -2077,7 +2083,7 @@ function RaidActions() {
             <small>{r.spells.lightning > 0 ? '1 left tonight' : 'used'}</small>
           </span>
         </button>
-        <button class={`ra2 ra-freeze ${aim === 'freeze' ? 'on' : ''} ${practice === 'freeze' ? 'practice-next' : ''}`} disabled={r.spells.freeze <= 0 || !!practice && practice !== 'freeze'} onClick={() => toggle('freeze')}>
+        <button data-ability="freeze" class={`ra2 ra-freeze ${aim === 'freeze' ? 'on' : ''}`} disabled={r.spells.freeze <= 0 || !!practice && practice !== 'freeze'} onClick={() => toggle('freeze')}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 V22 M3.5 7 L20.5 17 M20.5 7 L3.5 17 M9 3.5 L12 6 L15 3.5 M9 20.5 L12 18 L15 20.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" /></svg>
           </span>
@@ -2086,7 +2092,7 @@ function RaidActions() {
             <small>{r.spells.freeze > 0 ? '1 left tonight' : 'used'}</small>
           </span>
         </button>
-        <button class={`ra2 ra-over ${aim === 'overcharge' ? 'on' : ''} ${practice === 'overcharge' ? 'practice-next' : ''}`} disabled={r.overCool > 0 || !!practice && practice !== 'overcharge'} onClick={() => toggle('overcharge')} style={{ '--cool': `${100 - coolPct}%` }}>
+        <button data-ability="overcharge" class={`ra2 ra-over ${aim === 'overcharge' ? 'on' : ''}`} disabled={r.overCool > 0 || !!practice && practice !== 'overcharge'} onClick={() => toggle('overcharge')} style={{ '--cool': `${100 - coolPct}%` }}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L14 9 H20 L15 13 L17 20 L12 16 L7 20 L9 13 L4 9 H10 Z" fill="currentColor" /></svg>
           </span>
@@ -2643,37 +2649,6 @@ function Leaderboard() {
         </ul>
       </div>
     </div>
-  );
-}
-
-/** The guided first night: one required action at a time, with no time pressure. */
-function Practice() {
-  const state = useObs(session.practice);
-  const at = useObs(session.practiceAt);
-  const aim = useObs(session.raidAim);
-  if (!state || state === 'won') return null;
-  const ability = state === 'freeze' || state === 'lightning' || state === 'overcharge';
-  const lines = {
-    trap: 'Place the saw on the glowing square.',
-    wire: 'Connect the saws to the lever with wire.',
-    flip: 'Tap the glowing lever to power your circuit.',
-    fight: 'Your circuit has power. Press Fight!',
-    freeze: aim === 'freeze' ? 'Tap the glowing zombie to freeze it.' : 'Choose Freeze below. Stop a zombie in its tracks!',
-    lightning: aim === 'lightning' ? 'Tap the frozen zombie to strike it.' : 'Choose Lightning below. Zap the frozen zombie!',
-    overcharge: aim === 'overcharge' ? 'Tap the glowing saw to double its damage.' : 'Choose Overcharge below. Give your saw a boost!',
-    watch: 'Great work! Watch your circuit stop the last zombie.',
-  };
-  const step = ['trap', 'wire', 'flip', 'fight', 'freeze', 'lightning', 'overcharge', 'watch'].indexOf(state);
-  return (
-    <>
-      <div class="practice-guide" role="status" aria-live="polite">
-        <div class="practice-progress" aria-label={`Step ${step + 1} of 8`}>{Array.from({ length: 8 }, (_, i) => <i class={i <= step ? 'done' : ''} key={i} />)}</div>
-        <b>{lines[state]}</b>
-        {ability && <small>The fight waits for you.</small>}
-      </div>
-      {(state === 'flip' || ability && aim === state) && at && <i class="practice-ring" style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-hidden="true" />}
-      {state === 'fight' && <div class="practice-fight"><button class="big-btn practice-next" onClick={() => session.actions.startRaid()}><IconPlay /> Fight</button></div>}
-    </>
   );
 }
 

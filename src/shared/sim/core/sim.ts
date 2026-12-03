@@ -62,6 +62,8 @@ const BOOST = 0.18;
 export interface SimOptions {
   /** Override the computed spawn schedule (sandbox, tests). */
   schedule?: SpawnEntry[];
+  /** The guided first night cannot be lost. Never supplied by recorded runs. */
+  protectHouse?: boolean;
 }
 
 export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {}): SimState {
@@ -139,6 +141,7 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     wfield: new Int32Array(TILE_COUNT),
     dangerDirty: false,
     outcome: 'running',
+    protectedHouse: opts.protectHouse ?? false,
     stats: { spawned: 0, killed: 0, breachBy: null, combos: 0 },
     activate: [],
     commands: [],
@@ -463,7 +466,9 @@ export function step(st: SimState): SimEvent[] {
   screams(st, events);
   burning(st, ctx);
   abilities(st, ctx, events);
-  moveZombies(st, events);
+  moveZombies(st, events, ctx);
+  if (st.protectedHouse && st.tick + 1 >= st.day.raidMaxSeconds * STEPS_PER_SECOND)
+    for (const z of st.zombies) ctx.damage(z, z.hp, 0);
 
   // 6. cleanup
   st.zombies = st.zombies.filter((z) => !z.dead);
@@ -876,7 +881,7 @@ function steer(z: Zombie, tx: number, ty: number, stepLen: number, turn: number)
   z.ext.hy = ny;
 }
 
-function moveZombies(st: SimState, events: SimEvent[]): void {
+function moveZombies(st: SimState, events: SimEvent[], ctx: SimCtx): void {
   const hx = st.house.x + 0.5;
   const hy = st.house.y + 0.5;
   const live = st.zombies.filter((z) => !z.dead);
@@ -1043,6 +1048,10 @@ function moveZombies(st: SimState, events: SimEvent[]): void {
     const bx = z.x - hx;
     const by = z.y - hy;
     if (st.stats.breachBy === null && bx * bx + by * by < BREACH_RADIUS * BREACH_RADIUS) {
+      if (st.protectedHouse) {
+        ctx.damage(z, z.hp, 0);
+        continue;
+      }
       st.stats.breachBy = z.id;
       events.push({ type: 'breach', id: z.id });
     }
@@ -1232,6 +1241,7 @@ export function hashState(st: SimState): string {
     word(u32[1] as number);
   };
   num(st.tick);
+  if (st.protectedHouse) word(0x70726f74);
   word(st.outcome === 'running' ? 0 : st.outcome === 'won' ? 1 : 2);
   word(st.rng.a);
   word(st.rng.b);

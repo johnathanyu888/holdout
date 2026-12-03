@@ -1,14 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SimEvent } from '@shared/sim';
-import { PRACTICE_LEVER, PRACTICE_SCHEDULE, practiceBuild } from '../src/client/core/practice';
-import { placePart, placeWires } from '@shared/build/rules';
+import { powerPreview } from '@shared/sim';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, practicePlacement } from '../src/client/core/practice';
+import { placeHouse, placePart, placeWires } from '@shared/build/rules';
 import { dayForNight } from '@shared/demo/days';
 
 vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../src/client/core/audio', () => ({ sfx: { play: vi.fn(), setAmbience: vi.fn() } }));
 afterEach(() => vi.unstubAllGlobals());
 
-it('runs the actual scene tutorial from first boot through every guided action to tonight, then does not replay it', async () => {
+it('introduces an empty tutorial, teaches inlet and lever power, pauses the forest raid for abilities, then returns to tonight once', async () => {
   const values = new Map<string, string>();
   vi.stubGlobal('location', { search: '?api=mock', href: 'http://localhost/?api=mock' });
   vi.stubGlobal('history', { replaceState: vi.fn() });
@@ -20,73 +21,105 @@ it('runs the actual scene tutorial from first boot through every guided action t
   const boot = new BootScene();
   boot.scene = { start: vi.fn(), restart: vi.fn() } as never;
   await boot.create();
-  expect(session.practice.value).toBe('trap');
+  expect(session.practice.value).toBe('intro');
   expect(session.day.scene).toBe('meadow');
   expect(boot.scene.restart).toHaveBeenCalledOnce();
   await boot.create();
   expect(boot.scene.start).toHaveBeenCalledWith('World');
-
-  // Render objects are irrelevant here; exercise the real scene methods and session with the real sim.
   const world = new WorldScene() as unknown as Record<string, any>;
-  world.camera = { current: { cx: 0, cy: 0, zoom: 1 }, size: { w: 800, h: 600 } };
+  world.camera = { current: { cx: 0, cy: 0, zoom: 1 }, size: { w: 800, h: 600 }, fitSmooth: vi.fn() };
+  world.time = { now: 0, delayedCall: vi.fn(() => ({ remove: vi.fn() })) };
+  world.router = { setTool: (handler: unknown) => { world.input = handler; } };
   world.publishRaid = vi.fn();
-  world.beginPractice();
-  world.tickPractice(0);
-  expect(session.tool.value).toBe('part:saw_blade');
-  const first = practiceBuild();
-  const placed = placePart(session.day, session.store.current, 'saw_blade', 8, 8);
-  if (!placed.ok) throw new Error(placed.reason);
-  session.store.load(placed.c);
-  world.tickPractice(1);
-  expect(session.practice.value).toBe('wire');
-  const wired = placeWires(session.day, session.store.current, first.wires);
-  if (!wired.ok) throw new Error(wired.reason);
-  session.store.load(wired.c);
-  world.tickPractice(2);
-  expect(session.practice.value).toBe('flip');
-  world.flipPractice();
-  expect(session.practice.value).toBe('fight');
+  world.beginOpening();
+  expect(session.phase.value).toBe('opening');
+  expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
+  world.endOpening();
   expect(session.phase.value).toBe('build');
-  expect(session.store.current.parts.find(p => p.id === PRACTICE_LEVER.id)?.config?.on).toBe(1);
+  expect(session.practice.value).toBe('inlet');
+  expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
+  for (let i = 0; i < 8; i++) {
+    const next = practicePlacement(session.store.current)!;
+    expect(session.coach.value?.step.tile).toEqual(next.tile);
+    const result = next.tool === 'wire' ? placeWires(session.day, session.store.current, [next.tile]) : placePart(session.day, session.store.current, 'saw_blade', next.tile.x, next.tile.y);
+    if (!result.ok) throw new Error(result.reason);
+    session.store.load(result.c);
+    world.tickPractice();
+  }
+  expect(session.practice.value).toBe('limit');
+  expect(powerPreview(session.day, session.store.current).loaded).not.toContain(4);
+  expect(session.coach.value?.step.text).toContain('fourth saw is off');
+  world.applyTool();
+  world.input.onTap({ tile: { x: 0, y: 0 } });
+  expect(session.practice.value).toBe('limit');
+  world.input.onTap({ tile: PRACTICE_SAW });
+  expect(session.practice.value).toBe('lever');
+  const lever = placePart(session.day, session.store.current, 'latch', PRACTICE_LEVER.x, PRACTICE_LEVER.y);
+  if (!lever.ok) throw new Error(lever.reason);
+  session.store.load(lever.c);
+  world.tickPractice();
+  expect(session.practice.value).toBe('flip');
+  world.applyTool();
+  world.input.onTap({ tile: PRACTICE_LEVER });
+  expect(session.practice.value).toBe('powered');
+  expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(4);
+  world.applyTool();
+  world.input.onTap({ tile: PRACTICE_SAW });
+  expect(session.practice.value).toBe('house');
+  const house = placeHouse(session.day, session.store.current, PRACTICE_HOUSE.x, PRACTICE_HOUSE.y);
+  if (!house.ok) throw new Error(house.reason);
+  session.store.load(house.c);
+  world.tickPractice();
+  expect(session.practice.value).toBe('fight');
+  expect(session.coach.value?.step.target).toBe('.fight-saw');
 
-  // Pressing Fight is the only way to begin. Use the real runner while stubbing rendering at its boundary.
   const { RaidRunner } = await import('../src/client/core/raid');
   const run = vi.spyOn(session.api, 'run');
-  world.beginRaid = () => { world.raid = new RaidRunner(session.day, session.store.current, { schedule: PRACTICE_SCHEDULE }); session.phase.set('raid'); };
+  world.beginRaid = () => { world.raid = new RaidRunner(session.day, session.store.current, { schedule: PRACTICE_SCHEDULE, protectHouse: true }); session.phase.set('raid'); };
   world.startRaid();
   world.tell('start');
+  expect(session.practice.value).toBe('raid');
+  let forest = false;
+  const advance = () => {
+    const events: SimEvent[] = world.raid.update(100);
+    if (world.raid.sim.zombies.some((z: { x: number }) => z.x < 0)) forest = true;
+    world.practiceSpells(events);
+    world.tickPractice();
+    return events;
+  };
+  for (let i = 0; i < 250 && session.practice.value === 'raid'; i++) advance();
+  expect(forest).toBe(true);
   expect(session.practice.value).toBe('freeze');
-  while (world.raid.sim.tick < 3) world.raid.update(100);
-  world.tickPractice(3);
-  expect(world.raid.paused).toBe(true);
+  expect(world.raid.sim.stats.spawned).toBeGreaterThanOrEqual(3);
   const tick = world.raid.sim.tick;
-  for (let i = 0; i < 100; i++) world.raid.update(100);
+  for (let i = 0; i < 600; i++) advance();
   expect(world.raid.sim.tick).toBe(tick);
-
   for (const ability of ['freeze', 'lightning', 'overcharge'] as const) {
+    if (ability === 'overcharge') {
+      for (let i = 0; i < 250 && session.practice.value === 'charge-wait'; i++) advance();
+    }
     expect(session.practice.value).toBe(ability);
+    expect(world.raid.paused).toBe(true);
+    expect(session.coach.value?.step.target).toBe(`[data-ability="${ability}"]`);
     session.raidAim.set(ability);
-    world.cast({ x: 0, y: 0 }); // wrong targets neither consume the ability nor resume the raid
+    world.tickPractice();
+    expect(session.coach.value?.step.tile).toEqual(world.practiceTarget());
+    world.cast({ x: 0, y: 0 });
     expect(world.raid.paused).toBe(true);
     expect(world.raid.sim.commands).toHaveLength(0);
-    const target = world.practiceTarget();
-    world.cast(target);
-    expect(world.raid.paused).toBe(false);
-    const events: SimEvent[] = world.raid.update(100);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'spell', kind: ability }));
-    world.practiceSpells(events);
+    world.cast(world.practiceTarget());
+    expect(advance()).toContainEqual(expect.objectContaining({ type: 'spell', kind: ability }));
   }
   expect(session.practice.value).toBe('watch');
-  for (let i = 0; i < 100 && !world.raid.done; i++) world.raid.update(100);
+  for (let i = 0; i < 600 && !world.raid.done; i++) advance();
   expect(world.raid.sim.outcome).toBe('won');
   world.showResult();
   expect(session.phase.value).toBe('result');
   expect(session.practice.value).toBe('won');
-  expect(session.result.value).toMatchObject({ outcome: 'won', killed: 2, spawned: 2 });
+  expect(session.result.value).toMatchObject({ outcome: 'won', killed: 6, spawned: 6 });
   expect(session.result.value?.run).toBeUndefined();
   expect(session.me.value).toMatchObject({ tutorialDone: true, fresh: true, stars: 0, wins: 0, tried: false, won: false });
   expect(run).not.toHaveBeenCalled();
-
   world.playNight = vi.fn((n, day, trial) => {
     session.practice.set(null);
     session.phase.set('boot');

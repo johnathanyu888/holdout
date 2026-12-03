@@ -88,7 +88,7 @@ export class BootScene extends Phaser.Scene {
           url.searchParams.delete('fresh');
           history.replaceState(null, '', url);
         }
-        session.practice.set('trap');
+        session.practice.set('intro');
         session.loadNight(0, practiceDay(), false);
         this.scene.restart(); // load the grass field before the guided night starts
         return;

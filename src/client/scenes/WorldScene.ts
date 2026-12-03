@@ -50,7 +50,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, practiceBuild } from '../core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, practicePlacement } from '../core/practice';
 
 /** How long the raid's opening zoom-out takes (ms). */
 const RAID_ZOOM_MS = 2200;
@@ -310,8 +310,8 @@ export class WorldScene extends Phaser.Scene {
       session.clock.stop();
       this.intro();
     } else if (session.practice.value) {
-      this.intro();
-      this.beginPractice();
+      this.cameras.main.fadeIn(900, 6, 10, 14);
+      this.beginOpening();
     } else if (session.watching.value) {
       // someone's raid: straight into it
       this.intro();
@@ -364,93 +364,126 @@ export class WorldScene extends Phaser.Scene {
     this.openingTimers = [];
     session.caption.set(null);
     this.camera.fitSmooth(this.time.now, 700);
+    if (session.practice.value === 'intro') return this.beginPractice();
     // (won already: that's what they come back to)
     session.phase.set(session.returning && session.bringBack() ? 'result' : 'briefing');
   }
 
   // ---- the practice -------------------------------------------------------------
 
-  /** A fixed grass field, with no clock pressure or draft to get in the way. */
+  /** The map intro ends on an empty lawn: every component is placed by the player. */
   private beginPractice(): void {
-    const build = practiceBuild();
-    session.store.load({ ...build, parts: build.parts.filter(p => p.id !== 1), wires: [] });
     session.handMode.set(false);
     session.clock.stop();
-    session.practice.set('trap');
+    session.practice.set('inlet');
     session.phase.set('build');
-    session.tool.set('part:saw_blade');
+    this.tickPractice();
   }
 
-  /** Each frame of it: what's done so far decides what's asked for. */
+  /** One existing finger pointer guides placements, explanations and raid controls. */
   private tickPractice(): void {
-    const state = session.practice.value;
-    if (!state || state === 'won') return;
-    const build = practiceBuild();
+    let state = session.practice.value;
+    if (!state || state === 'intro' || state === 'won' || session.phase.value === 'opening') return;
     const c = session.store.current;
-    const wire = build.wires.find(w => !c.wires.some(q => q.x === w.x && q.y === w.y));
-    if (state === 'trap' && c.parts.some(p => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y)) {
-      session.practice.set('wire');
-      session.tool.set('wire');
-    } else if (state === 'wire' && !wire) {
-      session.practice.set('flip');
-      session.tool.set('select');
+    const lever = c.parts.find(p => p.type === 'latch');
+    const raid = this.raid;
+    const approaching = raid?.sim.zombies.find(z => !z.dead && !z.ext.enter && z.x >= 2.5);
+    if (state === 'inlet' && !practicePlacement(c)) session.practice.set('limit');
+    if (state === 'lever' && lever) session.practice.set('flip');
+    if (state === 'house' && c.house) session.practice.set('fight');
+    if (state === 'raid' && approaching && raid && raid.sim.stats.spawned >= 3) {
+      session.practice.set('freeze');
+      raid.paused = true;
     }
-    // the tile to do it on, and where it is on screen
-    const now = session.practice.value;
-    const tile = now === 'trap' ? PRACTICE_SAW : now === 'wire' ? (wire ?? null) : null;
-    if (now === 'trap' && session.tool.value !== 'part:saw_blade') session.tool.set('part:saw_blade');
-    if (now === 'wire' && session.tool.value !== 'wire') session.tool.set('wire');
-    const on = (t: { x: number; y: number }) => {
-      const o = tileToWorld(t.x, t.y);
-      const p = worldToScreen(this.camera.current, this.camera.size, o.x, o.y);
-      return { x: Math.round(p.x), y: Math.round(p.y) };
-    };
-    const cur = session.coach.value;
+    if (state === 'charge-wait' && approaching && raid) {
+      session.practice.set('overcharge');
+      raid.paused = true;
+    }
+    state = session.practice.value;
+    let tool = 'select';
+    let tile: Tile | undefined;
+    let target: string | undefined;
+    let text = '';
+    if (state === 'inlet') {
+      const next = practicePlacement(c);
+      if (next) ({ tool, tile, text } = next);
+    } else if (state === 'limit') {
+      tile = PRACTICE_SAW;
+      text = 'The inlet powers only 3 traps. This fourth saw is off. Tap it to continue.';
+    } else if (state === 'lever') {
+      tile = PRACTICE_LEVER;
+      tool = 'part:latch';
+      text = 'Place a lever here. It can power every trap on this wire.';
+    } else if (state === 'flip') {
+      tile = PRACTICE_LEVER;
+      text = 'Tap the lever to switch it on.';
+    } else if (state === 'powered') {
+      tile = PRACTICE_SAW;
+      text = 'Now all 4 saws have power! The lever has no 3-trap limit. Tap the saw to continue.';
+    } else if (state === 'house') {
+      tile = PRACTICE_HOUSE;
+      tool = 'house';
+      text = 'Place your house behind the saws.';
+    } else if (state === 'fight') {
+      target = '.fight-saw';
+      text = 'Your defense is ready. Press Fight!';
+    } else if (state === 'freeze' || state === 'lightning' || state === 'overcharge') {
+      const names = { freeze: 'Freeze', lightning: 'Lightning', overcharge: 'Overcharge' };
+      if (session.raidAim.value !== state) {
+        target = `[data-ability="${state}"]`;
+        text = `The raid is paused. Choose ${names[state]}.`;
+      } else {
+        tile = this.practiceTarget() ?? undefined;
+        text = state === 'overcharge' ? 'Tap this saw to double its damage.' : state === 'freeze' ? 'Tap the zombie here to freeze the group.' : 'Tap the frozen zombies to strike them with Lightning.';
+      }
+    } else {
+      text = state === 'charge-wait' ? 'Here comes the next group. Get ready to boost your trap.' : state === 'raid' ? 'The zombies walk out of the forest. Watch them approach.' : 'All three abilities used. Watch your traps finish the wave.';
+    }
+    if (session.phase.value === 'build' && session.tool.value !== tool) session.tool.set(tool);
+    let at: { x: number; y: number } | null = null;
     if (tile) {
-      const at = on(tile);
-      if (!cur || cur.at?.x !== at.x || cur.at?.y !== at.y || cur.step.tile?.x !== tile.x || cur.step.tile?.y !== tile.y)
-        session.coach.set({ step: { id: now === 'trap' ? 'placeTrap' : 'connect', text: now === 'trap' ? 'Place a saw here' : 'Wire carries power: lay it here', tile }, at });
-    } else if (cur) session.coach.set(null);
-    const target = this.practiceTarget();
-    const at = target ? on(target) : null;
-    const was = session.practiceAt.value;
-    if (was?.x !== at?.x || was?.y !== at?.y) session.practiceAt.set(at);
-    // Let the first shambler appear, then wait safely for the player's spell.
-    if (now === 'freeze' && this.raid && this.raid.sim.tick >= 3 && !this.raid.sim.commands.length) this.raid.paused = true;
+      const o = tileToWorld(tile.x, tile.y);
+      const p = worldToScreen(this.camera.current, this.camera.size, o.x, o.y);
+      at = { x: Math.round(p.x), y: Math.round(p.y) };
+    }
+    const cur = session.coach.value;
+    if (cur?.step.text !== text || cur?.step.target !== target || cur?.step.tile?.x !== tile?.x || cur?.step.tile?.y !== tile?.y || cur?.at?.x !== at?.x || cur?.at?.y !== at?.y)
+      session.coach.set({ step: { id: 'practice', text, tile, target }, at });
   }
 
   private practiceTarget(): Tile | null {
     const state = session.practice.value;
-    if (state === 'flip') return PRACTICE_LEVER;
-    if (state === 'overcharge') return PRACTICE_SAW;
+    if (state === 'inlet') return practicePlacement(session.store.current)?.tile ?? null;
+    if (state === 'lever' || state === 'flip') return PRACTICE_LEVER;
+    if (state === 'house') return PRACTICE_HOUSE;
+    if (state === 'limit' || state === 'powered' || state === 'overcharge') return PRACTICE_SAW;
     if (state === 'freeze' || state === 'lightning') {
-      const z = this.raid?.sim.zombies.find(z => !z.dead);
+      const z = this.raid?.sim.zombies.find(z => !z.dead && !z.ext.enter);
       return z ? { x: Math.floor(z.x), y: Math.floor(z.y) } : null;
     }
     return null;
   }
 
-  /** Advance only after the simulation actually accepts the highlighted ability. */
+  /** Advance only after the real simulation accepts the required ability. */
   private practiceSpells(events: SimEvent[]): void {
     const raid = this.raid;
     if (!raid) return;
     for (const e of events) {
       if (e.type !== 'spell' || e.kind !== session.practice.value) continue;
-      const next = e.kind === 'freeze' ? 'lightning' : e.kind === 'lightning' ? 'overcharge' : 'watch';
+      const next = e.kind === 'freeze' ? 'lightning' : e.kind === 'lightning' ? 'charge-wait' : 'watch';
       session.practice.set(next);
-      raid.paused = next !== 'watch';
-      raid.speed = next === 'watch' ? 2 : 1;
+      raid.paused = next === 'lightning';
+      raid.speed = 1;
       this.publishRaid();
     }
   }
 
   private flipPractice(): void {
     if (session.practice.value !== 'flip') return;
-    session.store.load({ ...session.store.current, parts: session.store.current.parts.map(p => p.id === PRACTICE_LEVER.id ? { ...p, config: { on: 1 } } : p) });
-    session.practice.set('fight');
+    session.store.load({ ...session.store.current, parts: session.store.current.parts.map(p => p.type === 'latch' ? { ...p, config: { on: 1 } } : p) });
+    session.practice.set('powered');
     sfx.play('powerOn');
   }
-
   private endPractice(): void {
     if (session.practice.value !== 'won') return;
     session.practiceAt.set(null);
@@ -539,7 +572,7 @@ export class WorldScene extends Phaser.Scene {
     if (session.phase.value !== 'build') return;
     if (session.practice.value) {
       if (session.practice.value !== 'fight') return;
-      session.practice.set('freeze');
+      session.practice.set('raid');
       this.beginRaid(false, { day: session.day, schedule: PRACTICE_SCHEDULE });
       return;
     }
@@ -644,7 +677,7 @@ export class WorldScene extends Phaser.Scene {
     this.raid = new RaidRunner(
       practice?.day ?? raidDay,
       store.current,
-      practice ? { schedule: practice.schedule } : session.mode === 'sandbox' ? { schedule: wave > 0 ? buildSchedule(raidDay.spawns) : [] } : undefined,
+      practice ? { schedule: practice.schedule, protectHouse: true } : session.mode === 'sandbox' ? { schedule: wave > 0 ? buildSchedule(raidDay.spawns) : [] } : undefined,
       session.watching.value?.run.inputs,
     );
     this.tell('start');
@@ -986,6 +1019,10 @@ export class WorldScene extends Phaser.Scene {
         if (session.phase.value === 'raid' && session.raidAim.value && t && !session.watching.value) return this.cast(t);
         // the practice: the lever's the only thing to touch
         if (session.practice.value) {
+          if (t && t.x === PRACTICE_SAW.x && t.y === PRACTICE_SAW.y) {
+            if (session.practice.value === 'limit') session.practice.set('lever');
+            else if (session.practice.value === 'powered') session.practice.set('house');
+          }
           if (t && t.x === PRACTICE_LEVER.x && t.y === PRACTICE_LEVER.y) this.flipPractice();
           return;
         }
@@ -1009,13 +1046,20 @@ export class WorldScene extends Phaser.Scene {
       pickingHouse: () => session.placingHouse.value,
       houseStays: () => session.fixedHouse,
       guideTile: () => {
+        if (session.practice.value) return this.practiceTarget();
         const st = session.coach.value?.step;
         return st && (st.id === 'connect' || st.id === 'placeTrap') && st.tile ? st.tile : null;
       },
     };
     this.tool = createTool(id, env);
     if (session.practice.value) {
-      this.router.setTool({ ...this.tool, capturesDrag: false, capturesDragAt: () => false });
+      const guided = this.tool;
+      this.router.setTool({ ...guided, capturesDrag: false, capturesDragAt: () => false, onTap: p => {
+        const target = this.practiceTarget();
+        if (target && (!p.tile || p.tile.x !== target.x || p.tile.y !== target.y)) return toast('Tap where the hand is pointing');
+        guided.onTap?.(p);
+        this.tickPractice();
+      } });
       return;
     }
     // Double-tap a placed part to turn it (any tool, including right after placing it).
