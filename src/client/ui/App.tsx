@@ -1597,8 +1597,9 @@ function CoachSay(p: { x: number; text: string }) {
     setDx(left < margin ? margin - left : right > window.innerWidth - margin ? window.innerWidth - margin - right : 0);
   }, [p.x, p.text, screen]);
   return (
-    <div class="coach-say" ref={ref} style={{ translate: `${dx}px 0` }}>
+    <div class={`coach-say ${session.practice.value ? 'tutorial-text' : ''}`} ref={ref} style={{ translate: `${dx}px 0` }}>
       {p.text}
+      {session.practice.value?.startsWith('card-') && <span class="tutorial-continue">Click anywhere to continue</span>}
     </div>
   );
 }
@@ -1612,6 +1613,19 @@ function TutorialFocus() {
   const practice = useObs(session.practice);
   const tool = useObs(session.tool);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    if (!practice?.startsWith('card-')) return;
+    const advance = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const step = session.practice.value;
+      if (step === 'card-power') session.practice.set('card-info');
+      else if (step === 'card-info') session.practice.set('card-demo');
+      else if (step === 'card-demo') { session.selected.set(null); session.practice.set('lever'); }
+    };
+    window.addEventListener('click', advance, true);
+    return () => window.removeEventListener('click', advance, true);
+  }, [practice]);
   useEffect(() => {
     let raf = 0;
     const track = () => {
@@ -1629,8 +1643,12 @@ function TutorialFocus() {
   if (!rect) return null;
   const placing = practice === 'inlet' || practice === 'lever' || practice === 'house';
   return <>
-    <div class="tutorial-focus" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} aria-hidden="true" />
-    {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: rect.x + rect.w / 2, top: rect.y + rect.h / 2, width: rect.w, height: rect.h }} aria-hidden="true"><i /><i /></div>}
+    <div class="tutorial-shade" style={{ left: 0, top: 0, width: '100%', height: `${Math.max(0, rect.y)}px` }} aria-hidden="true" />
+    <div class="tutorial-shade" style={{ left: 0, top: `${Math.max(0, rect.y + rect.h)}px`, width: '100%', bottom: 0 }} aria-hidden="true" />
+    <div class="tutorial-shade" style={{ left: 0, top: `${Math.max(0, rect.y)}px`, width: `${Math.max(0, rect.x)}px`, height: `${rect.h}px` }} aria-hidden="true" />
+    <div class="tutorial-shade" style={{ left: `${Math.max(0, rect.x + rect.w)}px`, top: `${Math.max(0, rect.y)}px`, right: 0, height: `${rect.h}px` }} aria-hidden="true" />
+    <div class="tutorial-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />
+    {placing && tool !== 'select' && <div class="tutorial-pulse" style={{ left: `${rect.x + rect.w / 2}px`, top: `${rect.y + rect.h / 2}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
 }
 
@@ -1684,7 +1702,7 @@ function CoachFinger() {
     );
   if (!coach.step.slot && !coach.step.tile && !coach.step.target)
     return (
-      <div class={`coach-banner ${session.practice.value === 'charge-wait' ? 'tutorial-quiet' : ''}`} key={coach.step.id} aria-live="polite">
+      <div class={`coach-banner ${session.practice.value ? 'tutorial-text' : ''} ${session.practice.value === 'charge-wait' ? 'tutorial-quiet' : ''}`} key={coach.step.id} aria-live="polite">
         {coach.step.text}
       </div>
     );
@@ -1872,11 +1890,7 @@ function Inspector() {
         {!session.simple && strength !== null && def.kind !== 'trigger' && !def.sensorOnly && <SignalMeter s={strength} needs={def.kind === 'action' ? def.needs : undefined} />}
         <div class="insp-sub">{(type === 'delay' && blink ? BLINK_INFO : PART_INFO[type]) ?? ''}</div>
         {!raidPhase && <div data-tutorial="demo"><PartLive type={type} /></div>}
-        {practice?.startsWith('card-') && <button class="small-btn tutorial-card-next" onClick={() => {
-          if (practice === 'card-power') session.practice.set('card-info');
-          else if (practice === 'card-info') session.practice.set('card-demo');
-          else { session.selected.set(null); session.practice.set('lever'); }
-        }}>Next</button>}
+        {practice?.startsWith('card-') && <p class="tutorial-card-hint">Click anywhere to continue</p>}
         {raidPhase && dur && wearLeft !== null && !session.simple && (
           <span class="dur">
             {`${wearLeft}/${dur}`}

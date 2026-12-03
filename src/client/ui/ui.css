@@ -11520,15 +11520,27 @@ body {
 }
 
 /* Tutorial emphasis uses the existing controls, cards and pointer. */
-.tutorial-focus { position: fixed; pointer-events: none; z-index: 45; border: 2px solid #ffe19a; border-radius: 8px; box-shadow: 0 0 0 200vmax rgba(17,20,23,.68); }
+.tutorial-shade { position: fixed; pointer-events: none; z-index: 45; background: rgba(17,20,23,.68); }
+.tutorial-focus { position: fixed; pointer-events: none; z-index: 46; border: 2px solid #ffe19a; border-radius: 8px; background: transparent; box-shadow: none; }
 #ui .coach, #ui .coach-banner { z-index: 65; }
 .tutorial-pulse { position: fixed; z-index: 46; pointer-events: none; transform: translate(-50%,-50%); }
 .tutorial-pulse i { position: absolute; inset: 0; border: 3px solid #ffe8a0; border-radius: 50%; animation: tutorial-ripple 1.8s ease-out infinite; }
 .tutorial-pulse i + i { animation-delay: .9s; }
 @keyframes tutorial-ripple { from { transform: scale(.8); opacity: 1; } to { transform: scale(3.6); opacity: 0; } }
-#ui .tutorial-card-next { position: relative; z-index: 66; margin-top: 12px; min-width: 92px; }
+#ui .tutorial-card-hint { margin: 12px 0 0; font-size: 12px; color: #edc86a; }
 #ui .tutorial-quiet { font-weight: 400; }
 #ui .tutorial-fight { width: min(320px, calc(100% - 40px)); min-width: 220px; animation: hud-up 950ms cubic-bezier(.16,1,.3,1) both; }
 #ui .tutorial-fight .fight-dock { width: 100%; min-width: 0; animation-duration: 950ms; }
 #ui .tutorial-fight .fight-saw { min-width: 220px; min-height: 70px; }
 #ui .tutorial-win { padding-bottom: max(44px, calc(env(safe-area-inset-bottom) + 32px)); }
+#ui .tutorial-text {
+  background: #19251f;
+  color: #fff8e2;
+  border: 2px solid #edc86a;
+  border-radius: 12px;
+  padding: 14px 18px;
+  box-shadow: 0 8px 20px #0006;
+  line-height: 1.45;
+}
+#ui .tutorial-text::before { content: 'TUTORIAL'; display: block; color: #edc86a; font-size: 10px; letter-spacing: .13em; font-weight: 800; margin-bottom: 6px; }
+#ui .tutorial-continue { display: block; margin-top: 8px; color: #c7d7c6; font-size: 12px; font-weight: 400; }
