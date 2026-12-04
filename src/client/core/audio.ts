@@ -129,12 +129,6 @@ class Sound {
     } catch {
       // storage blocked: start unmuted
     }
-    const unlock = () => this.unlock();
-    window.addEventListener('pointerdown', event => { if (event.pointerType === 'mouse') unlock(); }, { capture: true });
-    window.addEventListener('pointerup', unlock, { capture: true });
-    window.addEventListener('touchend', unlock, { capture: true, passive: true });
-    window.addEventListener('click', unlock, { capture: true });
-    window.addEventListener('keydown', unlock, { capture: true });
   }
 
   /** Creates or resumes the audio context (call from a user gesture). */

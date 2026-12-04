@@ -9,7 +9,6 @@ import { blockPageZoom } from './core/noZoom';
 import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { App } from './ui/App';
-if (navigator.userActivation?.isActive) sfx.unlock();
 await Promise.all([import('./style.css'), import('./ui/ui.css')]);
 
 const container = document.getElementById('game');

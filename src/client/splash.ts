@@ -7,6 +7,7 @@ import { dayForNight, nightDate, nightNumber } from '@shared/demo/days';
 import { zombiesAt } from '@shared/unlocks';
 import { num } from '@shared/report';
 import type { InitResponse, PostInfo } from '@shared/types/api';
+import { sfx } from './core/audio';
 
 const night = nightNumber(Date.now());
 const title = document.getElementById('tonight')!;
@@ -38,7 +39,15 @@ function showWave(number: number, variant = 0, level = 0): void {
 showWave(night);
 
 const play = document.getElementById('play') as HTMLButtonElement;
-play.addEventListener('click', (e) => requestExpandedMode(e, 'game'));
+function openGame(event: MouseEvent, entry: 'game' | 'watch'): void {
+  if (event.isTrusted && !sfx.muted) {
+    sfx.unlock();
+    sfx.play('click');
+  }
+  void requestExpandedMode(event, entry);
+}
+
+play.addEventListener('click', event => openGame(event, 'game'));
 
 // The midnight posts: how the night went for everyone, or its Build of the Day.
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] => {
@@ -83,7 +92,7 @@ function showNews(p: PostInfo): void {
   if (r.best) {
     const watch = document.getElementById('watch') as HTMLButtonElement;
     watch.hidden = false;
-    watch.addEventListener('click', (e) => requestExpandedMode(e, 'watch'));
+    watch.addEventListener('click', event => openGame(event, 'watch'));
   }
 }
 try {
