@@ -50,7 +50,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_INLET_MS, PRACTICE_VETERAN_SIZE, practiceFunnelRun, practiceFunnelPlacement, practicePlacement } from '../core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_INLET_MS, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement } from '../core/practice';
 import { PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
@@ -206,6 +206,19 @@ export class WorldScene extends Phaser.Scene {
       showWhy: (on) => this.whyOn(on),
       finishPractice: () => this.endPractice(),
       continuePracticeLesson: () => this.continuePracticeLesson(),
+      testRestart: (tutorial) => {
+        if (!session.canTest) return;
+        this.leave();
+        this.scoreStarted = null;
+        session.practiceScore.set(null);
+        session.left = null;
+        session.returning = false;
+        session.rookie = tutorial || (session.me.value?.fresh ?? false);
+        session.loadNight(tutorial ? 0 : session.tonight, tutorial ? practiceDay() : dayForNight(session.tonight), false);
+        session.practice.set(tutorial ? 'intro' : null);
+        session.openingPending = true;
+        this.scene.start('Boot');
+      },
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -739,6 +752,7 @@ export class WorldScene extends Phaser.Scene {
   /** The house's tile is to be picked now (once it's down they can fight; if time's up, that begins the night). */
   private askHouse(): void {
     if (session.placingHouse.value) return; // (being picked already)
+    if (session.store.current.house) session.store.commit({ ...session.store.current, house: null });
     session.placingHouse.set(true);
     session.selected.set(null);
     session.tool.set('house');
@@ -1328,7 +1342,7 @@ export class WorldScene extends Phaser.Scene {
     this.quality.frame(this.game.loop.rawDelta);
     this.light.update(duskAt(phase, session.mode, session.clock.left.value, session.day.buildSeconds), delta);
     // the clock ran out: the night starts now (once the house is down)
-    if (phase === 'build' && session.clock.tick()) {
+    if (phase === 'build' && !session.adminOpen.value && !session.testClockHeld.value && session.clock.tick()) {
       if (session.store.current.house) this.beginRaid();
       else this.askHouse();
     }
@@ -1829,6 +1843,7 @@ export class WorldScene extends Phaser.Scene {
   // ---- keys -------------------------------------------------------------------
 
   private onKey(e: KeyboardEvent): void {
+    if (session.adminOpen.value) return;
     if (session.practice.value) return; // the guided night exposes only the next required action
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -1858,10 +1873,6 @@ export class WorldScene extends Phaser.Scene {
         case '-':
         case '_':
           this.camera.zoomBy(0.8);
-          break;
-        case 'h':
-        case 'H':
-          session.handMode.set(!session.handMode.value);
           break;
         case 'r':
         case 'R':

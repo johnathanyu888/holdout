@@ -5,7 +5,9 @@
 import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
 import { isImproved, targetOf } from '@shared/challenge';
-import { advance, levelFor } from '@shared/unlocks';
+import { ALL_FOUND, advance, levelFor } from '@shared/unlocks';
+import type { AdminAction } from '@shared/admin';
+import type { AdminResponse } from '@shared/types/api';
 import type { ApiMode, BeatResponse, Boss, BossGive, BossTile, Profile, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
@@ -14,6 +16,7 @@ export interface ApiClient {
   readonly mode: ApiMode;
   init(): Promise<InitResponse>;
   completeTutorial(): Promise<void>;
+  testAccount(action: AdminAction): Promise<AdminResponse>;
   /** Tells the server a raid began, or ended (null: it couldn't be told). */
   run(r: RunRequest): Promise<RunResponse | null>;
   /** Posts a won night in the results thread (with the player's note), and saves the raid to watch. */
@@ -59,6 +62,11 @@ const LOST = "Couldn't reach Reddit. Try again in a moment.";
 
 class RedditApi implements ApiClient {
   readonly mode = 'reddit' as const;
+
+  async testAccount(action: AdminAction): Promise<AdminResponse> {
+    const res = await postJson('/api/admin/test', { action });
+    return await res.json() as AdminResponse;
+  }
 
   async completeTutorial(): Promise<void> {
     const res = await postJson('/api/tutorial/complete', {});
@@ -230,8 +238,21 @@ class RedditApi implements ApiClient {
 class MockApi implements ApiClient {
   readonly mode = 'mock' as const;
 
+  async testAccount(action: AdminAction): Promise<AdminResponse> {
+    if (!import.meta.env.DEV) return { ok: false, reason: 'Access denied.' };
+    if (action === 'reset-tutorial') this.me = { ...this.me, tutorialDone: false, tutorialPending: true };
+    if (action === 'unlock-parts') this.me = { ...this.me, got: ALL_FOUND, bit: 0, seen: ALL_FOUND * 100, level: levelFor(ALL_FOUND) };
+    if (action === 'reset-tonight' || action === 'reset-progression') {
+      this.me = { ...this.me, stars: Math.max(0, this.me.stars - this.me.tonight), tonight: 0, tried: false, won: false, wins: Math.max(0, this.me.wins - (this.me.won ? 1 : 0)), streak: Math.max(0, this.me.streak - (this.me.won ? 1 : 0)) };
+      this.mine = null; local.save('win', null);
+      if (action === 'reset-progression') this.me = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: true, tutorialDone: false, tutorialPending: false, wins: 0, level: 0, got: 0, bit: 0, seen: 0, lost: 0 };
+    }
+    this.keep();
+    return { ok: true, me: this.me };
+  }
+
   async completeTutorial(): Promise<void> {
-    this.me = { ...this.me, tutorialDone: true };
+    this.me = { ...this.me, tutorialDone: true, tutorialPending: false };
     this.keep();
   }
   private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, got: 0, bit: 0, seen: 0, lost: 0, ...MockApi.kept() };
@@ -257,7 +278,7 @@ class MockApi implements ApiClient {
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
-    return { userName: 'mock-user', postId: null, me: this.me, post: null, variant: 0, vote: this.votes, win: this.win() };
+    return { admin: import.meta.env.DEV, userName: 'mock-user', postId: null, me: this.me, post: null, variant: 0, vote: this.votes, win: this.win() };
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {

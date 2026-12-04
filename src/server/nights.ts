@@ -112,6 +112,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     tried: first !== undefined,
     fresh: u.played === undefined,
     tutorialDone: u.tutorial === '1',
+    tutorialPending: u.tutorial === 'reset',
     won: u[`w${night}`] !== undefined,
     wins: Number(u.wins ?? 0),
     level: levelIn(u),

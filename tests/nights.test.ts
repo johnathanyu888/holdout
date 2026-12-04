@@ -21,6 +21,8 @@ import { boss, claimBoss, giveBoss } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { completeTutorial } from '../src/server/nights';
+import { testAccount } from '../src/server/admin';
+import { needsPractice } from '../src/client/core/practice';
 import { type Store, getRun, giveBack, profile, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
 const DAY = 86_400_000;
@@ -37,6 +39,47 @@ it('remembers tutorial completion on the account without spending a nightly try 
   expect(await standing(db, 'new-player', at(5))).toMatchObject({ tutorialDone: true, fresh: true, tried: false });
 });
 
+it('rejects testing commands from signed-out and unapproved players without changing storage', async () => {
+  const db = fakeDb();
+  await db.hSet('user:other', { stars: '12', tutorial: '1' });
+  expect(await testAccount(db, null, 'reset-progression', at(4))).toMatchObject({ ok: false });
+  expect(await testAccount(db, { id: 'other', name: 'ordinary-player' }, 'reset-progression', at(4))).toMatchObject({ ok: false });
+  expect(await db.hGetAll('user:other')).toEqual({ stars: '12', tutorial: '1' });
+  expect(await testAccount(db, { id: 'admin', name: 'sacred_fight' }, 'unknown', at(4))).toMatchObject({ ok: false });
+});
+
+it('resets the administrator tutorial despite prior play and a browser completion flag', async () => {
+  const db = fakeDb(), who = { id: 'admin', name: 'Sacred_Fight' };
+  await db.hSet('user:admin', { played: '1', tutorial: '1', stars: '8', got: '3' });
+  const result = await testAccount(db, who, 'reset-tutorial', at(4));
+  expect(result).toMatchObject({ ok: true, me: { fresh: false, tutorialDone: false, tutorialPending: true, stars: 8, got: 3 } });
+  expect(needsPractice(await standing(db, who.id, at(4)), 1, true)).toBe(true);
+  await completeTutorial(db, who.id);
+  expect(needsPractice(await standing(db, who.id, at(4)), 1, true)).toBe(false);
+});
+
+it('resets only the administrator night and reconciles stars without removing unlocked parts', async () => {
+  const db = fakeDb(), who = { id: 'admin', name: 'sacred_fight' };
+  await db.hSet('user:admin', { played: '1', tutorial: '1', stars: '8', s4: '3', w4: '1', wins: '2', got: '3', last: '4', streak: '2' });
+  for (const k of ['first:4', 'win:4', 'bestrun:4', 'board:4:how']) await db.hSet(k, { admin: 'old', other: 'keep' });
+  for (const k of ['stars', 'best:4', 'board:4']) await db.zAdd(k, { member: 'admin', score: 8 }, { member: 'other', score: 12 });
+  expect(await testAccount(db, who, 'reset-tonight', at(4))).toMatchObject({ ok: true, me: { tried: false, won: false, stars: 5, tonight: 0, wins: 1, got: 3, streak: 1 } });
+  expect(await db.hGet('first:4', 'admin')).toBeUndefined();
+  expect(await db.hGet('first:4', 'other')).toBe('keep');
+  expect(await db.zScore('board:4', 'other')).toBe(12);
+  expect(await db.zScore('stars', 'admin')).toBe(5);
+});
+
+it('unlocks and resets personal progression without clearing other players or the wave', async () => {
+  const db = fakeDb(), who = { id: 'admin', name: 'sacred_fight' };
+  await db.hSet('user:other', { stars: '42', got: '4' });
+  await db.set('wave:4', 'keep');
+  expect(await testAccount(db, who, 'unlock-parts', at(4))).toMatchObject({ ok: true, me: { got: ALL_FOUND, level: MAX_LEVEL, bit: 0 } });
+  expect(await testAccount(db, who, 'reset-progression', at(4))).toMatchObject({ ok: true, me: { fresh: true, tutorialDone: false, got: 0, stars: 0, streak: 0, wins: 0 } });
+  expect(await db.hGetAll('user:other')).toEqual({ stars: '42', got: '4' });
+  expect(await db.get('wave:4')).toBe('keep');
+});
+
 /** Redis, in memory. */
 function fakeDb(): Store {
   const s = new Map<string, string>();
@@ -46,7 +89,7 @@ function fakeDb(): Store {
   return {
     get: async (k) => s.get(k),
     set: async (k, v) => s.set(k, v),
-    del: async (...ks) => ks.forEach((k) => s.delete(k)),
+    del: async (...ks) => ks.forEach((k) => { s.delete(k); h.delete(k); z.delete(k); }),
     incrBy: async (k, n) => (s.set(k, String(Number(s.get(k) ?? 0) + n)), Number(s.get(k))),
     expire: async () => {},
     hGet: async (k, f) => of(h, k).get(f),

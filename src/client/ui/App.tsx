@@ -2,6 +2,7 @@
 
 import { AbilityDemo } from './AbilityDemo';
 import { TutorialReward } from './TutorialReward';
+import { AdminPanel } from './AdminPanel';
 import { practiceFunnelRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
@@ -23,7 +24,6 @@ import { useObs } from '../core/observable';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
 import { FIXTURE_ID_BASE, fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
-import { nextHint } from '@shared/build/connect';
 import { WAVE_MAX, WAVE_MAX_KIND, dayForNight, nextNightAt, nightDate, nightWith, variantOf } from '@shared/demo/days';
 import type { DayConfig } from '@shared/types/day';
 import { type Contraption, emptyContraption } from '@shared/types/build';
@@ -45,7 +45,6 @@ import {
   IconFit,
   IconSelect,
   IconSound,
-  IconHand,
   IconMinus,
   IconPause,
   IconPlay,
@@ -104,7 +103,6 @@ export function App() {
       {phase === 'build' && !practice && <CardHint />}
       {(phase === 'build' || phase === 'raid') && <CoachFinger />}
       {phase === 'build' && !practice && <CoachSkip />}
-      {phase === 'build' && session.mode === 'demo' && !practice && <NextHint />}
       {phase === 'build' && session.mode === 'demo' && !practice && <TimeWarning />}
       {phase === 'raid' && !practice && <RaidBar />}
       {phase === 'result' && <Result />}
@@ -126,6 +124,7 @@ export function App() {
       <Knock />
       <Crates />
       <Toast />
+      <AdminPanel />
     </>
   );
 }
@@ -216,7 +215,6 @@ function TopBar() {
   const phase = useObs(session.phase);
   const left = useObs(session.clock.left);
   const raid = useObs(session.raid);
-  const hand = useObs(session.handMode);
   const raidTime = useObs(session.raidTime);
   const warping = useObs(session.warp);
   const target = useObs(session.challenge);
@@ -283,9 +281,6 @@ function TopBar() {
             <IconHome />
           </IconBtn>
         )}
-        {!practiceOn && <IconBtn title="Hand: drags always pan (H)" active={hand} onClick={() => session.handMode.set(!hand)}>
-          <IconHand />
-        </IconBtn>}
         <IconBtn title="Zoom out (-)" onClick={() => session.actions.zoomBy(0.8)}>
           <IconMinus />
         </IconBtn>
@@ -602,20 +597,6 @@ const ZOMBIE_LINE: Record<string, string> = {
   digger: 'Goes under your traps',
   colossus: 'It stops for nothing',
 };
-const ZOMBIE_TEXT: Record<string, string> = {
-  shambler: 'Slow and plain, but there are a lot of them.',
-  screamer: 'Screams: zombies near it charge for 3s.',
-  sprinter: 'Digs in, then bolts. Nothing slows it while it runs.',
-  mender: 'Heals every hurt zombie in its green circle.',
-  brute: 'Smashes the ground: traps nearby stop, walls crack.',
-  phantom: 'Blinks 2 tiles ahead, past your traps, never onto a spot one died on.',
-  bloater: 'Tough. Bursts into acid that eats traps and wire, and 2 crawlers.',
-  crawler: 'Small and very quick. One good hit finishes it.',
-  gnawer: 'Stops to bite through wire. Live wire shocks it.',
-  brood: 'Four crawlers come out when it dies.',
-  riot: 'Half damage until its plates come off, at half health.',
-  digger: 'Goes underground: traps miss it. Then it comes up.',
-};
 
 /**
  * One pick: two cards, left or right. The cards deal in from their sides; a tap
@@ -860,7 +841,7 @@ function Tray() {
   };
   return (
     <div class="tray-wrap">
-      {import.meta.env.DEV && session.mode === 'demo' && !placing && !session.challenge.value && <VeteranButton />}
+      {(import.meta.env.DEV || session.canTest) && session.mode === 'demo' && !placing && !session.challenge.value && <VeteranButton />}
       <div class="hotbar" ref={hotbarRef}>
         {tip && (
           <div
@@ -1028,7 +1009,7 @@ function VeteranButton() {
   return (
     <button class={`veteran ${busy ? 'busy' : ''} ${done ? 'done' : ''} ${coached ? 'under-coach' : ''}`} onClick={go} disabled={busy || done}>
       <span class="vet-star">★</span>
-      <span class="vet-demo">Demo:</span>
+      <span class="vet-demo">{import.meta.env.DEV ? 'Demo:' : 'Test:'}</span>
       {busy ? 'Working it out...' : done ? 'Veteran build placed' : 'Try a veteran build'}
     </button>
   );
@@ -1036,11 +1017,11 @@ function VeteranButton() {
 
 /** The demo's way into another night: any of the week's, with any wave. */
 function NightButton(p: { plain?: boolean }) {
-  if (!import.meta.env.DEV || session.mode !== 'demo') return null; // (for testing: not in the game)
+  if ((!import.meta.env.DEV && !session.canTest) || session.mode !== 'demo') return null;
   return (
     <button class={`veteran night-btn ${p.plain ? 'plain' : ''}`} onClick={() => session.picking.set(true)}>
       <span class="vet-star">★</span>
-      <span class="vet-demo">Demo:</span>
+      <span class="vet-demo">{import.meta.env.DEV ? 'Demo:' : 'Test:'}</span>
       Try another night
     </button>
   );
@@ -1097,7 +1078,7 @@ function NightPicker() {
       <div class="card night-pick">
         <div class="np-head">
           <div>
-            <span class="np-eyebrow">Demo only</span>
+            <span class="np-eyebrow">Testing</span>
             <h1>Try another night</h1>
           </div>
           <button class="np-close" aria-label="Close" onClick={() => session.picking.set(false)}>
@@ -1174,10 +1155,10 @@ function NightPicker() {
                       value={c}
                       aria-label={`How many ${zombieDef(t).label}s`}
                       onFocus={(e) => e.currentTarget.select()}
-                      onChange={(e) => {
+                      onInput={(e) => {
                         add(t, (Math.floor(Number(e.currentTarget.value)) || 0) - c);
-                        e.currentTarget.value = String(counts[t] ?? 0);
                       }}
+                      onBlur={(e) => { e.currentTarget.value = String(counts[t] ?? 0); }}
                     />
                     <button aria-label={`More ${zombieDef(t).label}s`} disabled={c >= WAVE_MAX_KIND || total >= WAVE_MAX} onClick={() => add(t, 1)}>
                       +
@@ -1217,7 +1198,7 @@ function Sighting() {
       <img src={icon(s.type)} alt="" />
       <span>
         <b>{zombieDef(s.type).label}</b>
-        <small>{ZOMBIE_TEXT[s.type]}</small>
+        <small>{NP_TEXT[s.type]}</small>
       </span>
     </div>
   );
@@ -1539,27 +1520,6 @@ function CoachSpotlight() {
         aria-hidden="true"
       />
     </>
-  );
-}
-
-/**
- * For anyone building without the guide: one line saying what's missing (a trap, its
- * power, the lever switched on), until something on the lawn works. Then never again.
- */
-function NextHint() {
-  const coach = useObs(session.coach);
-  const placing = useObs(session.placingHouse);
-  const selected = useObs(session.selected);
-  const c = useObs(session.store.contraption);
-  useObs(session.repaired);
-  const text = readFlag('hint-done') ? null : nextHint(session.day, c);
-  // something works now: that's the idea understood
-  if (text === null) setFlag('hint-done');
-  if (!text || !(readFlag('coach-done') || session.trial) || coach || placing || selected) return null;
-  return (
-    <div class="coach-banner next-hint" key={text} role="status">
-      {text}
-    </div>
   );
 }
 

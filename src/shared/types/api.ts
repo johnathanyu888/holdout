@@ -56,6 +56,8 @@ export interface Standing {
   fresh: boolean;
   /** The first-night tutorial was completed (older clients may omit this). */
   tutorialDone?: boolean;
+  /** The administrator asked to replay onboarding on the next visit. */
+  tutorialPending?: boolean;
   /** Tonight's been won (by any try), so its builds can be watched. */
   won: boolean;
   /** Nights won in all. */
@@ -72,6 +74,8 @@ export interface Standing {
 }
 
 export interface InitResponse {
+  /** Set only by the server for the testing administrator. */
+  admin?: boolean;
   /** Reddit username, or null when signed out. */
   userName: string | null;
   /** Post id the game is running in (null in mock mode). */
@@ -84,6 +88,8 @@ export interface InitResponse {
   win?: Run | null;
   post?: PostInfo | null;
 }
+
+export type AdminResponse = { ok: true; me: Standing } | { ok: false; reason: string };
 
 /** POST /api/run: how a raid began (its build), and then how it went. */
 export interface RunRequest {

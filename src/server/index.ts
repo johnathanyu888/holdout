@@ -16,6 +16,8 @@ import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels,
 import { boss, claimBoss, giveBoss } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { completeTutorial } from './nights';
+import { isTestingAdmin } from '../shared/admin';
+import { testAccount } from './admin';
 import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
@@ -35,6 +37,14 @@ async function player(): Promise<Player | null> {
 }
 
 const api = new Hono();
+
+api.post('/admin/test', async (c) => {
+  const who = await player();
+  if (!who || !isTestingAdmin(who.name)) return c.json({ ok: false, reason: 'Access denied.' }, 403);
+  const body = await c.req.json().catch(() => null);
+  const result = await testAccount(db, who, body?.action, Date.now());
+  return c.json(result, result.ok ? 200 : 400);
+});
 
 api.post('/tutorial/complete', async (c) => {
   if (!context.userId) return c.json({ ok: false }, 401);
@@ -59,7 +69,7 @@ api.get('/init', async (c) => {
   const now = Date.now();
   const vote = await voteInfo(db, context.userId ?? null, now).catch(() => null);
   const win = context.userId ? await winOf(db, context.userId, now).catch(() => null) : null;
-  return c.json<InitResponse>({ userName, postId: context.postId ?? null, me, variant: variantOf(nightNumber(now)), vote, win, post: (context.postData ?? null) as unknown as PostInfo | null });
+  return c.json<InitResponse>({ admin: !!context.userId && isTestingAdmin(userName), userName, postId: context.postId ?? null, me, variant: variantOf(nightNumber(now)), vote, win, post: (context.postData ?? null) as unknown as PostInfo | null });
 });
 
 // A raid began, or ended: first tries, stars and streaks (see nights.ts).

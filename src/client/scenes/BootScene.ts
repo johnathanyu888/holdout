@@ -57,7 +57,7 @@ export class BootScene extends Phaser.Scene {
       // (once: after that it's kept up to date by each raid's answer)
       session.me.set(session.init?.me ?? null);
       // A previous offline completion still counts here; retry saving it to the account.
-      if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone)
+      if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone && !session.me.value.tutorialPending)
         void session.api.completeTutorial().catch(error => console.warn('Syncing tutorial completion failed', error));
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);

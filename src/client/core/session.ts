@@ -96,6 +96,7 @@ export interface Actions {
   finishPractice(): void;
   /** Continues the paused tutorial's damage lesson. */
   continuePracticeLesson(): void;
+  testRestart(tutorial: boolean): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
@@ -216,6 +217,9 @@ function createSession() {
   return {
     api: createApi() as ApiClient,
     init: null as InitResponse | null,
+    get canTest(): boolean { return this.init?.admin === true; },
+    adminOpen: new Obs(false),
+    testClockHeld: new Obs(false),
     /** The player's stars and streak (null: signed out, or not known yet). */
     me: new Obs<Standing | null>(null),
     /** The streak just grew (a night's first win): shown on fire, then null. */
@@ -281,7 +285,7 @@ function createSession() {
     practiceScore: new Obs<PracticeScore | null>(null),
     completePractice(): void {
       local.save(tutorialKey(this.init?.userName), true);
-      if (this.me.value) this.me.set({ ...this.me.value, tutorialDone: true });
+      if (this.me.value) this.me.set({ ...this.me.value, tutorialDone: true, tutorialPending: false });
       void this.api.completeTutorial().catch(error => console.warn('Saving tutorial completion failed', error));
     },
     /** Where the practice's next target is on screen. */
@@ -520,6 +524,7 @@ function createSession() {
       showWhy: noop,
       finishPractice: noop,
       continuePracticeLesson: noop,
+      testRestart: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,
