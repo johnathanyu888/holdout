@@ -46,14 +46,17 @@ export function nightNumber(now: number): number {
   return Math.max(1, Math.floor((now - FIRST_NIGHT) / DAY_MS) + 1);
 }
 
+/** The UTC start of a calendar night (ms). */
+export const nightStartsAt = (night: number): number => FIRST_NIGHT + (night - 1) * DAY_MS;
+
 /** When the next night begins (ms): the next midnight UTC, or night 2 if we're before the first. */
 export function nextNightAt(now: number): number {
-  return FIRST_NIGHT + nightNumber(now) * DAY_MS;
+  return nightStartsAt(nightNumber(now) + 1);
 }
 
 /** A night's date as "Nov 30" (UTC, like the night itself). */
 export function nightDate(n: number): string {
-  return new Date(FIRST_NIGHT + (n - 1) * DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return new Date(nightStartsAt(n)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** The most zombies of one kind, and in all, a chosen wave can have. */

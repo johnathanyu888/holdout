@@ -87,7 +87,6 @@ async function raid(db: Store, userId: string | null, night: number, clock: Boss
   if (week < 1) return null;
   if (clock.last?.week === week) return playerRaid(db, userId, clock.last);
   const parts = await field(db, week);
-  if (!parts.length) return null;
   const variant = clock.last ? clock.variant : week;
   return playerRaid(db, userId, {
     week, variant, name: bossName(variant), parts, players: await db.zCard(whoKey(week)),
@@ -155,13 +154,15 @@ export async function markBossSeen(db: Store, userId: string, now: number, week:
 
 export async function editBoss(db: Store, admin: Player | null, raw: unknown, now: number): Promise<BossGive> {
   if (!admin || !isTestingAdmin(admin.name)) return { ok: false, reason: 'Access denied.' };
-  const { week } = await bossClock(db, nightNumber(now));
+  const night = nightNumber(now);
+  const { week, due } = await bossClock(db, night);
+  if (night === due) return { ok: false, reason: 'The raid has started.' };
   const { x, y } = (raw ?? {}) as { x?: unknown; y?: unknown };
   const key = `${x},${y}`;
   const before = await db.hGet(atKey(week), key);
   const result = bossEditTile(raw, week, before ? storedTile(key, before) : undefined, admin.name);
   if (!result.ok) return result;
-  if (!await writeTile(db, week, key, before, result.tile, nightNumber(now))) return { ok: false, reason: 'Build changed. Try again.' };
+  if (!await writeTile(db, week, key, before, result.tile, night)) return { ok: false, reason: 'Build changed. Try again.' };
   if (result.tile) await db.expire(atKey(week), KEEP);
   await db.del(outKey(week));
   return { ok: true, boss: await boss(db, admin, now) };

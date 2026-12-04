@@ -768,6 +768,20 @@ it('lets only the admin place, level and remove weekly boss parts', async () => 
   expect(await editBoss(db, admin, { ...edit, before: { type: 'mortar', n: 7 }, part: null }, now)).toMatchObject({ ok: true, boss: { parts: [] } });
 });
 
+it('opens the scheduled boss exactly at the deadline, even with an empty field', async () => {
+  const db = fakeDb();
+  const admin = { id: 'admin', name: 'sacred_fight' };
+  const player = { id: 'ordinary', name: 'ordinary' };
+  const deadline = at(7, 0);
+  expect(await boss(db, player, deadline - 1)).toMatchObject({ raidNight: 7, raid: null });
+  expect(await boss(db, player, deadline)).toMatchObject({
+    night: 7, raid: { week: 1, parts: [], mine: 0, outcome: 'lost' },
+  });
+  const tile = { week: 1, x: 4, y: 5, before: null, part: { type: 'mortar', n: 1 } };
+  expect(await editBoss(db, admin, tile, deadline)).toMatchObject({ ok: false });
+  expect(await boss(db, player, at(8, 0))).toMatchObject({ week: 2, raid: { week: 1, parts: [] } });
+});
+
 it('tracks weekly boss page views and lets the admin reset the current week', async () => {
   const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' }, other = { id: 'other', name: 'ordinary' }, now = at(4);
   expect(await markBossSeen(db, other.id, now, 2)).toBe(false);

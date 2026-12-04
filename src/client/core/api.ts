@@ -593,6 +593,7 @@ class MockApi implements ApiClient {
     if (!import.meta.env.DEV) return { ok: false, reason: 'Access denied.' };
     const field = await this.boss();
     if (!field) return { ok: false, reason: 'Could not load the boss build.' };
+    if (field.night === field.raidNight) return { ok: false, reason: 'The raid has started.' };
     const result = bossEditTile(edit, field.week, field.parts.find(p => p.x === edit.x && p.y === edit.y), 'mock-user');
     if (!result.ok) return result;
     const key = `boss-edits:${field.week}`;
@@ -610,6 +611,7 @@ class MockApi implements ApiClient {
     const night = nightNumber(Date.now());
     const b = (await this.boss()) as Boss;
     if (!this.me.won) return { ok: false, reason: 'Hold tonight first.' };
+    if (b.night === b.raidNight) return { ok: false, reason: 'The raid has started.' };
     if (b.given) return { ok: false, reason: "You've added yours tonight." };
     const there = b.parts.find((q) => q.x === x && q.y === y);
     if (there && !bossBoostable(there)) return { ok: false, reason: 'That part is at its limit.' };

@@ -1624,7 +1624,7 @@ function CoachSay(p: { x: number; y: number; text: string }) {
   return (
     <div class={`coach-say ${session.practice.value ? 'tutorial-text' : ''}`} ref={ref} style={{ translate: `${dx}px ${dy}px` }}>
       {p.text}
-      {(session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <div class={`wear-visual ${session.practice.value}`} aria-hidden="true">
+      {(session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <div key={session.practice.value} class={`wear-visual ${session.practice.value}`} aria-hidden="true">
         {session.practice.value === 'trap-wear' ? <div class="wear-part wear-saw">
           <img src={icon('saw_blade')} alt="" />
           <svg viewBox="-24 -24 48 48" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => {
