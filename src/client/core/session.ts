@@ -192,6 +192,7 @@ function createSession() {
   // Extra parts handed out on top of the kit (the first circuit's plate and saw).
   // How many crates of parts the kit is drafted with (all of them, till it's known).
   let level = MAX_LEVEL;
+  let runVersion = RUN_VERSION;
   /** Parts found, when it's short of the level's two (the second isn't offered yet). */
   let got: number | undefined;
   const short = (n: number, g: number | undefined) => (g !== undefined && g < n * 2 ? g : undefined);
@@ -204,7 +205,7 @@ function createSession() {
     // (the same as the server works it out: see run.ts)
     const k = baseDay.id === 'first-night'
       ? structuredClone(baseDay)
-      : playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx(), level, got);
+      : playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx(), level, got, runVersion);
     for (const [t, n] of Object.entries(kitBonus.value)) k.kit[t] = (k.kit[t] ?? 0) + n;
     day.kit = k.kit;
     day.materials = k.materials;
@@ -328,7 +329,7 @@ function createSession() {
     /** What's on the lawn, as a run. */
     runOf(inputs: readonly RunInput[]): Run {
       return {
-        v: RUN_VERSION,
+        v: runVersion,
         night: this.night,
         variant: variantOf(this.night),
         level,
@@ -346,6 +347,7 @@ function createSession() {
       setVariant(s.run.night, s.run.variant);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.challenge.set(s);
+      runVersion = s.run.v;
       this.setLevel(s.run.level, s.run.got);
       this.improving = improve;
       this.fillChallenge();
@@ -366,6 +368,7 @@ function createSession() {
       setVariant(s.run.night, s.run.variant);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.watching.set(s);
+      runVersion = s.run.v;
       this.setLevel(s.run.level, s.run.got);
       draftPicks.set([...s.run.picks]);
       cleared.set(s.run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])));
@@ -453,6 +456,7 @@ function createSession() {
     day,
     /** Swaps in another night (everything holds the same `day` object, so it's refilled in place) with nothing built. */
     loadNight(n: number, next: DayConfig, trial: boolean): void {
+      runVersion = RUN_VERSION;
       this.loads++;
       this.openingPending = false;
       this.sharing.set(false);

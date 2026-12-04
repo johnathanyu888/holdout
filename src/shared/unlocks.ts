@@ -59,7 +59,7 @@ const WAVES = [0.3, 0.4, 0.5, 0.62, 0.76, 1] as const;
 export const waveAt = (level: number): number => WAVES[Math.max(0, Math.min(MAX_LEVEL, level))] as number;
 
 /** A night's wave for a player of this level: fewer of each kind (and no guests for someone new), but always some of what leads it. */
-export function zombiesAt(zombies: readonly ZombieGroupSpec[], level: number): ZombieGroupSpec[] {
+export function zombiesAt(zombies: readonly ZombieGroupSpec[], level: number, legacy = false): ZombieGroupSpec[] {
   if (level >= MAX_LEVEL) return zombies.map((z) => ({ ...z }));
   const k = waveAt(level);
   const out = zombies.flatMap((z, i) => {
@@ -67,7 +67,7 @@ export function zombiesAt(zombies: readonly ZombieGroupSpec[], level: number): Z
     return [{ ...z, count: Math.max(1, Math.round(z.count * k)) }];
   });
   // (on the first nights only a couple can do anything special: the rest just walk)
-  const cap = SPECIALS[level];
+  const cap = (legacy ? LEGACY_SPECIALS : SPECIALS)[level];
   if (cap === undefined) return out;
   let left = cap;
   let walk = 0;
@@ -87,12 +87,13 @@ export function zombiesAt(zombies: readonly ZombieGroupSpec[], level: number): Z
 }
 
 /** How many with an ability come on a night, at the first levels (by level). */
-const SPECIALS: readonly number[] = [2, 3];
+const LEGACY_SPECIALS: readonly number[] = [2, 3];
+const SPECIALS: readonly number[] = [1, 2, 4];
 
 // ---- the draft: power, what kills, a backup ----------------------------------------------
 
 /** What each round asks. */
-export const ASKS = ['How do you power it?', 'What kills them?', "What's your backup?"] as const;
+export const ASKS = ['Choose power', 'Choose a trap', 'Choose a backup'] as const;
 
 interface Deal {
   power: readonly string[];

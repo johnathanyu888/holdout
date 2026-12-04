@@ -111,11 +111,20 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   }
   function star(i: number,t: number,phase: number,handoff: number) {
     const at=slot(i,handoff),fill=i<phase||handoff>0?1:i>phase?0:fillAt(t,i),active=i===phase&&handoff===0;
-    const end=phase===0?4.62:phase===1?2.48:3.12;
-    const settle=E((t-end)/.55),pop=C((t-end+.2)/.7);
-    const bump=active?Math.sin(pop*Math.PI)*Math.exp(-pop*1.2)*.22:0;
-    const grow=active?1+(tune.growth-1)*fill*(1-settle)+bump:1;
-    const size=at.size*grow,y=at.y+(grow-1)*7;
+    const firstPart = .65 + .75;
+    const end = phase === 0 ? firstPart + Math.max(0, pickups.length - 1) * .11 : phase === 1 ? 2.35 : 3;
+    const age = t - end;
+    const settle = E(age / .6);
+    const pop = C(age / .62);
+    // Every part makes the first star hop. The final pickup gives each star a larger, springy landing.
+    const partAge = t - firstPart;
+    const hop = active && !reduced && phase === 0 && partAge >= 0 && age < 0
+      ? Math.sin((partAge % .11) / .11 * Math.PI) : 0;
+    const spring = active && !reduced && age >= 0
+      ? Math.sin(age * 24) * Math.exp(-age * 6) * (1 - settle) : 0;
+    const grow = active ? 1 + (tune.growth - 1) * fill * (1 - settle) + hop * .065 + spring * .22 : 1;
+    const size = at.size * grow;
+    const y = at.y - at.size * (hop * .07 + Math.max(0, spring) * .19);
     light(at.x,y,size*.9,'#ffc442',fill*.18+(grow-1)*.3);
     image('empty',at.x,y,size);
     if(fill>0){g.save();g.beginPath();g.rect(at.x-size*.65,y+size*.5-size*fill,size*1.3,size*fill+2);g.clip();image('star',at.x,y,size);g.restore();}

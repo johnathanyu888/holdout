@@ -125,7 +125,7 @@ export function App() {
       <Knock />
       <Crates />
       <Toast />
-      <AdminPanel winningBuild={phase === 'build' && !practice && !placing && !session.challenge.value ? <VeteranButton /> : null} />
+      <AdminPanel winningBuild={phase === 'build' && !practice && !placing ? <VeteranButton /> : null} />
     </>
   );
 }
@@ -666,7 +666,6 @@ function DraftRound(p: { round: number; total: number; ask: string; offers: read
         <div class="d2-words">
           <b>{name(offer)}</b>
           <p>{walls ? 'Zombies walk round them, or stop to break through.' : PART_INFO[type]}</p>
-          {!walls && <StatTiles type={type} />}
         </div>
       </div>
       <button class="big-btn" disabled={taken === p.round || auto} onClick={() => take(on)}>
@@ -3109,7 +3108,7 @@ function Crates() {
               <b style={{ left: `${open.from}%`, width: `${Math.max(0, shown - open.from)}%` }} />
               <span>{open.done ? 'All of it' : `${shown}% found`}</span>
             </div>
-            <p>{open.done ? PART_INFO[type] : `+${open.to - open.from}% from this chest. Win more nights to find the rest: the better the night, the bigger the piece.`}</p>
+            <p>{open.done ? PART_INFO[type] : `+${open.to - open.from}% toward unlock.`}</p>
             {open.done ? (
               <button class="big-btn" disabled={!ready} onClick={() => setTrying(true)}>
                 Try it

@@ -14,7 +14,8 @@ import { ballChain } from './sim/parts/wrecking_ball';
 import type { Contraption, PlacedPart, Rot } from './types/build';
 import type { DayConfig } from './types/day';
 
-export const RUN_VERSION = 6;
+export const LEGACY_RUN_VERSION = 6;
+export const RUN_VERSION = 7;
 
 /** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
 export interface RunInput {
@@ -55,7 +56,7 @@ export interface RunResult {
 }
 
 /** The player's copy of a night: the kit their picks gave, what they repaired, and what they cleared. */
-export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL, got?: number): DayConfig {
+export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL, got?: number, version = RUN_VERSION): DayConfig {
   const day: DayConfig = structuredClone(base);
   const k = base.draft ? draftedKit(draftAt(base.draft, level, picks, got), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
   (base.obstacles ?? []).forEach((o, i) => {
@@ -65,13 +66,13 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
   });
   day.kit = k.kit;
   day.materials = k.materials;
-  day.spawns = { ...day.spawns, zombies: zombiesAt(day.spawns.zombies, level) };
+  day.spawns = { ...day.spawns, zombies: zombiesAt(day.spawns.zombies, level, version === LEGACY_RUN_VERSION) };
   day.obstacles = (day.obstacles ?? []).filter((_, i) => !cleared.includes(i));
   (day.fixtures ?? []).forEach((f, i) => (f.broken = f.broken && !repaired.includes(i)));
   return day;
 }
 
-export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared, r.level, r.got);
+export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared, r.level, r.got, r.v);
 
 // ---- what comes from outside, checked ---------------------------------------------
 
@@ -158,7 +159,7 @@ function cleanInput(raw: unknown): RunInput | null {
 
 /** A run from outside, checked all through (that it could really have been built, too); null if it couldn't. */
 export function cleanRun(raw: unknown): Run | null {
-  if (!isObj(raw) || raw.v !== RUN_VERSION) return null;
+  if (!isObj(raw) || (raw.v !== RUN_VERSION && raw.v !== LEGACY_RUN_VERSION)) return null;
   const night = int(raw.night, 1, 100_000);
   if (night === null) return null;
   const variant = int(raw.variant, 0, 2);
@@ -179,7 +180,7 @@ export function cleanRun(raw: unknown): Run | null {
   const build = cleanBuild(raw.build);
   const inputs = all(raw.inputs, 400, cleanInput);
   if (!picks || picks.length !== rounds || !repaired || !cleared || !build || !inputs) return null;
-  const run: Run = { v: RUN_VERSION, night, variant, level, ...(got !== undefined ? { got } : {}), picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
+  const run: Run = { v: raw.v, night, variant, level, ...(got !== undefined ? { got } : {}), picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
   // repairs and clearing come off the build clock
   const spent =
     run.repaired.reduce((n, i) => n + (base.fixtures?.[i]?.repairSeconds ?? 0), 0) + run.cleared.reduce((n, i) => n + (base.obstacles?.[i]?.clearSeconds ?? 0), 0);
@@ -221,7 +222,9 @@ export function playRun(run: Run): RunResult {
 
 /** A short name for what was built (to tell whether two runs are the same build). */
 export function buildHash(run: Run): string {
-  const s = JSON.stringify([run.night, run.variant, run.level, run.picks, run.repaired, run.cleared, run.build]);
+  const fields = [run.night, run.variant, run.level, run.picks, run.repaired, run.cleared, run.build];
+  if (run.v !== LEGACY_RUN_VERSION) fields.push(run.v);
+  const s = JSON.stringify(fields);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);

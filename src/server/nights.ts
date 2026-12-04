@@ -361,7 +361,7 @@ export async function beatRun(db: Store, who: Player, body: unknown, now: number
   if (saved) setVariant(saved.run.night, saved.run.variant);
   const run = cleanRun(raw);
   if (!saved || !run || (stage !== 'start' && stage !== 'end')) return null;
-  if (run.night !== saved.run.night || run.level !== saved.run.level || run.picks.join() !== saved.run.picks.join()) return null;
+  if (run.v !== saved.run.v || run.night !== saved.run.night || run.level !== saved.run.level || run.picks.join() !== saved.run.picks.join()) return null;
   if (!(await maySee(db, who.id, run.night, now))) return null;
   const count = `beats:${nightNumber(now)}:${who.id}`;
   if ((await db.incrBy(count, 1)) > MAX_RUNS) return null;

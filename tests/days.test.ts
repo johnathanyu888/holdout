@@ -1,10 +1,11 @@
-import { playerDay } from '@shared/run';
-import { MAX_LEVEL, draftAt } from '@shared/unlocks';
+import { LEGACY_RUN_VERSION, RUN_VERSION, dayForRun, playerDay, type Run } from '@shared/run';
+import { MAX_LEVEL, draftAt, zombiesAt } from '@shared/unlocks';
 import { describe, expect, it } from 'vitest';
 import { PARS, SEEDS } from '@shared/demo/calendar';
 import { FIRST_NIGHT, WAVE_MAX, WEEK, dayForNight, leadsFor, nextNightAt, nightDate, nightNumber, nightWith, setVariant } from '@shared/demo/days';
 import { MAPS, layOut } from '@shared/demo/maps';
 import { generateDefence } from '@shared/build/generate';
+import { homeFor } from '@shared/build/home';
 import { nextHint, poweredTraps } from '@shared/build/connect';
 import { placePart, placeWires, validate } from '@shared/build/rules';
 import { GRID } from '@shared/grid';
@@ -20,6 +21,33 @@ const CAL = SEEDS.map((_, i) => i + 1);
 const SOME = CAL.slice(0, 5);
 
 describe('the nights', () => {
+  it('introduces specials gradually and reproduces the old rookie wave from a saved run', () => {
+    const specialCount = (groups: DayConfig['spawns']['zombies']) =>
+      groups.filter(group => group.type !== 'shambler').reduce((sum, group) => sum + group.count, 0);
+    const night = 5;
+    const run: Run = { v: RUN_VERSION, night, variant: 0, level: 0, picks: [0, 0, 0],
+      repaired: [], cleared: [], build: emptyContraption(), inputs: [], left: 0 };
+    const original = dayForNight(night, 0).spawns.zombies;
+    const current = dayForRun(run).spawns.zombies;
+    const legacy = dayForRun({ ...run, v: LEGACY_RUN_VERSION }).spawns.zombies;
+    expect(specialCount(current)).toBe(1);
+    expect(specialCount(legacy)).toBe(2);
+    expect(current.reduce((sum, g) => sum + g.count, 0)).toBe(legacy.reduce((sum, g) => sum + g.count, 0));
+    const mixed = [{ type: 'shambler', count: 10 }, { type: 'phantom', count: 12 }, { type: 'brute', count: 8 }];
+    expect([0, 1, 2].map(level => specialCount(zombiesAt(mixed, level)))).toEqual([1, 2, 4]);
+    expect(zombiesAt(original, MAX_LEVEL)).toEqual(original);
+  });
+  it('clears the new rookie wave on Night 5 with the starter draft and fixed house', () => {
+    const night = 5;
+    const day = playerDay(dayForNight(night, 0), [0, 0, 0], [], [], 0, 0);
+    const total = day.spawns.zombies.reduce((sum, group) => sum + group.count, 0);
+    const search = generateDefence(day, { ...emptyContraption(), house: homeFor(night, day) }, total, {
+      exact: true, firstWin: true, wired: true,
+    });
+    let result = search.next();
+    while (!result.done) result = search.next();
+    expect(result.value.report).toMatchObject({ won: true, killed: total });
+  }, 60_000);
   it('come round by UTC date', () => {
     expect(nightNumber(FIRST_NIGHT - 5 * DAY)).toBe(1); // before the first night: night 1
     expect(nightNumber(FIRST_NIGHT)).toBe(1);

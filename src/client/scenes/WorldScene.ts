@@ -966,7 +966,7 @@ export class WorldScene extends Phaser.Scene {
   /** Tells the server a raid of tonight's began or ended (first tries, stars, the streak). */
   private tell(stage: 'start' | 'end'): void {
     const target = session.challenge.value;
-    if (target && this.raid) {
+    if (target && this.raid && !session.isVeteran) {
       void session.api.beat(target.id, session.runOf(this.raid.inputs), stage).then((r) => {
         const cur = session.result.value;
         if (r?.stats && session.challenge.value === target) target.beaten = r.stats;
