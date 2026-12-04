@@ -79,6 +79,34 @@ export function App() {
   const streetOpen = useObs(session.streetOpen);
   const bossOpen = useObs(session.bossOpen);
   const practice = useObs(session.practice);
+  useEffect(() => {
+    if (session.api.mode !== 'reddit' || !session.init?.userName || phase === 'boot') return;
+    let disposed = false;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.hidden || session.savingRaid.value) return;
+      pending = true;
+      const cur = session.me.value;
+      try {
+        const me = await session.api.refreshStanding(cur?.adminRevision ?? '');
+        if (!disposed && me && session.me.value?.adminRevision === cur?.adminRevision) session.me.set(me);
+      } catch {
+        // A temporary disconnect is retried on the next poll.
+      } finally { pending = false; }
+    };
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [phase === 'boot', session.init?.userName]);
+  useEffect(() => {
+    if (phase !== 'boot') document.getElementById('boot-splash')?.remove();
+  }, [phase]);
   if (phase === 'boot') return null;
   return (
     <>
@@ -152,7 +180,7 @@ function slotKind(id: string, hasHouse: boolean): { tag: string; cls: string; te
 /** Each part's numbers, for the parts page. */
 /** A part's numbers, as three tiles: what it is, short. */
 const STATS: Record<string, [string, string][]> = {
-  saw_blade: [['Damage', '60/s'], ['Wears', 'As it spins'], ['Hits', 'Its tile']],
+  saw_blade: [['Damage', '60/s'], ['Wears', 'Mostly on hits'], ['Hits', 'Its tile']],
   latch: [['Runs', 'Any number'], ['Flip it', 'Any time'], ['Powers', 'Wire + beside']],
   pressure_plate: [['Runs', '1 trap'], ['When', 'Stepped on'], ['Holds', '3s after']],
   spike_floor: [['Damage', '35/s'], ['Slows', 'By half'], ['Saw beside', '+25%']],
@@ -407,7 +435,7 @@ function speedWord(v: number): string {
  */
 function Briefing() {
   const picks = useObs(session.draftPicks);
-  const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level, picks, session.got);
+  const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level, picks, session.got, session.unlocked);
   const drafting = !!draft && session.mode === 'demo' && picks.length < draft.rounds.length;
   const [step, setStep] = useState<'kit' | 'zombie'>('kit');
   const stage = drafting ? 'picks' : step;
@@ -1418,7 +1446,7 @@ function InletCard() {
       <img src={icon('power_inlet')} alt="" />
       <div class="insp-body">
         <div class="insp-title">
-          Power inlet
+          Generator
           <span class={`insp-power ${used < inletMax(session.day) ? 'ok' : 'bad'}`}>
             {used} of {inletMax(session.day)} in use
           </span>
@@ -1583,8 +1611,10 @@ function CoachSay(p: { x: number; y: number; text: string }) {
           })}</svg>
         </div> : <div class="wear-part wear-wire">
           <img src={icon('wire_straight')} alt="" /><img src={icon('wire_straight')} alt="" />
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 17l-4 5 8 2-5 7" /></svg>
         </div>}
-        <img class="wear-zombie" src={icon('shambler')} alt="" />
+        {[0, 1, 2].map(i => <img key={i} class="wear-zombie" src={icon('shambler')} alt=""
+          style={{ '--wear-delay': `${i * 0.82}s` }} />)}
         <i class="wear-spark" />
       </div>}
       {(session.practice.value?.startsWith('card-') || session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <span class="tutorial-continue">Tap to continue</span>}
@@ -1711,7 +1741,7 @@ function CoachFinger() {
     track();
     return () => cancelAnimationFrame(raf);
   }, [coach?.step.id]);
-  if (!coach || session.practice.value === 'inlet-slot') return null;
+  if (!coach?.step.text || session.practice.value === 'inlet-slot') return null;
   if (coach.step.id === 'flip' && onBtn)
     return (
       <div class="coach on-slot" style={{ left: `${onBtn.x}px`, top: `${onBtn.y}px` }} aria-live="polite">
@@ -1878,7 +1908,7 @@ function Inspector() {
             : s >= def.needs && (pv.loaded.includes(selPart.id) || pv.leverPowered.includes(selPart.id))
           ? { text: powered, ok: true }
           : s >= def.needs
-            ? { text: `Inlet full (${inletMax(session.day)} of ${inletMax(session.day)})`, ok: false }
+            ? { text: `Generator full (${inletMax(session.day)} of ${inletMax(session.day)})`, ok: false }
             : s > 0
               ? { text: session.simple ? 'Too far from its power' : `Too weak (${s} of ${def.needs})`, ok: false }
               : { text: 'No power yet', ok: false };
@@ -2267,7 +2297,7 @@ function Won({ r }: { r: RaidResult }) {
           {practice ? 'FIRST NIGHT SURVIVED' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
         </div>
         <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
-        {practice ? starRow(3) : demo && !target && r.run && r.size !== undefined && starRow(starsFor(r.run.night, 'won', r.size, r.run.level))}
+        {practice ? starRow(3) : demo && !target && r.run && r.size !== undefined && starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))}
         {own && <NextStar />}
         {own && !session.trial && r.run && (
           <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
@@ -2603,7 +2633,7 @@ const ALL_PARTS = ['saw_blade', 'latch', ...CRATES.flat()];
 function Parts() {
   const me = useObs(session.me);
   // (a part found in a chest that's not been opened isn't given away)
-  const locked = lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
+  const locked = me?.parts ? new Set(PART_ORDER.filter(type => (me.parts?.[type] ?? 0) < 100)) : lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
   const [on, setOn] = useState(ALL_PARTS[0] as string);
   const close = () => session.partsOpen.set(false);
   useEffect(() => {
@@ -2658,6 +2688,7 @@ function Parts() {
 
 /** Tonight's top 10 by points, and the most stars of all time. */
 function Leaderboard() {
+  const revision = useObs(session.me)?.adminRevision;
   const [b, setB] = useState<Board | null>(null);
   const [tab, setTab] = useState<'tonight' | 'stars'>('tonight');
   const close = () => session.boardOpen.set(false);
@@ -2781,13 +2812,13 @@ function NightGoal() {
   if (t)
     return (
       <span class="goal" title={`Beat ${whom(t.by)}`}>
-        <StarIcon /> {targetOf(t.result.size, session.improving)} or fewer
+        <IconParts /> ≤ {targetOf(t.result.size, session.improving)}
       </span>
     );
   if (session.mode !== 'demo') return null;
   return (
     <span class="goal" title="For 3 stars">
-      <StarIcon /> Under {parSize(session.night, session.level)}
+      <IconParts /> &lt; {parSize(session.night, session.level)}
     </span>
   );
 }
@@ -2795,9 +2826,10 @@ function NightGoal() {
 /** A night won: what the next star takes. */
 function NextStar() {
   const r = session.result.value;
-  if (!r?.run || r.size === undefined) return null;
+  if (!r?.run || r.size === undefined || r.veteran) return null;
   const par = parSize(r.run.night, r.run.level);
-  const n = starsFor(r.run.night, 'won', r.size, r.run.level);
+  const n = r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level);
+  if (n === 1 && starsFor(r.run.night, 'won', r.size, r.run.level) > 1) return <p class="bf-line">Hold without abilities for more stars.</p>;
   if (n === 3) return null;
   return <p class="bf-line">{n === 2 ? `Under ${par} pieces for 3 stars` : `${twoStarSize(par)} pieces or fewer for 2 stars`}</p>;
 }
@@ -3026,7 +3058,7 @@ function Crates() {
   const phase = useObs(session.phase);
   const r = useObs(session.result);
   const practice = useObs(session.practice);
-  const [open, setOpen] = useState<{ type: string; from: number; to: number; done: boolean; at: number } | null>(null);
+  const [open, setOpen] = useState<{ type: string; from: number; to: number; done: boolean; at: number; first?: boolean } | null>(null);
   const [at, setAt] = useState(-1); // (-1: shut, 0: the part)
   const [hits, setHits] = useState(0);
   const [ready, setReady] = useState(false);
@@ -3041,11 +3073,12 @@ function Crates() {
     const t = setTimeout(
       () => {
         const was = foundOf(me.seen);
-        const done = me.got > was.got;
+        const reward = me.reward;
+        const done = reward ? reward.to === 100 : me.got > was.got;
         setAt(-1);
         setHits(0);
-        setShown(was.bit);
-        setOpen({ type: PART_ORDER[Math.min(PART_ORDER.length - 1, was.got)] as string, from: was.bit, to: done ? 100 : me.bit, done, at: foundAt(me) });
+        setShown(reward?.from ?? was.bit);
+        setOpen(reward ? { ...reward, done, at: foundAt(me) } : { type: PART_ORDER[Math.min(PART_ORDER.length - 1, was.got)] as string, from: was.bit, to: done ? 100 : me.bit, done, at: foundAt(me) });
         sfx.play('whoosh');
         setTimeout(() => sfx.play('wallBreak'), 420);
       },
@@ -3059,8 +3092,8 @@ function Crates() {
     setTrying(false);
     if (at < 0 || !open) return;
     const a = setTimeout(() => sfx.play('powerOn'), REAL_AT);
-    const b = setTimeout(() => sfx.play(open.done ? 'crushDrop' : 'pick'), REAL_AT + 520);
-    const c = setTimeout(() => setReady(true), REAL_AT + 500);
+    const b = setTimeout(() => sfx.play(open.first ? 'firework' : open.done ? 'crushDrop' : 'pick'), REAL_AT + 520);
+    const c = setTimeout(() => setReady(true), REAL_AT + (open.first ? 1150 : 500));
     let raf = 0;
     const t0 = performance.now() + REAL_AT;
     const fill = (t: number) => {
@@ -3098,7 +3131,7 @@ function Crates() {
   const name = SHORT[type] ?? partLabel(type);
   const left = PART_ORDER.length - (me?.got ?? 0);
   return (
-    <div class={`crate-wrap ${at >= 0 ? 'lit' : ''}`} role="dialog" aria-label="A chest" onClick={at < 0 ? tap : undefined}>
+    <div class={`crate-wrap ${at >= 0 ? 'lit' : ''} ${open.first ? 'first-crate' : ''}`} role="dialog" aria-label="A chest" onClick={at < 0 ? tap : undefined}>
       {at < 0 ? (
         <>
           <h1 class="crate-title">{phase === 'result' ? 'Night won. A chest!' : 'A chest!'}</h1>
@@ -3119,6 +3152,7 @@ function Crates() {
         </div>
       ) : (
         <div class="crate-part" key={type}>
+          {open.first && <div class="first-crate-rays" aria-hidden="true" />}
           <Blueprint type={type} part={open.done ? undefined : shown} />
           <div class="crate-words">
             <h1>{name}</h1>

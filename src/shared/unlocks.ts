@@ -27,25 +27,54 @@ export const PART_ORDER: readonly string[] = CRATES.flat();
 /** All of them found. */
 export const ALL_FOUND = PART_ORDER.length;
 
-/** How much of a part a chest holds (per cent), by the night's stars (none: a veteran's). */
-export const GAINS = [20, 25, 40, 60] as const;
-export const gainFor = (stars: number): number => GAINS[Math.max(0, Math.min(3, Math.round(stars)))] as number;
-
 /** Where they've got to: parts found, and how much of the next (per cent). */
 export interface Found {
   got: number;
   bit: number;
+  /** Per-part progress, absent on accounts using the original sequential unlocks. */
+  parts?: Record<string, number>;
+  reward?: PartReward;
 }
 
-/** A chest opened: more of the part they're on, and it's theirs at 100 (what's over is lost: one part a chest). */
-export function advance(f: Found, stars: number): Found {
-  if (f.got >= ALL_FOUND) return { got: ALL_FOUND, bit: 0 };
-  const bit = f.bit + gainFor(stars);
-  return bit >= 100 ? { got: f.got + 1, bit: 0 } : { got: f.got, bit };
+export interface PartReward {
+  type: string;
+  from: number;
+  to: number;
+  first: boolean;
 }
+
+export function partProgress(f: Found): Record<string, number> {
+  return Object.fromEntries(PART_ORDER.map((type, i) => [type, f.parts?.[type] ?? (f.parts ? 0 : i < f.got ? 100 : i === f.got ? f.bit : 0)]));
+}
+
+export function fromParts(parts: Record<string, number>): Found {
+  const amounts = PART_ORDER.map(type => parts[type] ?? 0);
+  return { parts, got: amounts.filter(n => n === 100).length, bit: amounts.find(n => n > 0 && n < 100) ?? 0 };
+}
+
+export const unlockedParts = (f: Found): string[] | undefined =>
+  f.parts && PART_ORDER.filter(type => f.parts?.[type] === 100);
+
+/** First win is fixed; the next chests alternate parts before returning to the oldest unfinished blueprint. */
+export function rewardFor(f: Found, wins: number, stars: number): Found {
+  const parts = partProgress(f);
+  const open = PART_ORDER.filter(type => (parts[type] ?? 0) < 100);
+  const first = open[0];
+  if (!first) return f;
+  const alternate = wins > 0 && wins < 4 && wins % 2 === 1;
+  const type = (alternate ? open.find(type => type !== f.reward?.type) : first) ?? first;
+  const cap = wins === 0 ? 70 : wins < 4 ? 50 : wins < 9 ? 24 : 10;
+  const gain = wins === 0 ? cap : Math.max(5, Math.round(cap * (0.7 + 0.1 * stars)));
+  const from = parts[type] ?? 0;
+  const to = Math.min(100, from + gain);
+  parts[type] = to;
+  return { ...fromParts(parts), reward: { type, from, to, first: wins === 0 } };
+}
+
+export const dailyBuildTime = (daysPlayed: number): number => Math.max(120, 240 - 15 * Math.max(0, daysPlayed));
 
 /** Where they've got to, as one number (parts found times 100, plus the bit of the next). */
-export const foundAt = (f: Found): number => f.got * 100 + f.bit;
+export const foundAt = (f: Found): number => f.parts ? PART_ORDER.reduce((sum, type) => sum + (f.parts?.[type] ?? 0), 0) : f.got * 100 + f.bit;
 export const foundOf = (n: number): Found => ({ got: Math.max(0, Math.min(ALL_FOUND, Math.floor(n / 100))), bit: Math.max(0, Math.round(n % 100)) });
 
 /** The level parts found put them at: a level's draft comes with its first part, the rest of it when the second's found. */
@@ -167,26 +196,39 @@ export function waysAt(level: number): { deal: number; picks: number[]; way: str
 }
 
 /** A deal with what isn't found yet taken out (there's always something left in each round). */
-function without(d: Deal, locked: Set<string>): Deal {
-  const keep = (list: readonly string[]) => {
+function without(d: Deal, locked: Set<string>, custom: boolean): Deal {
+  const keep = (list: readonly string[], fallback: readonly string[]) => {
     const left = list.filter((t) => !locked.has(t.replace('+', '')));
-    return left.length ? left : list.slice(-1);
+    return left.length ? left : custom ? fallback : list.slice(-1);
   };
-  return { power: keep(d.power), kill: keep(d.kill), backup: keep(d.backup) };
+  return { power: keep(d.power, ['latch']), kill: keep(d.kill, ['saw_blade']), backup: keep(d.backup, ['walls', 'latch', 'saw_blade+']) };
 }
 
 const after = (d: Deal, kill: string): string[] => d.backup.filter((t) => t !== kill).slice(0, 3);
 
 /** A night's draft, for a player of this level who's picked this much. How much they get of each is evened out for the whole of what they've picked. */
-export function draftAt(draft: Draft, level: number, picks: readonly Pick[] = [], got?: number): Draft {
+export function draftAt(draft: Draft, level: number, picks: readonly Pick[] = [], got?: number, unlocked?: readonly string[]): Draft {
   const at = Math.max(0, Math.min(MAX_LEVEL, level));
   const deals = DEALS[at] as readonly Deal[];
   const deal = (draft.deal ?? 0) % deals.length;
-  const d = without(deals[deal] as Deal, got === undefined ? new Set() : lockedFrom(got));
+  const locked = unlocked ? new Set(PART_ORDER.filter(type => !unlocked.includes(type))) : got === undefined ? new Set<string>() : lockedFrom(got);
+  const available = without(deals[deal] as Deal, locked, unlocked !== undefined);
+  // A granted future blueprint can be picked even while the player is on an earlier wave.
+  const early = unlocked?.filter(type => PART_ORDER.indexOf(type) >= at * 2) ?? [];
+  const d = {
+    power: [...new Set([...available.power, ...early.filter(type => type in POWER)])],
+    kill: [...new Set([...available.kill, ...early.filter(type => type in KILL)])],
+    backup: [...new Set([...early.filter(type => type === 'piston' || type === 'delay'), ...available.backup])],
+  };
   const pw = d.power[picks[0] ?? -1];
   const kl = d.kill[picks[1] ?? -1];
-  const backs = after(d, kl ?? '');
+  const backups = after(d, kl ?? '');
+  const backs = unlocked && !backups.length ? ['walls'] : backups;
   const bk = backs[picks[2] ?? -1];
   const k = pw && kl && bk ? (AMOUNTS[wayOf(at, deal, pw, kl, bk)] ?? 1) : 1;
-  return { base: BASE, rounds: [d.power.map((t) => POWER[t] as DraftOffer), d.kill.map((t) => trap(t, k)), backs.map((t) => backup(t, k))], asks: ASKS };
+  const rounds = [d.power.map(t => POWER[t] as DraftOffer), d.kill.map(t => trap(t, k)), backs.map(t => backup(t, k))];
+  const allowed = unlocked ? rounds.map(offers => offers.map(offer => offer.parts ? {
+    ...offer, parts: Object.fromEntries(Object.entries(offer.parts).filter(([type]) => !locked.has(type))),
+  } : offer)) : rounds;
+  return { base: BASE, rounds: allowed, asks: ASKS };
 }

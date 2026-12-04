@@ -2,6 +2,7 @@
 
 import { type BossPart, bossBoostable, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, isRaidNight, raidNight, weekOf } from '../shared/boss';
 import { nightNumber } from '../shared/demo/days';
+import { unlockedParts } from '../shared/unlocks';
 import { isTestingAdmin } from '../shared/admin';
 import type { Boss, BossGive, BossRaid, BossTile } from '../shared/types/api';
 import { type Player, type Store, standing, userKey } from './nights';
@@ -73,7 +74,7 @@ export async function giveBoss(db: Store, who: Player, raw: unknown, now: number
   // (on a tile that's taken, it's that part made stronger, whatever it is)
   const there = parts.find((p) => p.x === x && p.y === y);
   if (there && !bossBoostable(there)) return no("That one's as strong as it gets.");
-  if (!there && !bossPartOpen(type, me.level)) return no("You haven't found that part yet.");
+  if (!there && !bossPartOpen(type, me.level, unlockedParts(me))) return no("You haven't found that part yet.");
   if (!bossSpot(parts, x as number, y as number, there ? there.type : type)) return no("That can't go there.");
   if ((await db.hSetNX(gaveKey(week), `${who.id}:${night}`, `${x},${y}`)) !== 1) return no("You've added yours tonight.");
   const k = `${x},${y}`;

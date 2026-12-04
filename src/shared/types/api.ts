@@ -1,3 +1,4 @@
+import type { Found } from '../unlocks';
 // Request/response shapes shared by the client and the Devvit server.
 
 import type { Feats } from '../badges';
@@ -44,7 +45,10 @@ export interface VoteInfo {
 }
 
 /** The player, so far. */
-export interface Standing {
+export interface Standing extends Found {
+  daysPlayed?: number;
+  buildDays?: number;
+  adminRevision?: string;
   /** Nights held in a row, up to the last one held (0 once a night's been missed). */
   streak: number;
   /** Stars in all, and the most for tonight. */
@@ -64,10 +68,7 @@ export interface Standing {
   wins: number;
   /** The level their parts put them at (see unlocks.ts). */
   level: number;
-  /** Parts found, and how much of the next (per cent). */
-  got: number;
-  bit: number;
-  /** As far as they've seen in a chest (parts times 100, plus the bit): a chest waits while it's short of got and bit. */
+  /** As far as they've seen in a chest (total percentage points across all blueprints). */
   seen: number;
   /** A streak that's just been lost (a night was missed), to be shown once (0: none). */
   lost: number;
@@ -95,6 +96,11 @@ export interface ProgressEdit {
   wins: number;
   streak: number;
   parts: number;
+  partProgress?: Record<string, number>;
+  badges?: Record<string, boolean>;
+  earnedBadges?: string[];
+  tutorialDone?: boolean;
+  tonightWon?: boolean;
   duelsWon?: number;
   duelStreak?: number;
   duelBest?: number;
@@ -109,6 +115,7 @@ export interface RunRequest {
   veteran: boolean;
   /** The veteran's build has been seen tonight: no first try. */
   peeked: boolean;
+  rankedRerun?: boolean;
 }
 
 export interface RunResponse {

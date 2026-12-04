@@ -3,10 +3,11 @@
 // again here before it counts. Storage is Redis (a small slice of it, so tests can
 // stand in for it); anything about one night goes after a while.
 
+import { isTestingAdmin } from '../shared/admin';
 import { dayForNight, leadsFor, nightNumber, setVariant } from '../shared/demo/days';
-import { type Run, buildHash, cleanRun, playRun, scoreFor, starsFor } from '../shared/run';
+import { type Run, buildHash, cleanRun, playRun, scoreFor, starsForRun } from '../shared/run';
 import { isImproved, targetOf } from '../shared/challenge';
-import { type Found, advance, foundAt, levelFor, levelOf } from '../shared/unlocks';
+import { type Found, PART_ORDER, dailyBuildTime, foundAt, levelFor, levelOf, rewardFor, unlockedParts } from '../shared/unlocks';
 import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem, Profile } from '../shared/types/api';
 
 /** The part of Redis this uses. */
@@ -79,8 +80,8 @@ export function nightIsOn(night: number, now: number): boolean {
 }
 
 /** The parts a player's found (for one who played when a night won was a whole crate: theirs, as they were). */
-const foundIn = (u: Record<string, string>): Found & { seen: number } => {
-  if (u.got !== undefined) return { got: Number(u.got), bit: Number(u.bit ?? 0), seen: Number(u.seen ?? 0) };
+export const foundIn = (u: Record<string, string>): Found & { seen: number } => {
+  if (u.got !== undefined) return { got: Number(u.got), bit: Number(u.bit ?? 0), seen: Number(u.seen ?? 0), ...(u.parts ? { parts: JSON.parse(u.parts) } : {}), ...(u.reward ? { reward: JSON.parse(u.reward) } : {}) };
   const got = levelOf(Number(u.wins ?? 0)) * 2;
   return { got, bit: 0, seen: Math.min(got, Number(u.opened ?? 0) * 2) * 100 };
 };
@@ -104,9 +105,12 @@ export async function openCrates(db: Store, userId: string, raw: unknown, now: n
 
 export async function standing(db: Store, userId: string, now: number): Promise<Standing> {
   const night = nightNumber(now);
-  const [u, first] = await Promise.all([db.hGetAll(userKey(userId)), db.hGet(firstKey(night), userId)]);
+  const [u, first, playedToday] = await Promise.all([db.hGetAll(userKey(userId)), db.hGet(firstKey(night), userId), db.hGet(playedDayKey(night), userId)]);
   const last = Number(u.last ?? 0);
   return {
+    daysPlayed: Number(u.nights ?? 0),
+    buildDays: Math.max(0, Number(u.nights ?? 0) - (playedToday === undefined ? 0 : 1)),
+    ...(u.adminRevision ? { adminRevision: u.adminRevision } : {}),
     streak: last >= night - 1 ? Number(u.streak ?? 0) : 0,
     stars: Number(u.stars ?? 0),
     tonight: Number(u[`s${night}`] ?? 0),
@@ -142,10 +146,12 @@ export async function profile(db: Store, name: string, now: number): Promise<Pro
       furthest: last,
       daysPlayed: Number(u.nights ?? 0),
       level: levelIn(u),
+      partsFound: foundIn(u).got,
       duelsWon: Number(u.dw ?? 0),
       duelsLost: Number(u.dl ?? 0),
       duelStreak: Number(u.ds ?? 0),
       duelBest: Math.max(Number(u.ds ?? 0), Number(u.dbest ?? 0)),
+      ...(u.badges ? { badgeOverrides: JSON.parse(u.badges) } : {}),
       bosses: Object.keys(u)
         .filter((f) => /^boss\d+$/.test(f))
         .map((f) => Number(f.slice(4))),
@@ -178,9 +184,11 @@ async function held(db: Store, userId: string, night: number, stars: number): Pr
 
 /** Keeps a build in the running for Build of the Day, if it's one of the best. */
 async function enter(db: Store, who: Player, run: Run, score: number, size: number): Promise<void> {
-  // (of two with the same score, the smaller)
+  // Of two with the same score, keep the smaller.
+  const points = score + (999 - Math.min(999, size)) / 1000;
+  if (((await db.zScore(bestKey(run.night), who.id)) ?? 0) >= points) return;
   await db.hSet(bestRunKey(run.night), { [who.id]: JSON.stringify({ by: who.name, run }) });
-  await db.zAdd(bestKey(run.night), { member: who.id, score: score + (999 - Math.min(999, size)) / 1000 });
+  await db.zAdd(bestKey(run.night), { member: who.id, score: points });
   const below = await db.zRange(bestKey(run.night), TOP, TOP + 50, { by: 'rank', reverse: true });
   if (below.length) {
     await db.zRem(bestKey(run.night), below.map((m) => m.member));
@@ -191,9 +199,11 @@ async function enter(db: Store, who: Player, run: Run, score: number, size: numb
 }
 
 /** The leaderboard: a player's first win of the night (before they can watch anyone's build), and nothing after it. */
-async function onBoard(db: Store, who: Player, run: Run, score: number, size: number, seconds: number): Promise<void> {
-  if ((await db.zScore(boardKey(run.night), who.id)) !== undefined) return;
-  await db.zAdd(boardKey(run.night), { member: who.id, score: score + (999 - Math.min(999, size)) / 1000 });
+async function onBoard(db: Store, who: Player, run: Run, score: number, size: number, seconds: number, replace = false): Promise<void> {
+  const points = score + (999 - Math.min(999, size)) / 1000;
+  const previous = await db.zScore(boardKey(run.night), who.id);
+  if (previous !== undefined && (!replace || previous >= points)) return;
+  await db.zAdd(boardKey(run.night), { member: who.id, score: points });
   await db.hSet(boardKey(run.night) + ':how', { [who.id]: JSON.stringify([size, seconds]) });
   await db.expire(boardKey(run.night), KEEP_NIGHT);
   await db.expire(boardKey(run.night) + ':how', KEEP_NIGHT);
@@ -241,7 +251,7 @@ export async function winOf(db: Store, userId: string, now: number): Promise<Run
  */
 export async function recordRun(db: Store, who: Player, raw: unknown, now: number): Promise<RunResponse | null> {
   if (typeof raw !== 'object' || raw === null) return null;
-  const req = raw as { run?: unknown; stage?: unknown; veteran?: unknown; peeked?: unknown };
+  const req = raw as { run?: unknown; stage?: unknown; veteran?: unknown; peeked?: unknown; rankedRerun?: unknown };
   const run = cleanRun(req.run);
   if (!run || (req.stage !== 'start' && req.stage !== 'end') || !nightIsOn(run.night, now)) return null;
   const count = `runs:${nightNumber(now)}:${who.id}`;
@@ -254,11 +264,18 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   const level = levelIn(u);
   if (run.level > level || run.level < level - (u[`w${run.night}`] === undefined ? 0 : 1)) return null;
   if (run.level === level && (run.got ?? run.level * 2) > foundIn(u).got) return null;
+  const owned = unlockedParts(foundIn(u));
+  if (run.unlocked && !run.unlocked.every(type => (owned ?? PART_ORDER.slice(0, foundIn(u).got)).includes(type))) return null;
+  if (owned && !run.unlocked && !PART_ORDER.slice(0, run.got ?? run.level * 2).every(type => owned.includes(type))) return null;
+  const budget = dailyBuildTime(Math.max(0, Number(u.nights ?? 0) - (await db.hGet(playedDayKey(run.night), who.id) === undefined ? 0 : 1)));
+  if (run.buildBudget !== undefined && run.buildBudget > budget) return null;
+  const ranked = req.rankedRerun === true && isTestingAdmin(who.name);
   const ended = req.stage === 'end';
   if (!ended) run.inputs = [];
   const veteran = req.veteran === true;
   const counts = !veteran && req.peeked !== true;
   const r = playRun(run);
+  const stars = ended && !veteran ? starsForRun(run, r) : 0;
   const key = firstKey(run.night);
   const entry: First = { o: r.outcome === 'won' ? 1 : 0, k: r.killed, b: r.breach, h: buildHash(run), ...(ended ? {} : { p: 1 as const }), ...(counts ? {} : { v: 1 as const }) };
   let first = (await db.hSetNX(key, who.id, JSON.stringify(entry))) === 1;
@@ -279,21 +296,21 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
     }
   }
   const settled = first && ended && !entry.v;
-  if (settled && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left, run.level), r.size);
+  if (ended && (settled || ranked && !veteran) && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left, run.level), r.size);
   await db.hSet(userKey(who.id), { played: '1' });
   await db.hSet('names', { [who.id]: who.name });
   await db.hSet('ids', { [who.name.toLowerCase()]: who.id });
   // the leaderboard's for a win of their own, before they've seen anyone else's
-  if (ended && r.outcome === 'won' && counts && (await db.hGet(userKey(who.id), `w${run.night}`)) === undefined) await onBoard(db, who, run, scoreFor(r, run.left, run.level), r.size, r.seconds);
+  if (ended && r.outcome === 'won' && !veteran && (ranked || (counts && u[`w${run.night}`] === undefined))) await onBoard(db, who, run, scoreFor(r, run.left, run.level), r.size, r.seconds, ranked);
   // (won at all: the night's builds can be watched)
   if (ended && r.outcome === 'won' && (await db.hSetNX(userKey(who.id), `w${run.night}`, '1')) === 1) {
     const was = foundIn(u);
-    const next = advance(was, veteran ? 0 : starsFor(run.night, r.outcome, r.size, run.level));
-    await db.hSet(userKey(who.id), { wins: String(Number(u.wins ?? 0) + 1), got: String(next.got), bit: String(next.bit), seen: String(was.seen) });
+    const next = rewardFor(was, Number(u.wins ?? 0), stars);
+    await db.hSet(userKey(who.id), { wins: String(Number(u.wins ?? 0) + 1), got: String(next.got), bit: String(next.bit), seen: String(was.seen), ...(next.parts ? { parts: JSON.stringify(next.parts) } : {}), ...(next.reward ? { reward: JSON.stringify(next.reward) } : {}) });
   }
   if (ended && r.outcome === 'won') await keepWin(db, who.id, run, scoreFor(r, run.left, run.level));
   // (a veteran's keeps the streak, with no stars)
-  if (ended && r.outcome === 'won') await held(db, who.id, run.night, veteran ? 0 : starsFor(run.night, r.outcome, r.size, run.level));
+  if (ended && r.outcome === 'won') await held(db, who.id, run.night, stars);
   return { ok: true, first: settled, me: await standing(db, who.id, now) };
 }
 
@@ -367,7 +384,7 @@ export async function beatRun(db: Store, who: Player, body: unknown, now: number
   if (saved) setVariant(saved.run.night, saved.run.variant);
   const run = cleanRun(raw);
   if (!saved || !run || (stage !== 'start' && stage !== 'end')) return null;
-  if (run.v !== saved.run.v || run.night !== saved.run.night || run.level !== saved.run.level || run.picks.join() !== saved.run.picks.join()) return null;
+  if (run.v !== saved.run.v || run.night !== saved.run.night || run.level !== saved.run.level || run.picks.join() !== saved.run.picks.join() || run.unlocked?.join() !== saved.run.unlocked?.join()) return null;
   if (!(await maySee(db, who.id, run.night, now))) return null;
   const count = `beats:${nightNumber(now)}:${who.id}`;
   if ((await db.incrBy(count, 1)) > MAX_RUNS) return null;
@@ -408,7 +425,7 @@ const item = async (db: Store, s: SavedRun, userId: string | null, best = false)
   spawned: s.result.spawned,
   size: s.result.size,
   seconds: s.result.seconds,
-  stars: s.veteran ? 0 : starsFor(s.run.night, s.result.outcome, s.result.size, s.run.level),
+  stars: s.veteran ? 0 : starsForRun(s.run, s.result),
   beaten: await beaten(db, s.id, userId),
   ...(best ? { best: true } : {}),
 });

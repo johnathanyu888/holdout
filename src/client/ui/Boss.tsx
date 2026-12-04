@@ -2,6 +2,7 @@
 // its raid, and what it leaves for those who helped.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { unlockedParts } from '@shared/unlocks';
 import { BOSS_HOUSE, bossBoostable, bossHp, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { hasPartDef, partDef } from '@shared/sim';
@@ -250,7 +251,7 @@ export function BossBuild() {
   // (on the night, it's the raid that's shown)
   const parts = come && b.raid ? b.raid.parts : b.parts;
   const can = !come && !b.given && !!me?.won;
-  const offers = bossOffers(me?.level ?? 0, b.night);
+  const offers = bossOffers(me?.level ?? 0, b.night, me ? unlockedParts(me) : undefined);
   const type = can ? (offer ?? (offers[0] as string)) : null;
   const there = at ? parts.find((q) => q.x === at.x && q.y === at.y) : undefined;
   const boosting = can && !!there;

@@ -4,12 +4,13 @@ import '@shared/sim'; // registers every part and zombie
 import './core/arcs'; // (cheaper circles)
 import './views'; // registers every part view
 import { measure, trackViewport } from './core/viewport';
+import { sfx } from './core/audio';
 import { blockPageZoom } from './core/noZoom';
 import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { App } from './ui/App';
-import './style.css';
-import './ui/ui.css';
+if (navigator.userActivation?.isActive) sfx.unlock();
+await Promise.all([import('./style.css'), import('./ui/ui.css')]);
 
 const container = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
@@ -65,5 +66,5 @@ if (import.meta.env.DEV) {
 
 // A soft click on every button press (the sound engine unlocks on the first one).
 document.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement | null)?.closest('button')) void import('./core/audio').then((m) => m.sfx.play('click'));
+  if ((e.target as HTMLElement | null)?.closest('button')) sfx.play('click');
 });

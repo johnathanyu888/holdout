@@ -185,7 +185,7 @@ describe('map machines (broken Tesla coil)', () => {
     const d = withCoil(true);
     expect(placePart(d, c, 'saw_blade', 12, 6)).toEqual({ ok: false, reason: 'A machine is here' });
     expect(eraseAt(d, c, 12, 6)).toEqual({ ok: false, reason: "You can't remove a machine on the map" });
-    expect(eraseAt(d, c, 14, 6)).toEqual({ ok: false, reason: "You can't remove the power inlet" });
+    expect(eraseAt(d, c, 14, 6)).toEqual({ ok: false, reason: "You can't remove the generator" });
   });
 });
 

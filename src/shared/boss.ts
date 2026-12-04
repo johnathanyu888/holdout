@@ -37,10 +37,11 @@ const LIST: readonly [type: string, level: number][] = [
 ];
 export const isBossPart = (type: string): boolean => type === 'wall' || LIST.some(([t]) => t === type);
 /** Whether a player of this level has it. */
-export const bossPartOpen = (type: string, level: number): boolean => type === 'wall' || LIST.some(([t, l]) => t === type && l <= level);
+export const bossPartOpen = (type: string, level: number, unlocked?: readonly string[]): boolean =>
+  type === 'wall' || LIST.some(([t, l]) => t === type && (unlocked ? l === 0 || unlocked.includes(t) : l <= level));
 /** What a player of this level is offered on a night: two of what they've got, and a wall. */
-export function bossOffers(level: number, night: number): string[] {
-  const got = LIST.filter(([, l]) => l <= level).map(([t]) => t);
+export function bossOffers(level: number, night: number, unlocked?: readonly string[]): string[] {
+  const got = LIST.flatMap(([type]) => bossPartOpen(type, level, unlocked) ? [type] : []);
   const a = got[night % got.length] as string;
   const b = got[(night + 1 + Math.floor(got.length / 2)) % got.length] as string;
   return [...new Set([a, b, 'wall'])];

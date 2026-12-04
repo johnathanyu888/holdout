@@ -220,20 +220,39 @@ export function flyOut(canvas: HTMLCanvasElement, to: Element | null | undefined
   const r = to?.getBoundingClientRect();
   const dx = r ? r.left + r.width / 2 - innerWidth / 2 : 0;
   const dy = r ? r.top + r.height / 2 - innerHeight * 0.44 : -innerHeight * 0.2;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { done(); return; }
+  const embers = document.createElement('div');
+  embers.className = 'streak-exit-embers';
+  embers.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 18; i++) {
+    const ember = document.createElement('i');
+    const angle = i * Math.PI * 2 / 18;
+    const distance = 65 + (i * 31) % 125;
+    ember.style.setProperty('--x', `${Math.cos(angle) * distance}px`);
+    ember.style.setProperty('--y', `${Math.sin(angle) * distance}px`);
+    ember.style.setProperty('--delay', `${(i % 4) * 28}ms`);
+    embers.append(ember);
+  }
+  box.append(embers);
   canvas.style.transformOrigin = '50% 44%';
   canvas.animate(
     [
       { transform: 'none', opacity: 1 },
-      { transform: 'scale(1.14)', opacity: 1, offset: 0.24, easing: 'cubic-bezier(0.6, 0, 0.85, 0.3)' },
+      { transform: 'scale(0.86)', opacity: 1, offset: 0.14 },
+      { transform: 'scale(1.36)', opacity: 1, offset: 0.37 },
+      { transform: `translate(${dx * 0.3}px, ${dy * 0.28 - 60}px) scale(0.52)`, opacity: 1, offset: 0.68 },
       { transform: `translate(${dx}px, ${dy}px) scale(${r ? 0.14 : 0.8})`, opacity: r ? 1 : 0 },
     ],
-    { duration: 640, easing: 'ease-out', fill: 'forwards' },
+    { duration: 1000, easing: 'ease-out', fill: 'forwards' },
   );
-  sfx.play('whoosh');
+  sfx.play('firework');
+  setTimeout(() => sfx.play('whoosh'), 300);
   setTimeout(() => {
     to?.animate([{ transform: 'none' }, { transform: 'scale(1.55)', filter: 'brightness(1.9)' }, { transform: 'scale(0.92)' }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
+    sfx.play('powerOn');
     done();
-  }, 640);
+  }, 1000);
 }
 
 export function StreakFire() {

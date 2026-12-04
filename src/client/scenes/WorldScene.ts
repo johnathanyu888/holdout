@@ -45,7 +45,7 @@ import { hotbarTools } from '../ui/slots';
 import { workingFixtures } from '@shared/build/fixtures';
 import { buildSize } from '@shared/build/generate';
 import type { SpawnEntry } from '@shared/sim';
-import { playerDay } from '@shared/run';
+import { playerDay, starsForRun } from '@shared/run';
 import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
@@ -355,6 +355,9 @@ export class WorldScene extends Phaser.Scene {
     } else if (session.practice.value) {
       this.cameras.main.fadeIn(900, 6, 10, 14);
       this.beginOpening();
+    } else if (session.watching.value?.id === 'boss') {
+      this.cameras.main.fadeIn(900, 6, 10, 14);
+      this.beginOpening();
     } else if (session.watching.value) {
       // someone's raid: straight into it
       this.intro();
@@ -409,6 +412,11 @@ export class WorldScene extends Phaser.Scene {
     session.caption.set(null);
     this.camera.fitSmooth(this.time.now, 700);
     if (session.practice.value === 'intro') return this.beginPractice();
+    if (session.watching.value?.id === 'boss') {
+      session.phase.set('build');
+      this.beginRaid();
+      return;
+    }
     // (won already: that's what they come back to)
     session.phase.set(session.returning && session.bringBack() ? 'result' : 'briefing');
   }
@@ -495,7 +503,7 @@ export class WorldScene extends Phaser.Scene {
       tile = session.day.inlet;
     } else if (state === 'limit') {
       tile = PRACTICE_SAW;
-      text = 'Inlet full';
+      text = 'Generator full';
     } else if (state === 'card-power' || state === 'card-info' || state === 'card-demo') {
       target = state === 'card-power' ? '.inspector .insp-power' : state === 'card-info' ? '.inspector .insp-sub' : '[data-tutorial="demo"]';
       text = state === 'card-power' ? '3 trap limit' : state === 'card-info' ? 'Description' : 'Preview';
@@ -536,7 +544,7 @@ export class WorldScene extends Phaser.Scene {
         text = state === 'overcharge' ? 'Boost saw' : state === 'freeze' ? 'Freeze here' : 'Zap here';
       }
     } else {
-      text = state === 'charge-wait' ? 'Boost next' : state === 'raid' ? 'Incoming' : 'Hold out';
+      text = '';
     }
     const choosingTool = state === 'inlet' || state === 'lever' || state === 'funnel';
     const slot = session.phase.value === 'build' && choosingTool && tool !== 'select' && session.tool.value !== tool ? tool : undefined;
@@ -1002,21 +1010,26 @@ export class WorldScene extends Phaser.Scene {
     }
     if (session.mode !== 'demo' || session.trial || session.watching.value || session.practice.value || !this.raid) return;
     local.save('played', 1);
+    const rankedRerun = session.canTest && session.rankedRerun.value;
+    if (stage === 'end' && rankedRerun) session.rankedRerun.set(false);
+    if (stage === 'end') session.savingRaid.set(true);
     const on = session.loads;
     void session.api
-      .run({ run: session.runOf(this.raid.inputs), stage, veteran: session.isVeteran, peeked: session.peeked })
+      .run({ run: session.runOf(this.raid.inputs), stage, veteran: session.isVeteran, peeked: session.peeked, rankedRerun })
       .then((r) => {
-        if (!r?.me || session.loads !== on) return;
+        if (stage !== 'end' || !r?.me || session.loads !== on) return;
         const was = session.me.value;
+        if (Number(was?.adminRevision ?? 0) > Number(r.me.adminRevision ?? 0)) return;
         // (the night's first win, only)
-        if (stage === 'end' && was && !was.won && r.me.won && r.me.streak > 0) session.streakUp.set({ from: was.streak, to: r.me.streak });
+        if (was && !was.won && r.me.won && r.me.streak > 0) session.streakUp.set({ from: was.streak, to: r.me.streak });
         session.me.set(r.me);
-      });
+      }).finally(() => { if (stage === 'end' && session.loads === on) session.savingRaid.set(false); });
   }
 
   /** Everything of this night's goes. */
   private leave(): void {
     session.keepNight();
+    session.savingRaid.set(false);
     this.endRaidVisuals();
     session.watchList.set(false);
     session.sharing.set(false);
@@ -1049,7 +1062,10 @@ export class WorldScene extends Phaser.Scene {
     const picks = session.draftPicks.value;
     this.clearNight();
     // (a new draft has the parts they have now)
-    if (!keepKit && !session.trial) session.setLevel(session.ownLevel, session.ownGot);
+    if (!keepKit && !session.trial) {
+      session.useCurrentRunRules();
+      session.setLevel(session.ownLevel, session.ownGot, session.ownUnlocked);
+    }
     // same kit: the draft's picks stay, so the briefing goes straight to the inventory
     if (keepKit) session.draftPicks.set(picks);
     session.fillChallenge();
@@ -1894,15 +1910,19 @@ export class WorldScene extends Phaser.Scene {
     const near = lost ? nearMiss(r.sim) : null;
     const nearest = session.nearest.get(session.night) ?? 0;
     if (near) session.nearest.set(session.night, Math.max(nearest, near.pct));
+    const outcome = lost ? 'lost' : 'won';
+    const run = session.mode === 'demo' ? session.runOf(session.watching.value?.run.inputs ?? r.inputs) : null;
+    const size = buildSize(session.store.current);
+    const veteran = session.isVeteran;
     session.result.set({
-      outcome: lost ? 'lost' : 'won',
+      outcome,
       reason: lost ? (r.sim.stats.breachBy !== null ? 'breach' : 'timeout') : 'cleared',
       killed: r.sim.stats.killed,
       spawned: r.sim.stats.spawned,
       seconds: r.sim.tick / 10,
       ...(kept ? { shot: kept } : {}),
       ...(near ? { near: { ...near, best: nearest > 0 && near.pct > nearest } } : {}),
-      ...(session.mode === 'demo' ? { run: session.runOf(session.watching.value?.run.inputs ?? r.inputs), size: buildSize(session.store.current), veteran: session.isVeteran } : {}),
+      ...(run ? { run, size, veteran, stars: veteran ? 0 : starsForRun(run, { outcome, size }) } : {}),
     });
     this.tell('end');
     session.rookie = false;

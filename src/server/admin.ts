@@ -1,8 +1,9 @@
 import { isAdminAction, isTestingAdmin } from '../shared/admin';
 import { nightNumber } from '../shared/demo/days';
-import { ALL_FOUND, foundAt, foundOf } from '../shared/unlocks';
+import { BADGES, badgesOf } from '../shared/badges';
+import { ALL_FOUND, PART_ORDER, foundAt, foundOf, fromParts, partProgress } from '../shared/unlocks';
 import type { AdminResponse, ProgressEdit, ProgressResponse } from '../shared/types/api';
-import { type Player, type Store, firstKey, playedDayKey, standing, userKey } from './nights';
+import { type Player, type Store, firstKey, playedDayKey, profile, standing, userKey, foundIn } from './nights';
 
 /** Only the authenticated administrator's own records can be changed. */
 export async function testAccount(db: Store, who: Player | null, action: unknown, now: number): Promise<AdminResponse> {
@@ -14,7 +15,10 @@ async function changeAccount(db: Store, id: string, action: unknown, now: number
   if (!isAdminAction(action)) return { ok: false, reason: 'Unknown control.' };
   const key = userKey(id), night = nightNumber(now);
   if (action === 'reset-tutorial') await db.hSet(key, { tutorial: 'reset' });
-  if (action === 'unlock-parts') await db.hSet(key, { got: String(ALL_FOUND), bit: '0', seen: String(ALL_FOUND * 100) });
+  if (action === 'unlock-parts') {
+    await db.hSet(key, { got: String(ALL_FOUND), bit: '0', seen: String(ALL_FOUND * 100) });
+    await db.hDel(key, ['parts', 'reward']);
+  }
   if (action === 'reset-tonight' || action === 'reset-progression') {
     const u = await db.hGetAll(key);
     const nights = action === 'reset-tonight' ? [night] : Array.from({ length: Math.min(night, 14) }, (_, i) => night - i);
@@ -42,6 +46,7 @@ async function changeAccount(db: Store, id: string, action: unknown, now: number
       else await db.zRem('stars', [id]);
     }
   }
+  await db.hSet(key, { adminRevision: String(now) });
   return { ok: true, me: await standing(db, id, now) };
 }
 
@@ -53,18 +58,40 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
     const valid = (n: unknown, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
     if (!edit || !valid(edit.stars, 1_000_000) || !valid(edit.wins, 1_000_000) ||
         !valid(edit.streak, 1_000_000) || !valid(edit.parts, ALL_FOUND * 100) ||
+        (edit.partProgress !== undefined && (!edit.partProgress || typeof edit.partProgress !== 'object' ||
+          !Object.entries(edit.partProgress).every(([type, amount]) => PART_ORDER.includes(type) && valid(amount, 100)))) ||
+        (edit.badges !== undefined && (!edit.badges || typeof edit.badges !== 'object' ||
+          !Object.entries(edit.badges).every(([badge, value]) => BADGES.some(b => b.id === badge) && typeof value === 'boolean'))) ||
+        (edit.tonightWon !== undefined && typeof edit.tonightWon !== 'boolean') ||
         [edit.duelsWon, edit.duelStreak, edit.duelBest].some(n => n !== undefined && !valid(n, 1_000_000))) {
       return { ok: false, reason: 'Enter valid whole numbers.' };
     }
     const key = userKey(target.id);
     const current = await db.hGetAll(key);
-    if (edit.stars < Number(current[`s${nightNumber(now)}`] ?? 0)) return { ok: false, reason: 'Stars cannot be below tonight’s stars. Reset progress to clear both.' };
-    const parts = foundOf(edit.parts);
+    if (edit.tonightWon !== false && edit.stars < Number(current[`s${nightNumber(now)}`] ?? 0)) return { ok: false, reason: 'Stars cannot be below tonight’s stars. Reset progress to clear both.' };
+    const parts = edit.partProgress ? fromParts(edit.partProgress) : foundOf(edit.parts);
+    const night = nightNumber(now);
+    if (edit.tonightWon === true) await db.hSet(key, { [`w${night}`]: '1', played: '1' });
+    if (edit.tonightWon === false && current[`w${night}`] !== undefined) {
+      await Promise.all([
+        db.hDel(key, [`w${night}`, `s${night}`]),
+        ...[`win:${night}`, `bestrun:${night}`, `board:${night}:how`].map(k => db.hDel(k, [target.id])),
+        ...[`board:${night}`, `best:${night}`].map(k => db.zRem(k, [target.id])),
+      ]);
+    }
+    const prior = partProgress(foundIn(current));
+    const after = partProgress(parts);
+    const partsChanged = PART_ORDER.some(type => prior[type] !== after[type]);
+    if (partsChanged) await db.hDel(key, ['reward']);
+    if (!parts.parts) await db.hDel(key, ['parts']);
     await db.hSet(key, {
       stars: String(edit.stars), wins: String(edit.wins), streak: String(edit.streak),
       best: String(Math.max(edit.streak, Number(current.best ?? 0))),
       last: String(edit.streak ? Math.max(nightNumber(now) - 1, Number(current.last ?? 0)) : 0),
-      got: String(parts.got), bit: String(parts.bit), seen: String(Math.min(edit.parts, Number(current.seen ?? 0))),
+      got: String(parts.got), bit: String(parts.bit), seen: String(partsChanged ? foundAt(parts) : Math.min(foundAt(parts), Number(current.seen ?? 0))),
+      adminRevision: String(now),
+      ...(parts.parts ? { parts: JSON.stringify(parts.parts) } : {}),
+      ...(edit.badges ? { badges: JSON.stringify(edit.badges) } : {}),
       ...(edit.duelsWon !== undefined ? { dw: String(edit.duelsWon) } : {}),
       ...(edit.duelStreak !== undefined ? { ds: String(edit.duelStreak) } : {}),
       ...(edit.duelBest !== undefined ? { dbest: String(edit.duelBest) } : {}),
@@ -75,9 +102,10 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
     else await db.zRem('stars', [target.id]);
   } else if (action !== 'load') return { ok: false, reason: 'Unknown control.' };
   const me = await standing(db, target.id, now);
-  const data = await db.hGetAll(userKey(target.id));
+  const [data, player] = await Promise.all([db.hGetAll(userKey(target.id)), profile(db, target.name, now)]);
   return { ok: true, username: target.name, progress: {
     stars: me.stars, wins: me.wins, streak: me.streak, parts: foundAt(me),
+    partProgress: partProgress(me), badges: data.badges ? JSON.parse(data.badges) : {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: me.tutorialDone === true, tonightWon: me.won,
     duelsWon: Number(data.dw ?? 0), duelStreak: Number(data.ds ?? 0), duelBest: Math.max(Number(data.ds ?? 0), Number(data.dbest ?? 0)),
   } };
 }

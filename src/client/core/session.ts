@@ -13,8 +13,8 @@ import { dayForNight, nightNumber, setVariant, variantOf } from '@shared/demo/da
 import { sandboxDay } from '@shared/demo/demoDay';
 import { bossBuild, bossDay } from '@shared/boss';
 import { HOUSE_FIXED } from '@shared/build/home';
-import { RUN_VERSION, type Run, type RunInput, playRun, playerDay } from '@shared/run';
-import { MAX_LEVEL } from '@shared/unlocks';
+import { RUN_VERSION, type Run, type RunInput, playRun, playerDay, starsForRun } from '@shared/run';
+import { MAX_LEVEL, dailyBuildTime, unlockedParts } from '@shared/unlocks';
 import type { Near } from '@shared/near';
 import type { BeatResponse, Duels, InitResponse, SavedRun, Standing, VoteInfo, Boss, BossRaid } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
@@ -56,6 +56,7 @@ export interface RaidResult {
   near?: Near & { best: boolean };
   /** Won: pieces used. */
   size?: number;
+  stars?: number;
   /** The veteran's build, or made from it: no stars. */
   veteran?: boolean;
   /** A picture of the field as the night ended (for the end card), if one was taken. */
@@ -196,6 +197,7 @@ function createSession() {
   let runVersion = RUN_VERSION;
   /** Parts found, when it's short of the level's two (the second isn't offered yet). */
   let got: number | undefined;
+  let unlocked: string[] | undefined;
   const short = (n: number, g: number | undefined) => (g !== undefined && g < n * 2 ? g : undefined);
 
   const kitBonus = new Obs<Record<string, number>>({});
@@ -206,7 +208,7 @@ function createSession() {
     // (the same as the server works it out: see run.ts)
     const k = baseDay.id === 'first-night'
       ? structuredClone(baseDay)
-      : playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx(), level, got, runVersion);
+      : playerDay(baseDay, draftPicks.value, repaired.value, clearedIdx(), level, got, runVersion, unlocked);
     for (const [t, n] of Object.entries(kitBonus.value)) k.kit[t] = (k.kit[t] ?? 0) + n;
     day.kit = k.kit;
     day.materials = k.materials;
@@ -223,6 +225,9 @@ function createSession() {
     get canTest(): boolean { return this.init?.admin === true; },
     adminOpen: new Obs(false),
     testClockHeld: new Obs(false),
+    rankedRerun: new Obs(false),
+    bossQueued: new Obs(false),
+    savingRaid: new Obs(false),
     /** The player's stars and streak (null: signed out, or not known yet). */
     me: new Obs<Standing | null>(null),
     /** The streak just grew (a night's first win): shown on fire, then null. */
@@ -231,10 +236,12 @@ function createSession() {
     voting: new Obs(false),
     /** Tomorrow's vote. */
     vote: new Obs<VoteInfo | null>(null),
-    /** Build time beyond the night's own: a first night's help, or a streak's (10s a night, a minute at most). */
+    /** Extra time for a player's first few daily waves. */
     get bonusTime(): number {
       if (this.trial || mode !== 'demo') return 0;
-      return this.rookie ? 60 : Math.min(60, 10 * (this.me.value?.streak ?? 0));
+      if (this.night !== this.tonight || this.practice.value) return 0;
+      const me = this.me.value;
+      return Math.max(0, dailyBuildTime(me?.buildDays ?? me?.daysPlayed ?? (this.rookie ? 0 : 8)) - day.buildSeconds);
     },
     get buildTime(): number {
       if (this.improving) return 60;
@@ -248,9 +255,17 @@ function createSession() {
     get got(): number | undefined {
       return got;
     },
-    setLevel(n: number, g?: number): void {
+    get unlocked(): readonly string[] | undefined {
+      return unlocked;
+    },
+    get ownUnlocked(): string[] | undefined {
+      const me = this.me.value;
+      return me ? unlockedParts(me) : undefined;
+    },
+    setLevel(n: number, g?: number, parts?: readonly string[]): void {
       level = n;
       got = short(n, g);
+      unlocked = parts ? [...parts] : undefined;
       applyKit();
     },
     /** The player's own: every crate, for someone signed out who's played before. */
@@ -335,6 +350,8 @@ function createSession() {
         variant: variantOf(this.night),
         level,
         ...(got !== undefined ? { got } : {}),
+        ...(unlocked ? { unlocked: [...unlocked] } : {}),
+        ...(runVersion === RUN_VERSION && mode === 'demo' && !this.trial && !this.practice.value ? { buildBudget: this.buildTime } : {}),
         picks: [...draftPicks.value],
         repaired: [...repaired.value],
         cleared: clearedIdx(),
@@ -343,13 +360,15 @@ function createSession() {
         left: Math.floor(clock.left.value),
       };
     },
+    /** New daily attempts use the current rules even when returning from an older replay. */
+    useCurrentRunRules(): void { runVersion = RUN_VERSION; },
     /** Someone's night and kit, with nothing built, to beat them on it. */
     loadChallenge(s: SavedRun, improve: boolean): void {
       setVariant(s.run.night, s.run.variant);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.challenge.set(s);
       runVersion = s.run.v;
-      this.setLevel(s.run.level, s.run.got);
+      this.setLevel(s.run.level, s.run.got, s.run.unlocked);
       this.improving = improve;
       this.fillChallenge();
       clock.reset(this.buildTime);
@@ -370,7 +389,7 @@ function createSession() {
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.watching.set(s);
       runVersion = s.run.v;
-      this.setLevel(s.run.level, s.run.got);
+      this.setLevel(s.run.level, s.run.got, s.run.unlocked);
       draftPicks.set([...s.run.picks]);
       cleared.set(s.run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])));
       repaired.set([...s.run.repaired]);
@@ -405,7 +424,7 @@ function createSession() {
     /** The challenge is being tried by improving the build itself. */
     improving: false,
     /** The player's own night, as they left it to look at someone else's: what they'd drafted, and how it went. */
-    left: null as { picks: Pick[]; level: number; got?: number; result: RaidResult | null; build: Contraption; cleared: string[]; repaired: number[] } | null,
+    left: null as { picks: Pick[]; level: number; got?: number; unlocked?: string[]; result: RaidResult | null; build: Contraption; cleared: string[]; repaired: number[] } | null,
     /** A win of tonight's from before: it's what they come back to. */
     haveWon(run: Run): void {
       // (a build only goes on its own night's map)
@@ -416,7 +435,8 @@ function createSession() {
         picks: [...run.picks],
         level: run.level,
         ...(run.got !== undefined ? { got: run.got } : {}),
-        result: { outcome: 'won', reason: 'cleared', killed: r.killed, spawned: r.spawned, seconds: r.seconds, run, size: buildSize(run.build) },
+        ...(run.unlocked ? { unlocked: run.unlocked } : {}),
+        result: { outcome: 'won', reason: 'cleared', killed: r.killed, spawned: r.spawned, seconds: r.seconds, run, size: r.size, stars: starsForRun(run, r) },
         build: run.build,
         cleared: run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])),
         repaired: [...run.repaired],
@@ -429,14 +449,15 @@ function createSession() {
     keepNight(): void {
       if (mode !== 'demo' || this.trial || this.practice.value || this.phase.value === 'boot') return;
       const r = this.result.value;
-      this.left = { picks: [...draftPicks.value], level, ...(got !== undefined ? { got } : {}), result: r?.outcome === 'won' ? r : null, build: structuredClone(store.current), cleared: [...cleared.value], repaired: [...repaired.value] };
+      this.left = { picks: [...draftPicks.value], level, ...(got !== undefined ? { got } : {}), ...(unlocked ? { unlocked: [...unlocked] } : {}), result: r?.outcome === 'won' ? r : null, build: structuredClone(store.current), cleared: [...cleared.value], repaired: [...repaired.value] };
     },
     /** Fills it back in (true: back to a win). */
     bringBack(): boolean {
       const l = this.left;
       this.returning = false;
       if (!l) return false;
-      this.setLevel(l.level, l.got);
+      if (l.result?.run) runVersion = l.result.run.v;
+      this.setLevel(l.level, l.got, l.unlocked);
       draftPicks.set([...l.picks]);
       if (!l.result || (l.result.run && l.result.run.night !== this.tonight)) return false;
       cleared.set([...l.cleared]);
@@ -468,6 +489,7 @@ function createSession() {
       this.trial = trial;
       level = trial ? MAX_LEVEL : this.ownLevel;
       got = trial ? undefined : short(level, this.ownGot);
+      unlocked = trial ? undefined : this.ownUnlocked;
       baseDay = next;
       for (const k of Object.keys(day)) delete (day as unknown as Record<string, unknown>)[k];
       Object.assign(day, structuredClone(next));

@@ -56,13 +56,14 @@ export class BootScene extends Phaser.Scene {
     if (!this.opened) {
       // (once: after that it's kept up to date by each raid's answer)
       session.me.set(session.init?.me ?? null);
+      session.bossQueued.set(session.canTest && local.load('weekly-boss-queued') === true);
       // A previous offline completion still counts here; retry saving it to the account.
       if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone && !session.me.value.tutorialPending)
         void session.api.completeTutorial().catch(error => console.warn('Syncing tutorial completion failed', error));
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);
       if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) session.rookie = true;
-      session.mode === 'demo' ? session.setLevel(session.ownLevel, session.ownGot) : session.setLevel(session.level, session.got);
+      session.mode === 'demo' ? session.setLevel(session.ownLevel, session.ownGot, session.ownUnlocked) : session.setLevel(session.level, session.got);
       // (the practice teaches it now)
       setFlag('coach-done');
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);

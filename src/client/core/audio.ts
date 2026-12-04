@@ -130,7 +130,10 @@ class Sound {
       // storage blocked: start unmuted
     }
     const unlock = () => this.unlock();
-    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('pointerdown', event => { if (event.pointerType === 'mouse') unlock(); }, { capture: true });
+    window.addEventListener('pointerup', unlock, { capture: true });
+    window.addEventListener('touchend', unlock, { capture: true, passive: true });
+    window.addEventListener('click', unlock, { capture: true });
     window.addEventListener('keydown', unlock, { capture: true });
   }
 
@@ -154,7 +157,7 @@ class Sound {
       this.ambBus.connect(this.master);
       if (this.ambienceKind !== 'none') this.startAmbience(this.ambienceKind, true);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
   }
 
   setMuted(m: boolean): void {

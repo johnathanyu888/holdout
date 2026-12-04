@@ -1,15 +1,16 @@
 import { useState } from 'preact/hooks';
-import { ALL_FOUND } from '@shared/unlocks';
+import { PART_ORDER } from '@shared/unlocks';
+import { BADGES } from '@shared/badges';
+import { partDef } from '@shared/sim';
 import type { ProgressEdit } from '@shared/types/api';
 import { session } from '../core/session';
 import { local } from '../core/api';
 import { tutorialKey } from '../core/practice';
 
-const fields: { key: keyof ProgressEdit; label: string; max: number }[] = [
+const fields: { key: 'stars' | 'wins' | 'streak' | 'duelsWon' | 'duelStreak' | 'duelBest'; label: string; max: number }[] = [
   { key: 'stars', label: 'Stars', max: 1_000_000 },
   { key: 'wins', label: 'Wins', max: 1_000_000 },
   { key: 'streak', label: 'Streak', max: 1_000_000 },
-  { key: 'parts', label: 'Part progress (100 per part)', max: ALL_FOUND * 100 },
   { key: 'duelsWon', label: 'Challenges won', max: 1_000_000 },
   { key: 'duelStreak', label: 'Challenge streak', max: 1_000_000 },
   { key: 'duelBest', label: 'Best challenge streak', max: 1_000_000 },
@@ -21,6 +22,7 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
   const [progress, setProgress] = useState<ProgressEdit | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [part, setPart] = useState(PART_ORDER[0] ?? '');
   const [status, setStatus] = useState('');
   const change = async (action: 'load' | 'save' | 'reset') => {
     if (busy || (action === 'load' ? !username.trim() : !loaded)) return;
@@ -47,6 +49,13 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
       setBusy(false);
     }
   };
+  const amount = progress?.partProgress?.[part] ?? 0;
+  const setPartAmount = (value: number) => {
+    if (progress) setProgress({ ...progress, partProgress: { ...progress.partProgress, [part]: value } });
+  };
+  const setAll = (value: number) => {
+    if (progress) setProgress({ ...progress, partProgress: Object.fromEntries(PART_ORDER.map(type => [type, value])) });
+  };
   return <fieldset disabled={disabled || busy}>
     <legend>Player progress</legend>
     <form class="admin-grid" onSubmit={event => { event.preventDefault(); void change('load'); }}>
@@ -60,12 +69,41 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
       <button type="submit">Load player</button>
     </form>
     {progress && <form onSubmit={event => { event.preventDefault(); void change('save'); }}>
-      <p>u/{loaded}</p>
+      <p>u/{loaded} / Tutorial {progress.tutorialDone ? 'complete' : 'incomplete'}</p>
       <div class="admin-grid">
         {fields.map(({ key, label, max }) => <label key={key}>{label}
           <input type="number" inputMode="numeric" required min="0" max={max} value={progress[key]}
             onInput={event => setProgress({ ...progress, [key]: event.currentTarget.valueAsNumber })} />
         </label>)}
+        <label><input type="checkbox" checked={progress.tonightWon ?? false}
+          onChange={event => setProgress({ ...progress, tonightWon: event.currentTarget.checked })} /> Won tonight</label>
+      </div>
+      <fieldset><legend>Parts</legend><div class="admin-grid">
+        <label>Part<select value={part} onChange={event => setPart(event.currentTarget.value)}>
+          {PART_ORDER.map(type => <option key={type} value={type}>{partDef(type).label}</option>)}
+        </select></label>
+        <label>Status<select value={amount === 100 ? 'unlocked' : 'locked'}
+          onChange={event => setPartAmount(event.currentTarget.value === 'unlocked' ? 100 : 0)}>
+          <option value="locked">Locked</option><option value="unlocked">Unlocked</option>
+        </select></label>
+        <label>Progress %<input type="number" inputMode="numeric" required min="0" max="100" value={amount}
+          onInput={event => setPartAmount(event.currentTarget.valueAsNumber)} /></label>
+        <button type="button" onClick={() => setAll(100)}>Unlock all</button>
+        <button type="button" onClick={() => setAll(0)}>Lock all</button>
+      </div></fieldset>
+      <fieldset><legend>Badges</legend><div class="admin-grid">
+        {BADGES.map(badge => <label key={badge.id}>{badge.name}<select value={String(progress.badges?.[badge.id] ?? 'auto')}
+          onChange={event => {
+            const badges = { ...progress.badges };
+            const value = event.currentTarget.value;
+            if (value === 'auto') delete badges[badge.id];
+            else badges[badge.id] = value === 'true';
+            setProgress({ ...progress, badges });
+          }}>
+          <option value="auto">{progress.earnedBadges?.includes(badge.id) ? 'Auto (unlocked)' : 'Auto (locked)'}</option><option value="true">Unlocked</option><option value="false">Locked</option>
+        </select></label>)}
+      </div></fieldset>
+      <div class="admin-grid">
         <button type="submit">Save progress</button>
         <button type="button" class="admin-reset" onClick={() => setConfirm(true)}>Reset to zero</button>
       </div>

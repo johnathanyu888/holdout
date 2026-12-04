@@ -9,13 +9,13 @@ import { validate } from './build/rules';
 import { dayForNight, parFor, variantOf } from './demo/days';
 import { GRID } from './grid';
 import { type RaidCommand, type SimState, createSim, hasPartDef, step } from './sim';
-import { MAX_LEVEL, draftAt, waveAt, zombiesAt } from './unlocks';
+import { MAX_LEVEL, PART_ORDER, draftAt, waveAt, zombiesAt } from './unlocks';
 import { ballChain } from './sim/parts/wrecking_ball';
 import type { Contraption, PlacedPart, Rot } from './types/build';
 import type { DayConfig } from './types/day';
 
 export const LEGACY_RUN_VERSION = 6;
-export const RUN_VERSION = 7;
+export const RUN_VERSION = 8;
 
 /** What the player did before the raid's step `t`: parts switched on (or flipped), spells and overcharges. */
 export interface RunInput {
@@ -33,6 +33,8 @@ export interface Run {
   level: number;
   /** Parts found (see unlocks.ts): the level's second part is offered only once it's found. Left out: all of the level's. */
   got?: number;
+  unlocked?: string[];
+  buildBudget?: number;
   picks: Pick[];
   /** Map machines repaired, and rocks and trees cleared (indices into the night's own lists). */
   repaired: number[];
@@ -56,9 +58,9 @@ export interface RunResult {
 }
 
 /** The player's copy of a night: the kit their picks gave, what they repaired, and what they cleared. */
-export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL, got?: number, version = RUN_VERSION): DayConfig {
+export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: readonly number[], cleared: readonly number[], level = MAX_LEVEL, got?: number, version = RUN_VERSION, unlocked?: readonly string[]): DayConfig {
   const day: DayConfig = structuredClone(base);
-  const k = base.draft ? draftedKit(draftAt(base.draft, level, picks, got), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
+  const k = base.draft ? draftedKit(draftAt(base.draft, level, picks, got, unlocked), picks) : { kit: { ...base.kit }, materials: { ...base.materials } };
   (base.obstacles ?? []).forEach((o, i) => {
     if (!cleared.includes(i)) return;
     const y = obstacleYield(o);
@@ -72,7 +74,7 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
   return day;
 }
 
-export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared, r.level, r.got, r.v);
+export const dayForRun = (r: Run): DayConfig => playerDay(dayForNight(r.night, r.variant), r.picks, r.repaired, r.cleared, r.level, r.got, r.v, r.unlocked);
 
 // ---- what comes from outside, checked ---------------------------------------------
 
@@ -159,7 +161,7 @@ function cleanInput(raw: unknown): RunInput | null {
 
 /** A run from outside, checked all through (that it could really have been built, too); null if it couldn't. */
 export function cleanRun(raw: unknown): Run | null {
-  if (!isObj(raw) || (raw.v !== RUN_VERSION && raw.v !== LEGACY_RUN_VERSION)) return null;
+  if (!isObj(raw) || (raw.v !== RUN_VERSION && raw.v !== 7 && raw.v !== LEGACY_RUN_VERSION)) return null;
   const night = int(raw.night, 1, 100_000);
   if (night === null) return null;
   const variant = int(raw.variant, 0, 2);
@@ -170,9 +172,15 @@ export function cleanRun(raw: unknown): Run | null {
   if (got === null) return null;
   if (variant === null || variant !== variantOf(night)) return null;
   const base = dayForNight(night, variant);
+  const unlocked = raw.unlocked === undefined ? undefined : raw.v === RUN_VERSION
+    ? all(raw.unlocked, PART_ORDER.length, type => typeof type === 'string' && PART_ORDER.includes(type) ? type : null)
+    : null;
+  if (unlocked === null || (unlocked && new Set(unlocked).size !== unlocked.length)) return null;
+  const buildBudget = raw.buildBudget === undefined ? undefined : raw.v === RUN_VERSION ? int(raw.buildBudget, 60, 240) : null;
+  if (buildBudget === null) return null;
   // (each has to be one of what was offered, which the last goes by the ones before)
   const taken = all(raw.picks, 8, (v) => int(v, 0, 7));
-  const offered = base.draft && taken ? draftAt(base.draft, level, taken, got).rounds : [];
+  const offered = base.draft && taken ? draftAt(base.draft, level, taken, got, unlocked).rounds : [];
   const rounds = offered.length;
   const picks: Pick[] | null = taken?.every((n, i) => n < (offered[i]?.length ?? 0)) ? taken : null;
   const repaired = all(raw.repaired, 20, (v) => int(v, 0, (base.fixtures?.length ?? 0) - 1));
@@ -180,13 +188,14 @@ export function cleanRun(raw: unknown): Run | null {
   const build = cleanBuild(raw.build);
   const inputs = all(raw.inputs, 400, cleanInput);
   if (!picks || picks.length !== rounds || !repaired || !cleared || !build || !inputs) return null;
-  const run: Run = { v: raw.v, night, variant, level, ...(got !== undefined ? { got } : {}), picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
+  const run: Run = { v: raw.v, night, variant, level, ...(got !== undefined ? { got } : {}), ...(unlocked ? { unlocked } : {}), ...(buildBudget === undefined ? {} : { buildBudget }), picks, repaired: [...new Set(repaired)], cleared: [...new Set(cleared)], build, inputs, left: 0 };
   // repairs and clearing come off the build clock
   const spent =
     run.repaired.reduce((n, i) => n + (base.fixtures?.[i]?.repairSeconds ?? 0), 0) + run.cleared.reduce((n, i) => n + (base.obstacles?.[i]?.clearSeconds ?? 0), 0);
-  if (spent > base.buildSeconds) return null;
+  const budget = buildBudget ?? base.buildSeconds;
+  if (spent > budget) return null;
   if (validate(dayForRun(run), build).length) return null;
-  run.left = Math.max(0, Math.min(base.buildSeconds - spent, Math.floor(Number(raw.left)) || 0));
+  run.left = Math.max(0, Math.min(budget - spent, Math.floor(Number(raw.left)) || 0));
   return run;
 }
 
@@ -224,6 +233,7 @@ export function playRun(run: Run): RunResult {
 export function buildHash(run: Run): string {
   const fields = [run.night, run.variant, run.level, run.picks, run.repaired, run.cleared, run.build];
   if (run.v !== LEGACY_RUN_VERSION) fields.push(run.v);
+  if (run.unlocked) fields.push(run.unlocked.map(type => PART_ORDER.indexOf(type)));
   const s = JSON.stringify(fields);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -242,6 +252,14 @@ export function starsFor(night: number, outcome: 'won' | 'lost', size: number, l
   if (outcome !== 'won') return 0;
   const par = parSize(night, level);
   return size < par ? 3 : size <= twoStarSize(par) ? 2 : 1;
+}
+
+/** An ability-assisted win earns one star if the same defense cannot hold on its own. */
+export function starsForRun(run: Run, result: { outcome: RunResult['outcome']; size: number }): 0 | 1 | 2 | 3 {
+  const stars = starsFor(run.night, result.outcome, result.size, run.level);
+  if (run.v < RUN_VERSION || stars < 2 || !run.inputs.some(input => input.do?.length)) return stars;
+  const unassisted = playRun({ ...run, inputs: run.inputs.flatMap(({ t, on }) => on?.length ? [{ t, on }] : []) });
+  return unassisted.outcome === 'won' ? stars : 1;
 }
 
 /** Points for a night held (Build of the Day goes to the most): a small build, a short raid, time to spare, and more for a bigger wave. */

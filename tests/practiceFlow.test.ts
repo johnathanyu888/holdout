@@ -61,7 +61,7 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   }
   expect(session.practice.value).toBe('limit');
   expect(powerPreview(session.day, session.store.current).loaded).not.toContain(4);
-  expect(session.coach.value?.step.text).toBe('Inlet full');
+  expect(session.coach.value?.step.text).toBe('Generator full');
   world.applyTool();
   world.input.onTap({ tile: { x: 0, y: 0 } });
   expect(session.practice.value).toBe('limit');

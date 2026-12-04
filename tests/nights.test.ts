@@ -7,11 +7,11 @@ import { starter } from '@shared/build/starter';
 import { SEEDS } from '@shared/demo/calendar';
 import { FIRST_NIGHT, WEEK, dayForNight, leadsFor, setVariant, variantOf } from '@shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '@shared/report';
-import { type Run, cleanRun, dayForRun, parSize, playRun, playerDay, scoreFor, starsFor, twoStarSize } from '@shared/run';
+import { type Run, cleanRun, dayForRun, parSize, playRun, playerDay, RUN_VERSION, scoreFor, starsFor, starsForRun, twoStarSize } from '@shared/run';
 import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { nearMiss } from '@shared/near';
 import { AMOUNTS } from '@shared/amounts';
-import { ALL_FOUND, MAX_LEVEL, advance, draftAt, gainFor, levelFor, lockedAt, lockedFrom, waysAt } from '@shared/unlocks';
+import { ALL_FOUND, MAX_LEVEL, draftAt, dailyBuildTime, levelFor, rewardFor, lockedAt, lockedFrom, waysAt } from '@shared/unlocks';
 import { createSim, snapshot, step } from '@shared/sim';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
@@ -89,7 +89,7 @@ it('lets only the admin update a selected player and reconciles their stars and 
   await db.hSet('user:admin', { stars: '12' });
   expect(await playerProgress(db, target, target, 'save', edit, now)).toMatchObject({ ok: false });
   expect(await playerProgress(db, admin, target, 'save', { ...edit, parts: -1 }, now)).toMatchObject({ ok: false });
-  expect(await playerProgress(db, admin, target, 'save', edit, now)).toEqual({ ok: true, username: target.name, progress: edit });
+  expect(await playerProgress(db, admin, target, 'save', edit, now)).toMatchObject({ ok: true, username: target.name, progress: edit });
   expect(await standing(db, target.id, now)).toMatchObject({ got: 2, bit: 75, streak: 3 });
   expect(await db.zScore('stars', target.id)).toBe(30);
   expect(await playerProgress(db, admin, target, 'reset', null, now)).toMatchObject({ ok: true, progress: { stars: 0, wins: 0, streak: 0, parts: 0, duelsWon: 0, duelStreak: 0, duelBest: 0 } });
@@ -525,12 +525,6 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
   });
 
   it('a chest for each night won holds a piece of one part, bigger for a better night', async () => {
-    expect(advance({ got: 0, bit: 0 }, 3)).toEqual({ got: 0, bit: 60 });
-    expect(advance({ got: 0, bit: 60 }, 3)).toEqual({ got: 1, bit: 0 }); // (what's over is lost: a part a chest)
-    expect(advance({ got: 0, bit: 90 }, 1)).toEqual({ got: 1, bit: 0 });
-    expect(advance({ got: ALL_FOUND, bit: 0 }, 3)).toEqual({ got: ALL_FOUND, bit: 0 });
-    expect(gainFor(1)).toBeLessThan(gainFor(2));
-    expect(gainFor(2)).toBeLessThan(gainFor(3));
     // (a level comes with its first part; its second is offered once it's found)
     expect([0, 1, 2, 3, 10].map(levelFor)).toEqual([0, 1, 1, 2, MAX_LEVEL]);
     const d = dayForNight(NIGHT).draft!;
@@ -542,11 +536,11 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
           for (const o of offers) for (const t of Object.keys(o.parts ?? {})) expect(lockedFrom(l * 2 - 1).has(t)).toBe(false);
         }
       }
-    // a win's chest, on the server
+    // A win's chest, on the server
     const db = fakeDb();
     const me = (await play(db, 'ann', run(NIGHT, good, { level: 0, picks: [0, 0, 0] })))!.me!;
     expect(me.got).toBe(0);
-    expect(me.bit).toBeGreaterThanOrEqual(gainFor(1));
+    expect(me.bit).toBe(70);
     expect(me.seen).toBe(0);
   });
 
@@ -689,4 +683,59 @@ describe('what went wrong', { timeout: 60_000 }, () => {
       expect(h.n).toBeGreaterThan(0);
     }
   });
+});
+
+it('edits individual blueprints and badge overrides, and shows tutorial-only completion', async () => {
+  const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' }, target = { id: 'other', name: 'tester' }, now = at(4);
+  await completeTutorial(db, target.id);
+  const loaded = await playerProgress(db, admin, target, 'load', null, now);
+  expect(loaded).toMatchObject({ ok: true, progress: { tutorialDone: true, tonightWon: false, wins: 0 } });
+  if (!loaded.ok) throw new Error(loaded.reason);
+  const saved = await playerProgress(db, admin, target, 'save', {
+    ...loaded.progress, tonightWon: true, partProgress: { mortar: 100, battery: 59 }, badges: { boss: true, first: false },
+  }, now);
+  expect(saved).toMatchObject({ ok: true, progress: { partProgress: { mortar: 100, battery: 59, pressure_plate: 0 }, parts: 159, tonightWon: true, tutorialDone: true } });
+  expect(await standing(db, target.id, now)).toMatchObject({ adminRevision: String(now), won: true, got: 1, seen: 159 });
+  const draft = draftAt(dayForNight(NIGHT).draft!, 1, [], 1, ['mortar']);
+  expect(draft.rounds[1]?.some(offer => offer.type === 'mortar')).toBe(true);
+  expect(draft.rounds[0]?.map(offer => offer.type)).toEqual(['latch']);
+  expect(await profile(db, target.name, now)).toMatchObject({ feats: { badgeOverrides: { boss: true, first: false } } });
+  expect(await playerProgress(db, admin, target, 'save', { ...loaded.progress, partProgress: { mortar: 101 } }, now)).toMatchObject({ ok: false });
+});
+
+it('starts with four minutes, floors at two, and gives truthful per-part chest gains', () => {
+  expect([0, 3, 8, 30].map(dailyBuildTime)).toEqual([240, 195, 120, 120]);
+  const first = rewardFor({ got: 0, bit: 0 }, 0, 1);
+  expect(first.reward).toEqual({ type: 'pressure_plate', from: 0, to: 70, first: true });
+  const second = rewardFor(first, 1, 3);
+  expect(second.reward).toMatchObject({ type: 'spike_floor', from: 0, to: 50 });
+  expect(rewardFor(second, 2, 3).parts).toMatchObject({ pressure_plate: 100, spike_floor: 50 });
+  expect(rewardFor(first, 9, 3).reward).toMatchObject({ from: 70, to: 80 });
+});
+
+it('allows a ranked rerun by the authenticated admin only', async () => {
+  const now = at(NIGHT);
+  const db = fakeDb();
+  const admin = { id: 'test-admin', name: 'sacred_fight' };
+  const other = { id: 'test-player', name: 'ordinary-user' };
+  for (const who of [admin, other]) {
+    await db.hSet(`user:${who.id}`, { got: String(ALL_FOUND), wins: '12' });
+    await recordRun(db, who, { run: run(NIGHT, good, { left: 20 }), stage: 'end' }, now);
+  }
+  const key = `board:${NIGHT}`;
+  const starting = (await db.zScore(key, admin.id))!;
+  for (const who of [admin, other]) {
+    await recordRun(db, who, { run: run(NIGHT, good, { left: 110 }), stage: 'end', rankedRerun: true }, now);
+  }
+  expect(await db.zScore(key, admin.id)).toBeGreaterThan(starting);
+  expect(await db.zScore(key, other.id)).toBe(starting);
+  expect(await standing(db, admin.id, now)).toMatchObject({ wins: 13 });
+});
+
+it('caps stars at one when the defense would lose without its abilities', () => {
+  const runWithHelp = run(1, bad(), { v: RUN_VERSION, inputs: [{ t: 50, do: [{ kind: 'lightning', x: 8, y: 8 }] }] });
+  expect(playRun({ ...runWithHelp, inputs: [] }).outcome).toBe('lost');
+  const won = { outcome: 'won' as const, size: 0 };
+  expect(starsForRun(runWithHelp, won)).toBe(1);
+  expect(starsForRun({ ...runWithHelp, v: 7 }, won)).toBe(3);
 });

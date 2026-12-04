@@ -3,9 +3,10 @@
 // tab with `npm run dev`, with no Reddit needed.
 
 import { leadsFor, nightNumber } from '@shared/demo/days';
-import { type Run, playRun, scoreFor, starsFor } from '@shared/run';
+import { type Run, playRun, scoreFor, starsForRun } from '@shared/run';
 import { isImproved, targetOf } from '@shared/challenge';
-import { ALL_FOUND, advance, levelFor } from '@shared/unlocks';
+import { ALL_FOUND, foundAt, fromParts, levelFor, partProgress, rewardFor } from '@shared/unlocks';
+import { badgesOf } from '@shared/badges';
 import type { AdminAction } from '@shared/admin';
 import type { AdminResponse } from '@shared/types/api';
 import type { ProgressEdit, ProgressResponse } from '@shared/types/api';
@@ -16,6 +17,7 @@ export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string
 export interface ApiClient {
   readonly mode: ApiMode;
   init(): Promise<InitResponse>;
+  refreshStanding(revision: string): Promise<Standing | null>;
   completeTutorial(): Promise<void>;
   testAccount(action: AdminAction): Promise<AdminResponse>;
   editProgress(username: string, action: 'load' | 'save' | 'reset', progress: ProgressEdit | null): Promise<ProgressResponse>;
@@ -82,6 +84,10 @@ class RedditApi implements ApiClient {
 
   async init(): Promise<InitResponse> {
     return getJson<InitResponse>('/api/init');
+  }
+
+  async refreshStanding(revision: string): Promise<Standing | null> {
+    return (await getJson<{ me: Standing | null }>(`/api/standing?revision=${encodeURIComponent(revision)}`)).me;
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {
@@ -248,12 +254,13 @@ class RedditApi implements ApiClient {
 
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
+  async refreshStanding(): Promise<Standing | null> { return null; }
   readonly mode = 'mock' as const;
 
   async testAccount(action: AdminAction): Promise<AdminResponse> {
     if (!import.meta.env.DEV) return { ok: false, reason: 'Access denied.' };
     if (action === 'reset-tutorial') this.me = { ...this.me, tutorialDone: false, tutorialPending: true };
-    if (action === 'unlock-parts') this.me = { ...this.me, got: ALL_FOUND, bit: 0, seen: ALL_FOUND * 100, level: levelFor(ALL_FOUND) };
+    if (action === 'unlock-parts') this.me = { ...this.me, got: ALL_FOUND, bit: 0, parts: undefined, reward: undefined, seen: ALL_FOUND * 100, level: levelFor(ALL_FOUND) };
     if (action === 'reset-tonight' || action === 'reset-progression') {
       this.me = { ...this.me, stars: Math.max(0, this.me.stars - this.me.tonight), tonight: 0, tried: false, won: false, wins: Math.max(0, this.me.wins - (this.me.won ? 1 : 0)), streak: Math.max(0, this.me.streak - (this.me.won ? 1 : 0)) };
       this.mine = null; local.save('win', null);
@@ -264,6 +271,7 @@ class MockApi implements ApiClient {
         this.keepDuels();
         local.save('days-played', []);
         local.save('skins', []);
+        local.save('badge-overrides', {});
         local.save('best-night-streak', 0);
       }
     }
@@ -276,16 +284,26 @@ class MockApi implements ApiClient {
       return { ok: false, reason: 'Use mock-user for local tests.' };
     if (action === 'reset') await this.testAccount('reset-progression');
     if (action === 'save' && progress) {
-      const { stars, wins, streak, parts, duelsWon, duelStreak, duelBest } = progress;
-      const got = Math.floor(parts / 100), bit = parts % 100;
-      this.me = { ...this.me, stars, wins, streak, got, bit, level: levelFor(got), seen: Math.min(this.me.seen, parts) };
+      const { stars, wins, streak, duelsWon, duelStreak, duelBest } = progress;
+      const found = fromParts(progress.partProgress ?? partProgress(this.me));
+      const changed = JSON.stringify(partProgress(this.me)) !== JSON.stringify(partProgress(found));
+      this.me = { ...this.me, stars, wins, streak, ...found, won: progress.tonightWon ?? this.me.won,
+        level: levelFor(found.got), ...(changed ? { reward: undefined, seen: foundAt(found) } : {}) };
+      if (progress.tonightWon === false) {
+        this.mine = null;
+        this.me.tonight = 0;
+        local.save('win', null);
+      }
+      local.save('badge-overrides', progress.badges ?? {});
       this.record = { ...this.record, won: duelsWon ?? this.record.won, streak: duelStreak ?? this.record.streak };
       local.save('duel-best', duelBest ?? this.record.streak);
       this.keepDuels();
       this.keep();
     }
+    const player = await this.profile();
     return { ok: true, username: 'mock-user', progress: {
-      stars: this.me.stars, wins: this.me.wins, streak: this.me.streak, parts: this.me.got * 100 + this.me.bit,
+      stars: this.me.stars, wins: this.me.wins, streak: this.me.streak, parts: foundAt(this.me), partProgress: partProgress(this.me),
+      badges: local.load<Record<string, boolean>>('badge-overrides') ?? {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: !!this.me.tutorialDone, tonightWon: this.me.won,
       duelsWon: this.record.won, duelStreak: this.record.streak, duelBest: Math.max(this.record.streak, local.load<number>('duel-best') ?? 0),
     } };
   }
@@ -319,7 +337,7 @@ class MockApi implements ApiClient {
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
-    return { admin: import.meta.env.DEV, userName: 'mock-user', postId: null, me: this.me, post: null, variant: 0, vote: this.votes, win: this.win() };
+    return { admin: import.meta.env.DEV, userName: 'mock-user', postId: null, me: { ...this.me, daysPlayed: (local.load<number[]>('days-played') ?? []).length, buildDays: (local.load<number[]>('days-played') ?? []).filter(day => day !== nightNumber(Date.now())).length }, post: null, variant: 0, vote: this.votes, win: this.win() };
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {
@@ -330,12 +348,12 @@ class MockApi implements ApiClient {
     const res = playRun(r.run);
     if (r.stage === 'end') {
       if (res.outcome === 'won') local.save('win', r.run);
-      const stars = r.veteran ? 0 : starsFor(r.run.night, res.outcome, res.size, r.run.level);
+      const stars = r.veteran ? 0 : starsForRun(r.run, res);
       const wins = this.me.wins + (res.outcome === 'won' && !this.me.won ? 1 : 0);
       const gain = Math.max(0, stars - this.me.tonight);
-      const found = wins > this.me.wins ? advance(this.me, stars) : { got: this.me.got, bit: this.me.bit };
-      this.me = { ...this.me, wins, ...found, level: levelFor(found.got), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
-      if (res.outcome === 'won' && !r.veteran && !this.mine) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left, r.run.level), size: res.size, seconds: res.seconds, me: true };
+      const found = wins > this.me.wins ? rewardFor(this.me, this.me.wins, stars) : this.me;
+      this.me = { ...this.me, wins, ...found, daysPlayed: (local.load<number[]>('days-played') ?? []).length, buildDays: days.filter(day => day !== r.run.night).length, level: levelFor(found.got), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
+      if (res.outcome === 'won' && !r.veteran && ((!r.peeked && !this.mine) || (r.rankedRerun && (!this.mine || this.mine.score < scoreFor(res, r.run.left, r.run.level))))) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left, r.run.level), size: res.size, seconds: res.seconds, me: true };
     }
     this.keep();
     return { ok: true, first, me: this.me };
@@ -358,7 +376,7 @@ class MockApi implements ApiClient {
       spawned: s.result.spawned,
       size: s.result.size,
       seconds: s.result.seconds,
-      stars: starsFor(s.run.night, s.result.outcome, s.result.size, s.run.level),
+      stars: starsForRun(s.run, s.result),
       beaten: this.standing(s),
     }));
     return { ok: true, items };
@@ -485,7 +503,7 @@ class MockApi implements ApiClient {
         ok: true,
         name: 'mock-user',
         skin: skins[skins.length - 1] ?? '',
-        feats: { wins: this.me.wins, streak: this.me.streak, best: Math.max(this.me.streak, local.load<number>('best-night-streak') ?? 0), stars: this.me.stars, furthest: this.me.won ? nightNumber(Date.now()) : 0, daysPlayed: (local.load<number[]>('days-played') ?? []).length, level: this.me.level, duelsWon: this.record.won, duelsLost: this.record.lost, duelStreak: this.record.streak, duelBest: Math.max(this.record.streak, local.load<number>('duel-best') ?? 0), bosses: skins.map((s) => Number(s.slice(4))) },
+        feats: { badgeOverrides: local.load<Record<string, boolean>>('badge-overrides') ?? {}, partsFound: this.me.got, wins: this.me.wins, streak: this.me.streak, best: Math.max(this.me.streak, local.load<number>('best-night-streak') ?? 0), stars: this.me.stars, furthest: this.me.won ? nightNumber(Date.now()) : 0, daysPlayed: (local.load<number[]>('days-played') ?? []).length, level: this.me.level, duelsWon: this.record.won, duelsLost: this.record.lost, duelStreak: this.record.streak, duelBest: Math.max(this.record.streak, local.load<number>('duel-best') ?? 0), bosses: skins.map((s) => Number(s.slice(4))) },
       };
     const k = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
     return { ok: true, name, skin: k % 3 ? '' : 'boss1', feats: { wins: k % 9, streak: k % 5, best: (k % 5) + 2, stars: k % 19, furthest: 1 + (k % 2), level: k % 6, duelsWon: k % 7, duelsLost: k % 4, duelStreak: k % 4, duelBest: k % 5, bosses: k % 3 ? [] : [1] } };

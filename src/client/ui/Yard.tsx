@@ -2,7 +2,7 @@
 // it, and how far they've got.
 
 import { useEffect, useState } from 'preact/hooks';
-import { BADGES } from '@shared/badges';
+import { BADGES, badgeEarned } from '@shared/badges';
 import { bossName } from '@shared/boss';
 import type { Profile } from '@shared/types/api';
 import { useObs } from '../core/observable';
@@ -24,6 +24,7 @@ const SPOTS: readonly [number, number][] = [
 
 export function Yard() {
   const whose = useObs(session.yard);
+  const revision = useObs(session.me)?.adminRevision;
   const [p, setP] = useState<Profile | null | 'no'>(null);
   const [at, setAt] = useState<string | null>(null);
   const close = () => session.yard.set(null);
@@ -42,11 +43,11 @@ export function Yard() {
       on = false;
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [whose]);
+  }, [whose, revision]);
   if (whose === null) return null;
   const f = p && p !== 'no' ? p.feats : null;
   const badge = BADGES.find((b) => b.id === at);
-  const got = f ? BADGES.filter((b) => b.got(f)).length : 0;
+  const got = f ? BADGES.filter((b) => badgeEarned(b, f)).length : 0;
   const week = f?.bosses[f.bosses.length - 1];
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
@@ -61,7 +62,7 @@ export function Yard() {
             <div class="yard-lawn">
               <img class={`yard-house ${p.skin ? 'skin-boss' : ''}`} src={icon('home')} alt="" />
               {BADGES.map((b, i) => {
-                const has = b.got(f);
+                const has = badgeEarned(b, f);
                 const [x, y] = SPOTS[i] as [number, number];
                 return (
                   <button
@@ -84,7 +85,7 @@ export function Yard() {
                   <span>
                     {badge ? (
                       <>
-                        <em>{badge.name}.</em> {badge.got(f) ? (badge.id === 'boss' && week ? `Brought down ${bossName(week)}` : badge.how.replace(/^Hold/, 'Held').replace(/^Earn/, 'Earned').replace(/^Win/, 'Won').replace(/^Find/, 'Found').replace(/^Help/, 'Helped')) : badge.how}
+                        <em>{badge.name}.</em> {badgeEarned(badge, f) ? (badge.id === 'boss' && week ? `Brought down ${bossName(week)}` : badge.how.replace(/^Hold/, 'Held').replace(/^Earn/, 'Earned').replace(/^Win/, 'Won').replace(/^Find/, 'Found').replace(/^Help/, 'Helped')) : badge.how}
                       </>
                     ) : (
                       `${got} of ${BADGES.length} badges`

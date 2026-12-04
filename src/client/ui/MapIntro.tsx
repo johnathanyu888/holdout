@@ -418,7 +418,7 @@ export function MapIntro() {
           })}
         </b>
         <em>
-          <i>{session.practice.value ? 'Tutorial' : `Night ${session.night}`}</i>
+          <i>{session.practice.value ? 'Tutorial' : session.watching.value?.id === 'boss' ? 'Weekly boss' : `Night ${session.night}`}</i>
           <i>
             <s>{session.practice.value ? zombies : shown}</s> zombies
           </i>

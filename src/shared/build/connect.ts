@@ -1,6 +1,6 @@
 // Is a trap actually wired to something that can power it? Used by the build
 // guide that steers new players toward the key idea: traps need wire, run from
-// the power inlet (or from a sensor).
+// the generator (or from a sensor).
 //
 // Works on wiring alone (no strengths): wires join their 4 neighbours, and
 // chips (delays, latches) pass a connection through. A trap counts as wired if
@@ -130,5 +130,5 @@ export function nextHint(day: DayConfig, c: Contraption): string | null {
     if (c.parts.some((p) => p.type === 'latch' && !(p.config?.on ?? 0))) return 'Wired up! Now tap your lever and switch it On';
     return 'The power fades along the wire: use less wire, or start nearer';
   }
-  return 'Your trap has no power: run wire to it from the pulsing power inlet, or from a lever';
+  return 'Your trap has no power: run wire to it from the pulsing generator, or from a lever';
 }

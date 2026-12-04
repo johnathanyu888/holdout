@@ -3,7 +3,7 @@
 // server (validating a submitted contraption). Every op returns a new
 // Contraption (inputs are never mutated) or a reason it was refused.
 //
-// One thing per tile: house | part | wire | wall | the map's power inlet | a map machine | a rock.
+// One thing per tile: house | part | wire | wall | the map's generator | a map machine | a rock.
 
 import { type Tile, edgeDistance, inLawn } from '../grid';
 import type { Contraption, PlacedPart, Rot, WallMaterial } from '../types/build';
@@ -67,7 +67,7 @@ function needEmpty(day: DayConfig, c: Contraption, x: number, y: number): string
   if (!inLawn(x, y)) return 'Off the lawn';
   const o = occupantAt(day, c, x, y);
   if (o.kind === 'empty') return null;
-  if (o.kind === 'inlet') return 'The power inlet is here';
+  if (o.kind === 'inlet') return 'The generator is here';
   if (o.kind === 'fixture') return 'A machine is here';
   if (o.kind === 'rock') return `A ${obstacleWord(day, x, y)} is in the way`;
   return 'Tile occupied';
@@ -78,7 +78,7 @@ export function checkHouse(day: DayConfig, c: Contraption, x: number, y: number)
   if (edgeDistance(x, y) < day.houseBand) return 'Too close to the edge';
   const o = occupantAt(day, c, x, y);
   if (o.kind === 'house') return null; // re-placing on itself is a no-op
-  return o.kind === 'empty' ? null : o.kind === 'inlet' ? 'The power inlet is here' : 'Tile occupied';
+  return o.kind === 'empty' ? null : o.kind === 'inlet' ? 'The generator is here' : 'Tile occupied';
 }
 
 export function placeHouse(day: DayConfig, c: Contraption, x: number, y: number): Result {
@@ -130,7 +130,7 @@ export function checkWire(day: DayConfig, c: Contraption, x: number, y: number):
   if (!inLawn(x, y)) return 'Off the lawn';
   const o = occupantAt(day, c, x, y);
   if (o.kind === 'wire') return null; // already wired: free
-  if (o.kind !== 'empty') return o.kind === 'inlet' ? 'The power inlet is here' : 'Tile occupied';
+  if (o.kind !== 'empty') return o.kind === 'inlet' ? 'The generator is here' : 'Tile occupied';
   if (remaining(day, c).materials.wire < WIRE_COST) return 'Out of Wire';
   return null;
 }
@@ -151,7 +151,7 @@ export function placeWires(day: DayConfig, c: Contraption, path: readonly Tile[]
     if (o.kind === 'wire') continue;
     allExisting = false;
     if (!inLawn(t.x, t.y) || o.kind !== 'empty') {
-      firstReason ??= !inLawn(t.x, t.y) ? 'Off the lawn' : o.kind === 'inlet' ? 'The power inlet is here' : 'Tile occupied';
+      firstReason ??= !inLawn(t.x, t.y) ? 'Off the lawn' : o.kind === 'inlet' ? 'The generator is here' : 'Tile occupied';
       continue;
     }
     if (wire < WIRE_COST) {
@@ -186,7 +186,7 @@ export function eraseAt(day: DayConfig, c: Contraption, x: number, y: number): R
     case 'empty':
       return { ok: false, reason: 'Nothing here' };
     case 'inlet':
-      return { ok: false, reason: "You can't remove the power inlet" };
+      return { ok: false, reason: "You can't remove the generator" };
     case 'fixture':
       return { ok: false, reason: "You can't remove a machine on the map" };
     case 'rock':

@@ -18,7 +18,7 @@ import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels'
 import { completeTutorial } from './nights';
 import { isTestingAdmin } from '../shared/admin';
 import { playerProgress, testAccount } from './admin';
-import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, userKey, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -67,9 +67,23 @@ api.post('/admin/test', async (c) => {
 });
 
 api.post('/tutorial/complete', async (c) => {
-  if (!context.userId) return c.json({ ok: false }, 401);
-  await completeTutorial(db, context.userId);
+  const who = await player();
+  if (!who) return c.json({ ok: false }, 401);
+  await Promise.all([
+    completeTutorial(db, who.id),
+    db.hSet('names', { [who.id]: who.name }),
+    db.hSet('ids', { [who.name.toLowerCase()]: who.id }),
+  ]);
   return c.json({ ok: true });
+});
+
+api.get('/standing', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const id = context.userId;
+  if (!id) return c.json({ me: null }, 401);
+  const revision = await db.hGet(userKey(id), 'adminRevision');
+  if ((revision ?? '') === (c.req.query('revision') ?? '')) return c.json({ me: null });
+  return c.json({ me: await standing(db, id, Date.now()) });
 });
 
 // (which wave tonight is, and last night was: everything below goes by it)
