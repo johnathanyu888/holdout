@@ -59,29 +59,14 @@ footer {
   color: #ffd34d;
 }
 .logo {
-  --size: clamp(38px, 12vw, 60px);
   margin: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.03em;
-  font-size: var(--size);
-  font-weight: 900;
-  line-height: 1;
-  color: #f4f1ea;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 5px #25282c;
+  line-height: 0;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
 }
-.saw {
-  width: 1em;
-  height: 1em;
-  animation: spin 0.9s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+.logo img {
+  display: block;
+  width: min(76vw, 360px);
+  height: auto;
 }
 .pitch {
   margin: 0 0 10px;
@@ -119,11 +104,6 @@ footer {
 }
 .hello:empty {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .saw {
-    animation: none;
-  }
 }
 
 /* ---- the midnight posts: how the night went, or its Build of the Day, over the footage ---- */
@@ -226,8 +206,8 @@ footer {
   .has-news header {
     padding: 10px 16px 14px;
   }
-  .has-news .logo {
-    --size: 26px;
+  .has-news .logo img {
+    width: min(68vw, 190px);
   }
   .has-news .pitch {
     display: none;

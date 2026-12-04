@@ -1,6 +1,7 @@
 // The week's boss: the field everyone builds together (a part each, for every night they hold),
 // its raid, and what it leaves for those who helped.
 
+import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { unlockedParts } from '@shared/unlocks';
 import { BOSS_HOUSE, bossBoostable, bossHp, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
@@ -115,8 +116,8 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
   return <canvas class="boss-field" ref={ref} onPointerDown={tap} aria-label="The field everyone's building" />;
 }
 
-/** How long the boss takes to come in (s). */
-const INTRO = 3.7;
+/** The reveal stops once the health bar has filled (s). */
+const INTRO = 3.85;
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
@@ -128,28 +129,20 @@ const STEPS = [0.3, 0.95, 1.6] as const;
  * The first time the week's boss is opened: it stomps onto the field in three heavy steps, each
  * shaking the card, then a banner says it's a boss raid, with how much it'll take to bring down.
  */
-function BossIntro(p: { name: string; when: string; hp: number; shake(x: number, y: number): void; onDone(): void }) {
+function BossIntro(p: { name: string; when: string; hp: number; continueButton: RefObject<HTMLButtonElement | null>; shake(x: number, y: number): void; onDone(): void }) {
+  const [ready, setReady] = useState(false);
   const boss = useRef<HTMLImageElement>(null);
   const rings = useRef<(HTMLElement | null)[]>([]);
   const banner = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLElement>(null);
-  const veil = useRef<HTMLDivElement>(null);
-  const done = useRef(p.onDone);
-  done.current = p.onDone;
   useEffect(() => {
     const t0 = performance.now();
     const fired = new Set<number>();
     let raf = 0;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const frame = (now: number) => {
-      const t = (now - t0) / 1000;
-      if (t >= INTRO) {
-        p.shake(0, 0);
-        done.current();
-        return;
-      }
-      raf = requestAnimationFrame(frame);
-      const leave = span(t, INTRO - 0.45, INTRO);
+      const t = reduced ? INTRO : Math.min(INTRO, (now - t0) / 1000);
       let y = -0.3;
       let s = 0.7;
       let lift = 0;
@@ -167,7 +160,7 @@ function BossIntro(p: { name: string; when: string; hp: number; shake(x: number,
           sx += Math.sin(t * 93) * a;
           sy += Math.cos(t * 71) * a;
         }
-        if (q > 0 && !fired.has(i)) {
+        if (!reduced && q > 0 && !fired.has(i)) {
           fired.add(i);
           sfx.play('crushDrop', { pitch: 0.7 - i * 0.06 });
         }
@@ -178,25 +171,28 @@ function BossIntro(p: { name: string; when: string; hp: number; shake(x: number,
           r.style.transform = `translate(-50%, -50%) scale(${0.5 + k * 1.2})`;
         }
       });
-      if (t > 2.15 && !fired.has(9)) {
+      if (!reduced && t > 2.15 && !fired.has(9)) {
         fired.add(9);
         sfx.play('whoosh');
       }
       p.shake(sx, sy);
       if (boss.current) {
-        boss.current.style.transform = `translate(-50%, calc(${y * 100}cqh - ${lift + leave * 80}px)) scale(${s * (1 - 0.65 * leave)}) rotate(90deg)`;
-        boss.current.style.opacity = String(1 - leave);
+        boss.current.style.transform = `translate(-50%, calc(${y * 100}cqh - ${lift}px)) scale(${s}) rotate(90deg)`;
       }
       if (banner.current) banner.current.style.transform = `translateX(${-110 + 110 * overshoot(span(t, 2.15, 2.5))}%)`;
       if (words.current) words.current.style.opacity = String(span(t, 2.45, 2.7));
-      if (fill.current) fill.current.style.width = `${100 * easeOut(span(t, 2.7, 3.3))}%`;
-      if (veil.current) veil.current.style.opacity = String(1 - leave);
+      if (fill.current) fill.current.style.width = `${100 * easeOut(span(t, 2.7, 3.6))}%`;
+      if (t < INTRO) raf = requestAnimationFrame(frame);
+      else setReady(true);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, []);
+  useEffect(() => {
+    if (ready) p.continueButton.current?.focus({ preventScroll: true });
+  }, [ready]);
   return (
-    <div class="boss-intro" ref={veil} onClick={() => (p.shake(0, 0), p.onDone())} role="presentation">
+    <div class="boss-intro">
       {STEPS.map((_, i) => (
         <i key={i} class="bi-ring" ref={(el) => {
           rings.current[i] = el;
@@ -213,8 +209,10 @@ function BossIntro(p: { name: string; when: string; hp: number; shake(x: number,
         <span class="bi-hp">
           <i ref={fill} />
         </span>
-        <small>{p.hp.toLocaleString('en-US')} to bring down, more the more you build</small>
+        <small>{p.hp.toLocaleString('en-US')} HP</small>
+        {ready && <small class="bi-hint">Tap anywhere to continue</small>}
       </div>
+      {ready && <button class="bi-continue" type="button" ref={p.continueButton} aria-label="Continue" onClick={p.onDone} />}
     </div>
   );
 }
@@ -227,6 +225,7 @@ export function BossBuild() {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const card = useRef<HTMLDivElement>(null);
+  const introContinue = useRef<HTMLButtonElement>(null);
   // (the first time it's opened in a week, it comes in)
   const [intro, setIntro] = useState<boolean | null>(null);
   const close = () => session.bossOpen.set(false);
@@ -235,6 +234,10 @@ export function BossBuild() {
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.key === 'Escape') close();
+      if (introContinue.current && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        introContinue.current.click();
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -243,7 +246,6 @@ export function BossBuild() {
     if (!b || intro !== null) return;
     const key = `boss-intro:${b.week}`;
     const seen = local.load<boolean>(key) === true;
-    if (!seen) local.save(key, true);
     setIntro(!seen && !isRaidNight(b.night));
   }, [b?.week]);
   if (!b) return null;
@@ -279,7 +281,11 @@ export function BossBuild() {
         ? 'Tap an empty tile to add a part, or a part to boost it'
         : `${total} ${total === 1 ? 'part' : 'parts'} from ${b.players} ${b.players === 1 ? 'player' : 'players'}`;
   return (
-    <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
+    <div class="modal-wrap watch-wrap" onClick={e => {
+      if (e.target !== e.currentTarget) return;
+      if (intro) introContinue.current?.click();
+      else close();
+    }}>
       <div class="card boss" role="dialog" aria-label="The big build" ref={card}>
         <div class="boss-head">
           <img src={icon('colossus')} alt="" />
@@ -296,8 +302,12 @@ export function BossBuild() {
             name={b.name}
             when={when}
             hp={bossHp(b.parts)}
+            continueButton={introContinue}
             shake={(x, y) => card.current && (card.current.style.transform = x || y ? `translate(${x}px, ${y}px)` : '')}
-            onDone={() => setIntro(false)}
+            onDone={() => {
+              local.save(`boss-intro:${b.week}`, true);
+              setIntro(false);
+            }}
           />
         )}
         <div class="boss-body">

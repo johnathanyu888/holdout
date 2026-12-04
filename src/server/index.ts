@@ -328,7 +328,7 @@ async function resultsThread(night: number): Promise<T3> {
         const post = await reddit.submitPost({
           subredditName: context.subredditName as string,
           title: `Night ${night}, ${dayForNight(night).mutationName}: results thread`,
-          text: 'Won tonight? Press Share result in the game and it lands here.\n\nEvery result below was checked by playing the raid again, so nobody can claim a win that never happened.',
+          text: 'Won tonight? Share your result here from the game.',
         });
         await setThread(db, night, post.id);
         return post.id;
