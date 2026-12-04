@@ -249,7 +249,7 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : `NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.tonight ? 'Tonight' : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
           {practiceOn ? 'Tutorial' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
