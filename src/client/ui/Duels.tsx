@@ -1,5 +1,5 @@
 import { dayForNight, nightDate } from '@shared/demo/days';
-import type { PlayerReplays } from '@shared/types/api';
+import type { PlayerReplays, WatchList } from '@shared/types/api';
 // Challenges between players: the street to send one from, the knock at the door when one comes,
 // and the streak of them won (two saws clash, and the number comes up burning between them).
 
@@ -10,6 +10,8 @@ import type { DuelIn, Street as StreetList } from '@shared/types/api';
 import { sfx } from '../core/audio';
 import { useObs } from '../core/observable';
 import { session, toast } from '../core/session';
+import { houseRun } from '../core/houseRun';
+import { HOUSE } from '@shared/demo/house';
 import { Face } from './Face';
 import { IconClose, IconDuel, IconPlay, icon } from './icons';
 import { burn, flyOut } from './StreakFire';
@@ -54,12 +56,27 @@ export async function loadDuels(): Promise<void> {
   if (last) session.duelUp.set({ to: last.streak, who: last.who, held: true });
 }
 
+function ReplayRow(p: { night: number; variant?: number; by?: string; size: number; busy: boolean; onWatch(): void }) {
+  const day = dayForNight(p.night, p.variant);
+  return <button class="player-replay" type="button" disabled={p.busy}
+    aria-label={'Watch ' + (p.by ? (p.by === HOUSE ? 'the house' : 'u/' + p.by) + ' on ' : '') + nightDate(p.night)} onClick={p.onWatch}>
+    <div class="replay-thumb"><img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" /></div>
+    <span><small>{nightDate(p.night)}</small><strong>{day.mutationName}</strong><small>{p.by ? (p.by === HOUSE ? 'The house' : 'u/' + p.by) + ' / ' : ''}{p.size} parts</small></span>
+    <i><IconPlay /></i>
+  </button>;
+}
+
 function ReplayList() {
+  const [recommended, setRecommended] = useState<WatchList | null>(null);
   const [name, setName] = useState('');
   const [result, setResult] = useState<PlayerReplays | null>(null);
   const [busy, setBusy] = useState(false);
   const active = useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useEffect(() => {
+    active.current = true;
+    void session.api.watchList().then(list => { if (active.current) setRecommended(list); });
+    return () => { active.current = false; };
+  }, []);
   const search = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
@@ -67,15 +84,16 @@ function ReplayList() {
     const found = await session.api.playerReplays(name.trim());
     if (active.current) { setResult(found); setBusy(false); }
   };
-  const watch = async (by: string, night: number) => {
+  const watch = async (load: () => ReturnType<typeof session.api.getRun>) => {
     if (busy) return;
     setBusy(true);
-    const found = await session.api.playerReplay(by, night);
+    const found = await load();
     if (!active.current) return;
     setBusy(false);
     if (found.ok) session.actions.watch(found.saved, true);
     else toast(found.reason);
   };
+  const example = recommended?.ok && !recommended.items.length ? houseRun(session.calendarTonight) : null;
   return <div class="street-replays">
     <form onSubmit={e => { e.preventDefault(); void search(); }}>
       <label class="street-seek">
@@ -86,16 +104,16 @@ function ReplayList() {
     </form>
     {result?.ok && <div class="replay-history" aria-label={'Replays by u/' + result.by}>
       <b>u/{result.by}</b>
-      {result.raids.map(raid => {
-        const day = dayForNight(raid.night, raid.variant);
-        return <button class="player-replay" key={raid.night} type="button" disabled={busy}
-          aria-label={'Watch ' + day.mutationName + ' on ' + nightDate(raid.night)}
-          onClick={() => void watch(result.by, raid.night)}>
-          <img src={'./assets/' + (day.scene ?? 'meadow') + '/map_1_1.webp'} alt="" loading="lazy" />
-          <span><small>{nightDate(raid.night)}</small><strong>{day.mutationName}</strong><small>{raid.size} parts</small></span>
-          <i><IconPlay /></i>
-        </button>;
-      })}
+      {result.raids.map(raid => <ReplayRow key={raid.night} {...raid} busy={busy}
+        onWatch={() => void watch(() => session.api.playerReplay(result.by, raid.night))} />)}
+    </div>}
+    {!result && !busy && <div class="replay-history" aria-label="Recommended builds">
+      <b>Recommended builds</b>
+      {recommended?.items.slice(0, 5).map(raid => <ReplayRow key={raid.id} night={raid.night} by={raid.by} size={raid.size} busy={busy}
+        onWatch={() => void watch(() => session.api.getRun(raid.id))} />)}
+      {example && <ReplayRow {...example.item} variant={example.saved.run.variant} busy={busy}
+        onWatch={() => session.actions.watch(example.saved, true)} />}
+      <small>{!recommended ? 'Loading…' : !recommended.ok ? recommended.reason : !recommended.items.length && !example ? 'No recommendations yet.' : ''}</small>
     </div>}
     <p role="status">{busy ? 'Loading…' : result && !result.ok ? result.reason : result?.ok && !result.raids.length ? 'No available replays.' : ''}</p>
   </div>;

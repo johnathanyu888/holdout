@@ -3,6 +3,7 @@
 // camera and map stay put; the DOM UI (src/client/ui) shows each phase's panels.
 
 import Phaser from 'phaser';
+import { watchedBossKey } from '../ui/Boss';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, worldToTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { homeFor } from '@shared/build/home';
 import { checkHouse, occupantAt, placeWires, rotatePart } from '@shared/build/rules';
@@ -983,6 +984,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** The boss's raid, on the field everyone built. */
   private watchBoss(r: BossRaid): void {
+    local.save(watchedBossKey(r.week), true);
     this.leave();
     session.loadBoss(r);
     session.watchBack = true;

@@ -9,7 +9,7 @@ import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
 import { DuelWon, HowToBeat, Knock, SawButton, Street, loadDuels } from './Duels';
 import { Blueprint, REAL_AT } from './Blueprint';
-import { BossBuild, BossDone, bossWaits, loadBoss } from './Boss';
+import { BossAutoRaid, BossBuild, BossDone, bossWaits, loadBoss, hasWatchedBoss } from './Boss';
 import { Face } from './Face';
 import { PartLive, PartTry } from './MiniLawn';
 import { Yard } from './Yard';
@@ -153,6 +153,7 @@ export function App() {
       {bossOpen && <BossBuild />}
       <Yard />
       <BossDone />
+      <BossAutoRaid />
       <StreakFire />
       <DuelWon />
       <Knock />
@@ -2499,6 +2500,8 @@ function WonActions(p: { r: RaidResult }) {
     const closed = was.current && !voting;
     was.current = voting;
     if (!closed || vote?.mine === null || vote?.mine === undefined || !bossWaits() || session.bossAsked) return;
+    const raid = session.boss.value?.raid;
+    if (raid && !hasWatchedBoss(raid.week)) return;
     session.bossAsked = true;
     const t = setTimeout(() => session.bossOpen.set(true), 450);
     return () => clearTimeout(t);

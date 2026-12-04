@@ -3,7 +3,7 @@
 
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { unlockedParts } from '@shared/unlocks';
+import { foundAt, unlockedParts } from '@shared/unlocks';
 import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossOffers, bossSpot, boostWords } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { hasPartDef, partDef } from '@shared/sim';
@@ -33,6 +33,45 @@ export async function loadBoss(): Promise<Boss | null> {
   const b = await session.api.boss();
   if (b?.ok) session.boss.set(b);
   return b?.ok ? b : null;
+}
+
+export const watchedBossKey = (week: number) => 'boss-watched:' + (session.init?.userName?.toLowerCase() ?? 'guest') + ':' + week;
+
+export const hasWatchedBoss = (week: number): boolean => !!local.load(watchedBossKey(week));
+
+export function BossAutoRaid() {
+  const phase = useObs(session.phase);
+  const result = useObs(session.result);
+  const me = useObs(session.me);
+  const field = useObs(session.boss);
+  const queued = useObs(session.bossQueued);
+  const saving = useObs(session.savingRaid);
+  const practice = useObs(session.practice);
+  const busy = [
+    useObs(session.voting), useObs(session.streakUp), useObs(session.bossOpen), useObs(session.bossDone),
+    useObs(session.adminOpen), useObs(session.streetOpen), useObs(session.yard),
+    useObs(session.boardOpen), useObs(session.partsOpen), useObs(session.sharing), useObs(session.watchList),
+  ].some(Boolean);
+  const ownResult = phase === 'result' && !!result?.run &&
+    !practice && !session.trial && !session.watching.value && !session.challenge.value;
+  useEffect(() => {
+    if (!ownResult) return;
+    const refresh = () => { void loadBoss().catch(() => {}); };
+    refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    return () => window.clearInterval(timer);
+  }, [ownResult]);
+  const raid = field?.raid;
+  useEffect(() => {
+    if (!ownResult || queued || saving || busy || !raid || (me && (me.lost || (result?.outcome === 'won' && foundAt(me) > me.seen)))) return;
+    if (local.load(watchedBossKey(raid.week))) return;
+    // Let the post-win vote open first when there is one.
+    const timer = window.setTimeout(() => {
+      if (!local.load(watchedBossKey(raid.week))) session.actions.watchBoss(raid);
+    }, result?.outcome === 'won' && session.vote.value?.mine === null && session.left?.result !== result ? 1250 : 350);
+    return () => window.clearTimeout(timer);
+  }, [ownResult, queued, saving, busy, raid?.week, me, result]);
+  return null;
 }
 
 /** Whether there's something for the player to do about it: a part to add, or a raid to see. */
