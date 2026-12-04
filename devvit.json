@@ -1,6 +1,9 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
   "name": "holdout-game",
+  "marketingAssets": {
+    "icon": "art/holdout-profile-icon.png"
+  },
   "post": {
     "dir": "dist/client",
     "entrypoints": {
