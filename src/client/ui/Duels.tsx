@@ -122,6 +122,15 @@ function ReplayList() {
 /** Everyone: in a ring of light if they held tonight (and can be challenged), grey if they didn't. */
 export function Street() {
   const [tab, setTab] = useState<'challenge' | 'watch'>('challenge');
+  const rail = useRef<HTMLDivElement>(null);
+  const pageTo = (page: 'challenge' | 'watch') => {
+    const viewport = rail.current;
+    if (!viewport) return;
+    viewport.scrollTo({
+      left: page === 'watch' ? viewport.clientWidth : 0,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  };
   const [q, setQ] = useState('');
   const [list, setList] = useState<StreetList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -141,6 +150,11 @@ export function Street() {
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.key === 'Escape') close();
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+          !(e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable]'))) {
+        e.preventDefault();
+        pageTo(e.key === 'ArrowLeft' ? 'challenge' : 'watch');
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -170,10 +184,10 @@ export function Street() {
   };
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="card street" role="dialog" aria-label="Challenge a player">
+      <div class="card street" role="dialog" aria-label="Challenge and Watch">
         <div class="street-head">
-          <h1>Challenge</h1>
-          {d && d.won + d.lost > 0 && (
+          <h1>{tab === 'watch' ? 'Watch' : 'Challenge'}</h1>
+          {tab === 'challenge' && d && d.won + d.lost > 0 && (
             <span>
               {d.won} won, {d.lost} lost
             </span>
@@ -182,11 +196,11 @@ export function Street() {
             <IconClose />
           </button>
         </div>
-        <div class="street-tabs" role="group" aria-label="Player menu">
-          <button type="button" aria-pressed={tab === 'challenge'} onClick={() => setTab('challenge')}>Challenge</button>
-          <button type="button" aria-pressed={tab === 'watch'} onClick={() => setTab('watch')}>Watch</button>
-        </div>
-        {tab === 'watch' ? <ReplayList /> : <>
+        <div class="street-rail" ref={rail} onScroll={event => {
+          const { scrollLeft, clientWidth } = event.currentTarget;
+          if (clientWidth) setTab(scrollLeft >= clientWidth / 2 ? 'watch' : 'challenge');
+        }}>
+        <div class="street-page" aria-label="Challenge" inert={tab !== 'challenge'}>
         <label class="street-seek">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
             <circle cx="10.5" cy="10.5" r="6.5" />
@@ -234,7 +248,14 @@ export function Street() {
             <p>Pick someone who held tonight to send them your build</p>
           )}
         </div>
-        </>}
+        </div>
+        <div class="street-page" aria-label="Watch" inert={tab !== 'watch'}><ReplayList /></div>
+        </div>
+        <div class="street-pages" role="group" aria-label="Choose a panel">
+          <button type="button" aria-label="Challenge panel" aria-current={tab === 'challenge'} onClick={() => pageTo('challenge')} />
+          <button type="button" aria-label="Watch panel" aria-current={tab === 'watch'} onClick={() => pageTo('watch')} />
+        </div>
+        <small class="street-swipe-hint">{tab === 'challenge' ? 'Swipe left to watch' : 'Swipe right to challenge'}</small>
       </div>
     </div>
   );

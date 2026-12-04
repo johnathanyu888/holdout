@@ -109,7 +109,24 @@ export function App() {
     };
   }, [phase === 'boot', session.init?.userName]);
   useEffect(() => {
-    if (phase !== 'boot') document.getElementById('boot-splash')?.remove();
+    const splash = document.getElementById('boot-splash');
+    if (!splash || phase === 'boot' || splash.dataset.exiting) return;
+    if (phase !== 'opening' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      splash.remove();
+      return;
+    }
+    splash.dataset.exiting = 'true';
+    splash.setAttribute('aria-hidden', 'true');
+    splash.style.pointerEvents = 'none';
+    splash.querySelector('i')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 210, fill: 'forwards' });
+    splash.querySelector('img')?.animate([
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+      { opacity: 1, transform: 'translateY(-8px) scale(1.02)', offset: .28 },
+      { opacity: 0, transform: 'translateY(-32px) scale(1.08)' },
+    ], { duration: 640, easing: 'cubic-bezier(.22,.65,.26,1)', fill: 'forwards' });
+    const veil = splash.animate([{ backgroundColor: '#12161b' }, { backgroundColor: '#12161b00' }],
+      { duration: 720, easing: 'cubic-bezier(.48,0,.30,1)', fill: 'forwards' });
+    void veil.finished.then(() => splash.remove(), () => splash.remove());
   }, [phase]);
   if (phase === 'boot') return null;
   return (

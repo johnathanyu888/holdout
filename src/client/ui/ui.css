@@ -11704,10 +11704,9 @@ body {
   #ui .first-crate-rays { display: none; }
 }
 
-#ui .street-tabs, #ui .street-replays form { display: flex; gap: 8px; }
-#ui .street-tabs { margin: 0 0 12px; }
-#ui .street-tabs button, #ui .replay-search { min-height: 44px; border: 1px solid #414c57; border-radius: 9px; padding: 8px 12px; background: #252d35; color: #f3ebdc; font: 800 14px var(--font); cursor: pointer; }
-#ui .street-tabs button[aria-pressed=true], #ui .replay-search { background: #f2b544; color: #241b10; }
+#ui .street-replays form { display: flex; gap: 8px; }
+#ui .replay-search { min-height: 44px; border: 1px solid #414c57; border-radius: 9px; padding: 8px 12px; background: #252d35; color: #f3ebdc; font: 800 14px var(--font); cursor: pointer; }
+#ui .replay-search { background: #f2b544; color: #241b10; }
 #ui .street-replays .street-seek { flex: 1; min-width: 0; margin: 0; }
 #ui .street-replays .street-seek input { min-width: 0; width: 100%; }
 #ui .replay-history { display: grid; gap: 8px; margin-top: 14px; }
@@ -11720,3 +11719,30 @@ body {
 #ui .player-replay i { width: 32px; height: 32px; border-radius: 50%; background: #f2b544; color: #241b10; display: grid; place-items: center; }
 #ui .player-replay i svg { width: 16px; height: 16px; }
 #ui .street-replays [role=status]:empty { display: none; }
+
+#ui .street-rail {
+  display: flex;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+#ui .street-page {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-y: auto;
+  scroll-snap-align: start;
+}
+#ui .street-page .street-row { flex-shrink: 1; }
+#ui .street-page .street-foot { flex-shrink: 0; }
+#ui .street-pages { display: flex; flex: none; justify-content: center; border-top: 1px solid #313b45; }
+#ui .street-pages button { width: 44px; height: 36px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+#ui .street-pages button::before { display: block; content: ''; margin: auto; width: 7px; height: 7px; border-radius: 50%; background: #788894; }
+#ui .street-pages button[aria-current=true]::before { width: 9px; height: 9px; background: #f2b544; }
+#ui .street-swipe-hint { margin-top: -12px; color: #c6cbcc; text-align: center; font-size: 12px; }
