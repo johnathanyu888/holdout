@@ -60,6 +60,7 @@ export interface Standing extends Found {
   fresh: boolean;
   /** The first-night tutorial was completed (older clients may omit this). */
   tutorialDone?: boolean;
+  tutorialSkipped?: boolean;
   /** The administrator asked to replay onboarding on the next visit. */
   tutorialPending?: boolean;
   /** Tonight's been won (by any try), so its builds can be watched. */
@@ -100,7 +101,9 @@ export interface ProgressEdit {
   badges?: Record<string, boolean>;
   earnedBadges?: string[];
   tutorialDone?: boolean;
+  tutorialSkipped?: boolean;
   tonightWon?: boolean;
+  bossSeen?: boolean;
   duelsWon?: number;
   duelStreak?: number;
   duelBest?: number;
@@ -186,6 +189,13 @@ export interface BeatResponse {
 }
 
 /** A tile of the boss's field: the part there, how many went into it, and who put it down. */
+export interface BossEdit {
+  week: number;
+  x: number;
+  y: number;
+  before: { type: string; n: number } | null;
+  part: { type: string; n: number } | null;
+}
 export interface BossTile extends BossPart {
   by: string;
 }
@@ -203,6 +213,7 @@ export interface BossRaid {
 }
 /** GET /api/boss: the week's shared build. */
 export interface Boss {
+  seen?: boolean;
   ok: boolean;
   week: number;
   night: number;

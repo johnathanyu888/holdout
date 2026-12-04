@@ -43,6 +43,22 @@ function glow(inner: string, outer: string): HTMLCanvasElement {
   return c;
 }
 
+function drawNumber(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, fill: string | CanvasGradient, line: number, px: number): void {
+  ctx.font = `900 ${px}px system-ui, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  if (line) {
+    ctx.lineWidth = line;
+    ctx.strokeStyle = '#0d1116';
+    ctx.strokeText(s, x, y);
+  }
+  ctx.fillStyle = fill;
+  ctx.fillText(s, x, y);
+}
+
+const numberSize = (w: number, h: number, n: number) => Math.min(h * 0.46, w * 1.15 / Math.max(1.6, String(n).length * 0.78));
+
 /** The picture, and how to end it. */
 export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0): () => void {
   const g = el.getContext('2d') as CanvasRenderingContext2D;
@@ -56,19 +72,8 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
   let old: [number, number][] = [];
   const cx = () => w / 2;
   const cy = () => h * 0.44;
-  const draw = (ctx: CanvasRenderingContext2D, s: string, x: number, y: number, fill: string, line = 0, px = size) => {
-    ctx.font = `900 ${px}px system-ui, "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    if (line) {
-      ctx.lineWidth = line;
-      ctx.strokeStyle = '#0d1116';
-      ctx.strokeText(s, x, y);
-    }
-    ctx.fillStyle = fill;
-    ctx.fillText(s, x, y);
-  };
+  const draw = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string | CanvasGradient, line = 0, px = size) =>
+    drawNumber(ctx, text, x, y, fill, line, px);
   /** Spots all over a number, for the fire to come from. */
   const spots = (s: string): [number, number][] => {
     const c = document.createElement('canvas');
@@ -88,7 +93,7 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
     el.width = w * dpr;
     el.height = h * dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    size = Math.min(h * 0.46, (w * 1.15) / Math.max(1.6, String(to).length * 0.78));
+    size = numberSize(w, h, to);
     points = spots(String(to));
     old = from > 0 ? spots(String(from)) : [];
   };
@@ -157,19 +162,21 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
         sfx.play('flame');
         for (let i = 0; i < 70; i++) spark(cx() + rnd(-size * 0.4, size * 0.4), cy() + size * 0.45, 1.5);
       }
-      g.save();
-      g.beginPath();
-      g.rect(0, top, w, h);
-      g.clip();
-      g.shadowColor = mid;
-      g.shadowBlur = 34;
-      draw(g, String(to), cx(), cy(), cool, 10);
-      g.shadowBlur = 0;
-      const fill = g.createLinearGradient(0, cy() - size * 0.4, 0, cy() + size * 0.4);
-      fill.addColorStop(0, mid);
-      fill.addColorStop(1, hot);
-      draw(g, String(to), cx(), cy() + size * 0.012, fill as unknown as string, 0, size * 0.965);
-      g.restore();
+      if (!el.classList.contains('releasing')) {
+        g.save();
+        g.beginPath();
+        g.rect(0, top, w, h);
+        g.clip();
+        g.shadowColor = mid;
+        g.shadowBlur = 34;
+        draw(g, String(to), cx(), cy(), cool, 10);
+        g.shadowBlur = 0;
+        const fill = g.createLinearGradient(0, cy() - size * 0.4, 0, cy() + size * 0.4);
+        fill.addColorStop(0, mid);
+        fill.addColorStop(1, hot);
+        draw(g, String(to), cx(), cy() + size * 0.012, fill, 0, size * 0.965);
+        g.restore();
+      }
       const n = Math.ceil(dt * (up < 1 ? 620 : 250));
       for (let i = 0; i < n; i++) {
         const p = points[Math.floor(Math.random() * points.length)];
@@ -214,45 +221,66 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
 }
 
 /** The overlay goes: its number flies into `to` (today's flame, the challenge button), which jumps as it lands. */
-export function flyOut(canvas: HTMLCanvasElement, to: Element | null | undefined, done: () => void): void {
-  const box = canvas.parentElement as HTMLElement;
+export function flyOut(canvas: HTMLCanvasElement, count: number, to: Element | null | undefined, done: () => void): void {
+  const box = canvas.parentElement;
+  if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
   box.classList.add('leaving');
+
+  const rect = canvas.getBoundingClientRect();
+  const originX = rect.left + rect.width / 2;
+  const originY = rect.top + rect.height * 0.44;
   const r = to?.getBoundingClientRect();
-  const dx = r ? r.left + r.width / 2 - innerWidth / 2 : 0;
-  const dy = r ? r.top + r.height / 2 - innerHeight * 0.44 : -innerHeight * 0.2;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) { done(); return; }
-  const embers = document.createElement('div');
-  embers.className = 'streak-exit-embers';
-  embers.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 18; i++) {
-    const ember = document.createElement('i');
-    const angle = i * Math.PI * 2 / 18;
-    const distance = 65 + (i * 31) % 125;
-    ember.style.setProperty('--x', `${Math.cos(angle) * distance}px`);
-    ember.style.setProperty('--y', `${Math.sin(angle) * distance}px`);
-    ember.style.setProperty('--delay', `${(i % 4) * 28}ms`);
-    embers.append(ember);
-  }
-  box.append(embers);
-  canvas.style.transformOrigin = '50% 44%';
-  canvas.animate(
-    [
-      { transform: 'none', opacity: 1 },
-      { transform: 'scale(0.86)', opacity: 1, offset: 0.14 },
-      { transform: 'scale(1.36)', opacity: 1, offset: 0.37 },
-      { transform: `translate(${dx * 0.3}px, ${dy * 0.28 - 60}px) scale(0.52)`, opacity: 1, offset: 0.68 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${r ? 0.14 : 0.8})`, opacity: r ? 1 : 0 },
-    ],
-    { duration: 1000, easing: 'ease-out', fill: 'forwards' },
-  );
-  sfx.play('firework');
-  setTimeout(() => sfx.play('whoosh'), 300);
-  setTimeout(() => {
-    to?.animate([{ transform: 'none' }, { transform: 'scale(1.55)', filter: 'brightness(1.9)' }, { transform: 'scale(0.92)' }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
-    sfx.play('powerOn');
-    done();
-  }, 1000);
+  const dx = r ? r.left + r.width / 2 - originX : 0;
+  const dy = r ? r.top + r.height / 2 - originY : -rect.height * 0.24;
+
+  // Give the number its own canvas. The full-screen fire and ambient glow fade in place.
+  const digit = document.createElement('canvas');
+  const g = digit.getContext('2d');
+  if (!g) { done(); return; }
+  const size = numberSize(rect.width, rect.height, count);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.ceil(size * (0.8 * String(count).length + 0.25));
+  const h = Math.ceil(size * 1.2);
+  digit.width = w * dpr;
+  digit.height = h * dpr;
+  digit.className = 'streak-flying-digit';
+  digit.style.width = `${w}px`;
+  digit.style.height = `${h}px`;
+  digit.setAttribute('aria-hidden', 'true');
+  const [hot, mid, cool] = fireOf(count);
+  g.scale(dpr, dpr);
+  const fill = g.createLinearGradient(0, h / 2 - size * 0.4, 0, h / 2 + size * 0.4);
+  fill.addColorStop(0, mid);
+  fill.addColorStop(1, hot);
+  drawNumber(g, String(count), w / 2, h / 2, cool, 10, size);
+  drawNumber(g, String(count), w / 2, h / 2 + size * 0.012, fill, 0, size * 0.965);
+  box.append(digit);
+  canvas.classList.add('releasing');
+  canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
+
+  const transform = (x: number, y: number, scale: number) => `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(${scale})`;
+  const charge = digit.animate([
+    { transform: transform(0, 0, 1) },
+    { transform: transform(0, -10, 1.12) },
+  ], { duration: 220, easing: 'cubic-bezier(.2,.75,.22,1)', fill: 'forwards' });
+  sfx.play('ignite', { vol: 0.6 });
+  charge.onfinish = () => {
+    if (!digit.isConnected) return;
+    const frames = Array.from({ length: 31 }, (_, i) => {
+      const t = i / 30;
+      const p = t * t * (3 - 2 * t);
+      const scale = 1.12 + ((r ? 0.14 : 0.64) - 1.12) * p;
+      return { transform: transform(dx * p, dy * p - 10 * (1 - p) - 63 * Math.sin(Math.PI * p), scale), opacity: r ? 1 : 1 - p };
+    });
+    const flight = digit.animate(frames, { duration: 880, fill: 'forwards' });
+    sfx.play('whoosh');
+    flight.onfinish = () => {
+      if (!digit.isConnected) return;
+      to?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', filter: 'brightness(1.6)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 400, easing: 'ease-out' });
+      sfx.play('powerOn');
+      done();
+    };
+  };
 }
 
 export function StreakFire() {
@@ -278,9 +306,9 @@ export function StreakFire() {
   }, [on]);
   const close = () => {
     // (not by the tap that was meant for something under it)
-    if (Date.now() - since.current < 900 || gone.current) return;
+    if (Date.now() - since.current < RISE[1] * 1000 || gone.current) return;
     gone.current = true;
-    if (ref.current) flyOut(ref.current, [...document.querySelectorAll('.week-row .on')].pop(), () => session.streakUp.set(null));
+    if (ref.current) flyOut(ref.current, up?.to ?? 1, [...document.querySelectorAll('.week-row .on')].pop(), () => session.streakUp.set(null));
     else session.streakUp.set(null);
   };
   useEffect(() => {

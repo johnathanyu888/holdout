@@ -7,6 +7,7 @@ import { SCENES } from './demo/nightGen';
 import { type Tile, edgeDistance, inLawn } from './grid';
 import { createSim, step } from './sim';
 import { type Contraption, type PlacedPart, type Rot, emptyContraption } from './types/build';
+import type { BossEdit, BossTile } from './types/api';
 import type { DayConfig } from './types/day';
 
 /** Nights a week: it's built on all but the last, and that's when the boss comes. */
@@ -14,6 +15,8 @@ export const WEEK_NIGHTS = 7;
 export const weekOf = (night: number): number => Math.floor((Math.max(1, night) - 1) / WEEK_NIGHTS) + 1;
 export const raidNight = (week: number): number => week * WEEK_NIGHTS;
 export const isRaidNight = (night: number): boolean => night % WEEK_NIGHTS === 0;
+
+export const bossSeenKey = (week: number): string => `boss-intro:${week}`;
 
 const NAMES = ['The Colossus', 'The Gravedigger', 'Old Ironhide', 'The Landslide'] as const;
 export const bossName = (week: number): string => NAMES[(week - 1) % NAMES.length] as string;
@@ -35,6 +38,7 @@ const LIST: readonly [type: string, level: number][] = [
   ['mortar', 4],
   ['wrecking_ball', 5],
 ];
+export const BOSS_PARTS = [...LIST.map(([type]) => type), 'wall'];
 export const isBossPart = (type: string): boolean => type === 'wall' || LIST.some(([t]) => t === type);
 /** Whether a player of this level has it. */
 export const bossPartOpen = (type: string, level: number, unlocked?: readonly string[]): boolean =>
@@ -58,12 +62,27 @@ export function bossSpot(parts: readonly BossPart[], x: number, y: number, type:
 
 /** The most that putting more into one counts for. */
 export const DEEP = 12;
+export const bossLevelLimit = (type: string): number => type === 'wall' ? 2 : DEEP;
+/** Validate a single-tile edit against the tile the admin saw. */
+export function bossEditTile(raw: unknown, week: number, current: BossTile | undefined, admin: string): { ok: true; tile: BossTile | null } | { ok: false; reason: string } {
+  const edit = raw as Partial<BossEdit> | null;
+  if (!edit || edit.week !== week) return { ok: false, reason: 'Reload this week’s build.' };
+  const { x, y, before, part } = edit;
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isInteger(x) || !Number.isInteger(y) || !bossSpot([], x, y, 'wall'))
+    return { ok: false, reason: 'Choose a build tile.' };
+  if (before?.type !== current?.type || before?.n !== current?.n) return { ok: false, reason: 'Tile changed. Reload and try again.' };
+  if (part === null) return { ok: true, tile: null };
+  if (!part || !isBossPart(part.type) || !Number.isInteger(part.n) || part.n < 1 || part.n > bossLevelLimit(part.type))
+    return { ok: false, reason: 'Choose a valid part and level.' };
+  return { ok: true, tile: { x, y, type: part.type, n: part.n, by: current?.type === part.type ? current.by : admin } };
+}
+
 /** How much harder a part hits for each one put into it after the first (the sim's boost). */
 export const BOSS_BOOST = 0.18;
 
 /** Whether putting another into this one still makes it better. */
 export function bossBoostable(p: BossPart): boolean {
-  return p.type === 'wall' ? p.n < 2 : p.n < DEEP;
+  return p.n < bossLevelLimit(p.type);
 }
 
 /** What boosting it does, in a line (it's at strength n now). */

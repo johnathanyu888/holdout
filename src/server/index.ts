@@ -13,7 +13,7 @@ import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
-import { boss, claimBoss, claimTestBoss, giveBoss } from './boss';
+import { boss, claimBoss, claimTestBoss, giveBoss, editBoss, markBossSeen } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { completeTutorial } from './nights';
 import { isTestingAdmin } from '../shared/admin';
@@ -37,6 +37,20 @@ async function player(): Promise<Player | null> {
 }
 
 const api = new Hono();
+
+api.post('/admin/boss/edit', async (c) => {
+  const who = await player();
+  if (!who || !isTestingAdmin(who.name)) return c.json({ ok: false, reason: 'Access denied.' }, 403);
+  const result = await editBoss(db, who, await c.req.json().catch(() => null), Date.now());
+  return c.json(result, result.ok ? 200 : 400);
+});
+
+api.post('/boss/seen', async (c) => {
+  if (!context.userId) return c.json({ ok: false }, 401);
+  const body = await c.req.json().catch(() => null);
+  const ok = await markBossSeen(db, context.userId, Date.now(), body?.week);
+  return c.json({ ok }, ok ? 200 : 409);
+});
 
 api.post('/admin/boss/claim', async (c) => {
   const who = await player();

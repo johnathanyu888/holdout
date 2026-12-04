@@ -1,3 +1,4 @@
+import { bossSeenKey, weekOf } from '../shared/boss';
 import { isAdminAction, isTestingAdmin } from '../shared/admin';
 import { nightNumber } from '../shared/demo/days';
 import { BADGES, badgesOf } from '../shared/badges';
@@ -14,6 +15,7 @@ export async function testAccount(db: Store, who: Player | null, action: unknown
 async function changeAccount(db: Store, id: string, action: unknown, now: number): Promise<AdminResponse> {
   if (!isAdminAction(action)) return { ok: false, reason: 'Unknown control.' };
   const key = userKey(id), night = nightNumber(now);
+  if (action === 'skip-tutorial' && await db.hGet(key, 'tutorial') !== '1') await db.hSet(key, { tutorial: 'skip' });
   if (action === 'reset-tutorial') await db.hSet(key, { tutorial: 'reset' });
   if (action === 'unlock-parts') {
     await db.hSet(key, { got: String(ALL_FOUND), bit: '0', seen: String(ALL_FOUND * 100) });
@@ -62,6 +64,7 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
           !Object.entries(edit.partProgress).every(([type, amount]) => PART_ORDER.includes(type) && valid(amount, 100)))) ||
         (edit.badges !== undefined && (!edit.badges || typeof edit.badges !== 'object' ||
           !Object.entries(edit.badges).every(([badge, value]) => BADGES.some(b => b.id === badge) && typeof value === 'boolean'))) ||
+        (edit.bossSeen !== undefined && typeof edit.bossSeen !== 'boolean') ||
         (edit.tonightWon !== undefined && typeof edit.tonightWon !== 'boolean') ||
         [edit.duelsWon, edit.duelStreak, edit.duelBest].some(n => n !== undefined && !valid(n, 1_000_000))) {
       return { ok: false, reason: 'Enter valid whole numbers.' };
@@ -90,6 +93,7 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
       last: String(edit.streak ? Math.max(nightNumber(now) - 1, Number(current.last ?? 0)) : 0),
       got: String(parts.got), bit: String(parts.bit), seen: String(partsChanged ? foundAt(parts) : Math.min(foundAt(parts), Number(current.seen ?? 0))),
       adminRevision: String(now),
+      ...(edit.bossSeen === undefined ? {} : { [bossSeenKey(weekOf(night))]: edit.bossSeen ? '1' : '0' }),
       ...(parts.parts ? { parts: JSON.stringify(parts.parts) } : {}),
       ...(edit.badges ? { badges: JSON.stringify(edit.badges) } : {}),
       ...(edit.duelsWon !== undefined ? { dw: String(edit.duelsWon) } : {}),
@@ -105,7 +109,7 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
   const [data, player] = await Promise.all([db.hGetAll(userKey(target.id)), profile(db, target.name, now)]);
   return { ok: true, username: target.name, progress: {
     stars: me.stars, wins: me.wins, streak: me.streak, parts: foundAt(me),
-    partProgress: partProgress(me), badges: data.badges ? JSON.parse(data.badges) : {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: me.tutorialDone === true, tonightWon: me.won,
+    partProgress: partProgress(me), badges: data.badges ? JSON.parse(data.badges) : {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: me.tutorialDone === true, tutorialSkipped: me.tutorialSkipped === true, bossSeen: data[bossSeenKey(weekOf(nightNumber(now)))] === '1', tonightWon: me.won,
     duelsWon: Number(data.dw ?? 0), duelStreak: Number(data.ds ?? 0), duelBest: Math.max(Number(data.ds ?? 0), Number(data.dbest ?? 0)),
   } };
 }

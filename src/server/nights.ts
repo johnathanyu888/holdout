@@ -13,6 +13,14 @@ import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, Save
 /** The part of Redis this uses. */
 export interface Store {
   get(key: string): Promise<string | undefined>;
+  watch?(key: string): Promise<{
+    multi(): Promise<void>;
+    hSet(key: string, values: Record<string, string>): Promise<unknown>;
+    hDel(key: string, fields: string[]): Promise<unknown>;
+    exec(): Promise<unknown[]>;
+    discard(): Promise<void>;
+    unwatch(): Promise<unknown>;
+  }>;
   set(key: string, value: string, o?: { expiration?: Date }): Promise<unknown>;
   del(...keys: string[]): Promise<void>;
   incrBy(key: string, n: number): Promise<number>;
@@ -117,6 +125,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     tried: first !== undefined,
     fresh: u.played === undefined,
     tutorialDone: u.tutorial === '1',
+    tutorialSkipped: u.tutorial === 'skip',
     tutorialPending: u.tutorial === 'reset',
     won: u[`w${night}`] !== undefined,
     wins: Number(u.wins ?? 0),

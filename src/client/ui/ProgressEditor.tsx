@@ -69,7 +69,7 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
       <button type="submit">Load player</button>
     </form>
     {progress && <form onSubmit={event => { event.preventDefault(); void change('save'); }}>
-      <p>u/{loaded} / Tutorial {progress.tutorialDone ? 'complete' : 'incomplete'}</p>
+      <p>u/{loaded} / Tutorial {progress.tutorialDone ? 'complete' : progress.tutorialSkipped ? 'skipped' : 'incomplete'}</p>
       <div class="admin-grid">
         {fields.map(({ key, label, max }) => <label key={key}>{label}
           <input type="number" inputMode="numeric" required min="0" max={max} value={progress[key]}
@@ -77,6 +77,8 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
         </label>)}
         <label><input type="checkbox" checked={progress.tonightWon ?? false}
           onChange={event => setProgress({ ...progress, tonightWon: event.currentTarget.checked })} /> Won tonight</label>
+        <label><input type="checkbox" checked={progress.bossSeen ?? false}
+          onChange={event => setProgress({ ...progress, bossSeen: event.currentTarget.checked })} /> Viewed weekly boss</label>
       </div>
       <fieldset><legend>Parts</legend><div class="admin-grid">
         <label>Part<select value={part} onChange={event => setPart(event.currentTarget.value)}>

@@ -126,4 +126,4 @@ export const tutorialKey = (name: string | null | undefined): string => `tutoria
 
 /** Account progress takes priority over this browser's played flag. */
 export const needsPractice = (me: Standing | null, played: unknown, done: unknown): boolean =>
-  me?.tutorialPending === true || (me ? me.fresh : played === null) && !me?.tutorialDone && done !== true;
+  me?.tutorialPending === true || (me ? me.fresh : played === null) && !me?.tutorialDone && !me?.tutorialSkipped && done !== true;

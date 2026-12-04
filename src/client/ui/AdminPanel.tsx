@@ -9,6 +9,7 @@ import { useObs } from '../core/observable';
 import { tutorialKey } from '../core/practice';
 import { session, toast } from '../core/session';
 import { IconClose } from './icons';
+import { BossFieldEditor } from './Boss';
 import { ProgressEditor } from './ProgressEditor';
 
 /** The server grants this panel only to u/sacred_fight. Mock mode enables local QA. */
@@ -25,6 +26,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
   const ranked = useObs(session.rankedRerun);
   const queued = useObs(session.bossQueued);
   const held = useObs(session.testClockHeld);
+  const [editingBoss, setEditingBoss] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<AdminAction | null>(null);
   useEffect(() => { if (session.canTest) session.clock.hold(open || held); }, [open, held]);
@@ -119,6 +121,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
         <fieldset disabled={busy}><legend>Onboarding</legend><div class="admin-grid">
           <button onClick={() => restart(true)}>Replay tutorial</button>
           <button onClick={() => void change('reset-tutorial')}>Reset tutorial</button>
+          <button onClick={() => void change('skip-tutorial')}>Skip tutorial</button>
           <button onClick={() => restart(false)}>Restart tonight</button>
           <button aria-pressed={ranked} onClick={() => {
             session.rankedRerun.set(!ranked);
@@ -133,6 +136,10 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
           {confirm && <button onClick={() => setConfirm(null)}>Cancel</button>}
         </div><small>{confirm ? 'Clears your stars, unlocks, streak and tutorial.' : 'These controls affect only your account.'}</small></fieldset>
         <ProgressEditor disabled={busy} />
+        <fieldset disabled={busy}><legend>Weekly boss</legend>
+          <button aria-expanded={editingBoss} onClick={() => setEditingBoss(!editingBoss)}>{editingBoss ? 'Close build editor' : 'Edit weekly build'}</button>
+          {editingBoss && <BossFieldEditor />}
+        </fieldset>
         <fieldset disabled={busy}><legend>Build</legend><div class="admin-grid">
           {winningBuild}
           <button disabled={!build} onClick={() => { close(); session.actions.restart(true); }}>Restart build</button>

@@ -48,7 +48,7 @@ function showNews(p: PostInfo): void {
     if (r.best) box.append(el('p', 'news-line', `Build of the Day: u/${r.best.by}, ${r.best.size} pieces`));
   }
   (document.getElementById('tonight') as HTMLElement).textContent = `Night ${r.night}: ${r.name}, ${nightDate(r.night)}`;
-  (document.querySelector('.pitch') as HTMLElement).textContent = `Same map and zombie types. Kits vary.`;
+  document.querySelector('.pitch')?.remove();
   play.textContent = 'Play tonight';
   if (r.best) {
     const watch = document.getElementById('watch') as HTMLButtonElement;

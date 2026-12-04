@@ -4,10 +4,10 @@
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { unlockedParts } from '@shared/unlocks';
-import { BOSS_HOUSE, bossBoostable, bossHp, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
+import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { hasPartDef, partDef } from '@shared/sim';
-import type { BossTile } from '@shared/types/api';
+import type { Boss, BossTile } from '@shared/types/api';
 import { local } from '../core/api';
 import { sfx } from '../core/audio';
 import { useObs } from '../core/observable';
@@ -29,9 +29,10 @@ function pic(src: string): HTMLImageElement {
 }
 
 /** Asks how the week's build is coming on. */
-export async function loadBoss(): Promise<void> {
+export async function loadBoss(): Promise<Boss | null> {
   const b = await session.api.boss();
-  if (b) session.boss.set(b);
+  if (b?.ok) session.boss.set(b);
+  return b?.ok ? b : null;
 }
 
 /** Whether there's something for the player to do about it: a part to add, or a raid to see. */
@@ -217,6 +218,68 @@ function BossIntro(p: { name: string; when: string; hp: number; continueButton: 
   );
 }
 
+/** The same field and part levels the community sees, editable one tile at a time. */
+export function BossFieldEditor() {
+  const field = useObs(session.boss);
+  const [at, setAt] = useState({ x: 1, y: 1 });
+  const [type, setType] = useState('saw_blade');
+  const [n, setN] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    let active = true;
+    void loadBoss().then(loaded => {
+      if (!active) return;
+      if (!loaded) return setStatus('Could not load the boss.');
+      const part = loaded.parts.find(p => p.x === 1 && p.y === 1);
+      if (part) { setType(part.type); setN(Math.min(part.n, bossLevelLimit(part.type))); }
+    }).catch(() => { if (active) setStatus('Could not load the boss.'); });
+    return () => { active = false; };
+  }, []);
+  const current = field?.parts.find(p => p.x === at.x && p.y === at.y);
+  const choose = (tile: { x: number; y: number }) => {
+    const part = field?.parts.find(p => p.x === tile.x && p.y === tile.y);
+    setAt(tile);
+    setType(part?.type ?? 'saw_blade');
+    setN(Math.min(part?.n ?? 1, bossLevelLimit(part?.type ?? 'saw_blade')));
+    setStatus('');
+  };
+  const save = async (remove: boolean) => {
+    if (!field || busy || !bossSpot([], at.x, at.y, type)) return;
+    setBusy(true);
+    try {
+      const result = await session.api.editBoss({ week: field.week, ...at,
+        before: current ? { type: current.type, n: current.n } : null, part: remove ? null : { type, n } });
+      if (!result.ok || !result.boss) {
+        await loadBoss();
+        throw new Error(result.reason ?? 'Could not save the tile.');
+      }
+      session.boss.set(result.boss);
+      setStatus(remove ? 'Part removed.' : 'Tile saved.');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not save the tile.');
+    } finally { setBusy(false); }
+  };
+  return <fieldset disabled={busy}><legend>Weekly boss build</legend>
+    {field && <>
+      <Field parts={field.parts} at={at} offer={null} onTap={tile => { if (!busy) choose(tile); }} />
+      <div class="admin-grid">
+        <label>Column<input type="number" min="1" max={GRID - 2} value={at.x} onInput={e => choose({ ...at, x: e.currentTarget.valueAsNumber })} /></label>
+        <label>Row<input type="number" min="1" max={GRID - 2} value={at.y} onInput={e => choose({ ...at, y: e.currentTarget.valueAsNumber })} /></label>
+        <label>Part<select value={type} onChange={e => {
+          const next = e.currentTarget.value;
+          setType(next);
+          setN(Math.min(n, bossLevelLimit(next)));
+        }}>{BOSS_PARTS.map(type => <option key={type} value={type}>{label(type)}</option>)}</select></label>
+        <label>Level<input type="number" min="1" max={bossLevelLimit(type)} value={n} onInput={e => setN(e.currentTarget.valueAsNumber)} /></label>
+        <button disabled={!bossSpot([], at.x, at.y, type) || !Number.isInteger(n) || n < 1 || n > bossLevelLimit(type)} onClick={() => void save(false)}>{current ? 'Save tile' : 'Place part'}</button>
+        <button disabled={!current} onClick={() => void save(true)}>Remove part</button>
+      </div>
+    </>}
+    <small role="status">{status || (field ? 'Shared build' : 'Loading…')}</small>
+  </fieldset>;
+}
+
 /** The big build. */
 export function BossBuild() {
   const b = useObs(session.boss);
@@ -228,9 +291,15 @@ export function BossBuild() {
   const introContinue = useRef<HTMLButtonElement>(null);
   // (the first time it's opened in a week, it comes in)
   const [intro, setIntro] = useState<boolean | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const close = () => session.bossOpen.set(false);
   useEffect(() => {
-    void loadBoss();
+    let active = true;
+    void loadBoss().then(got => {
+      if (!active) return;
+      if (got) setLoaded(true);
+      else { toast('Could not load the boss.'); close(); }
+    }).catch(() => { if (active) { toast('Could not load the boss.'); close(); } });
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.key === 'Escape') close();
@@ -240,15 +309,18 @@ export function BossBuild() {
       }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => { active = false; window.removeEventListener('keydown', onKey, true); };
   }, []);
   useEffect(() => {
-    if (!b || intro !== null) return;
-    const key = `boss-intro:${b.week}`;
-    const seen = local.load<boolean>(key) === true;
+    if (!b || !loaded || intro !== null) return;
+    const key = bossSeenKey(b.week);
+    const seen = b.seen ?? (local.load<boolean>(key) === true);
     setIntro(!seen && !isRaidNight(b.night));
-  }, [b?.week]);
-  if (!b) return null;
+    local.save(key, true);
+    if (b.seen !== true && session.init?.userName)
+      void session.api.markBossSeen(b.week).catch(() => {});
+  }, [b, loaded, intro]);
+  if (!b || !loaded) return null;
   const come = isRaidNight(b.night);
   // (on the night, it's the raid that's shown)
   const parts = come && b.raid ? b.raid.parts : b.parts;
@@ -304,10 +376,7 @@ export function BossBuild() {
             hp={bossHp(b.parts)}
             continueButton={introContinue}
             shake={(x, y) => card.current && (card.current.style.transform = x || y ? `translate(${x}px, ${y}px)` : '')}
-            onDone={() => {
-              local.save(`boss-intro:${b.week}`, true);
-              setIntro(false);
-            }}
+            onDone={() => setIntro(false)}
           />
         )}
         <div class="boss-body">

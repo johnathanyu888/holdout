@@ -272,9 +272,9 @@ export function DuelWon() {
     };
   }, [on]);
   const close = () => {
-    if (Date.now() - since.current < 900 || gone.current) return;
+    if (Date.now() - since.current < 3450 || gone.current) return;
     gone.current = true;
-    if (ref.current) flyOut(ref.current, document.querySelector('.bf-round.duel'), () => session.duelUp.set(null));
+    if (ref.current) flyOut(ref.current, up?.to ?? 1, document.querySelector('.bf-round.duel'), () => session.duelUp.set(null));
     else session.duelUp.set(null);
   };
   useEffect(() => {

@@ -58,7 +58,7 @@ export class BootScene extends Phaser.Scene {
       session.me.set(session.init?.me ?? null);
       session.bossQueued.set(session.canTest && local.load('weekly-boss-queued') === true);
       // A previous offline completion still counts here; retry saving it to the account.
-      if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone && !session.me.value.tutorialPending)
+      if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone && !session.me.value.tutorialSkipped && !session.me.value.tutorialPending)
         void session.api.completeTutorial().catch(error => console.warn('Syncing tutorial completion failed', error));
       // (the dev server takes ?fresh to be new again)
       session.rookie = session.mode === 'demo' && (session.me.value ? session.me.value.fresh : local.load('played') === null);

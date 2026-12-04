@@ -17,7 +17,7 @@ import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { badgesOf } from '@shared/badges';
 import { bossOutcome } from '@shared/boss';
-import { boss, claimBoss, claimTestBoss, giveBoss } from '../src/server/boss';
+import { boss, claimBoss, claimTestBoss, editBoss, giveBoss, markBossSeen } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { completeTutorial } from '../src/server/nights';
@@ -738,4 +738,43 @@ it('caps stars at one when the defense would lose without its abilities', () => 
   const won = { outcome: 'won' as const, size: 0 };
   expect(starsForRun(runWithHelp, won)).toBe(1);
   expect(starsForRun({ ...runWithHelp, v: 7 }, won)).toBe(3);
+});
+
+it('lets the admin skip the tutorial without marking it completed', async () => {
+  const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' };
+  expect(await testAccount(db, admin, 'skip-tutorial', at(4))).toMatchObject({
+    ok: true, me: { fresh: true, tutorialDone: false, tutorialSkipped: true, tutorialPending: false },
+  });
+  expect(await testAccount(db, admin, 'reset-tutorial', at(4))).toMatchObject({
+    ok: true, me: { tutorialSkipped: false, tutorialPending: true },
+  });
+  await completeTutorial(db, admin.id);
+  expect(await testAccount(db, admin, 'skip-tutorial', at(4))).toMatchObject({
+    ok: true, me: { tutorialDone: true, tutorialSkipped: false },
+  });
+});
+
+it('lets only the admin place, level and remove weekly boss parts', async () => {
+  const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' }, other = { id: 'other', name: 'ordinary' }, now = at(4);
+  const edit = { week: 1, x: 4, y: 5, before: null, part: { type: 'mortar', n: 3 } };
+  expect(await editBoss(db, other, edit, now)).toMatchObject({ ok: false });
+  expect(await editBoss(db, admin, { ...edit, week: 2 }, now)).toMatchObject({ ok: false });
+  expect(await editBoss(db, admin, edit, now)).toMatchObject({ ok: true, boss: { parts: [{ x: 4, y: 5, type: 'mortar', n: 3 }], players: 0 } });
+  expect(await editBoss(db, admin, edit, now)).toMatchObject({ ok: false });
+  const change = { ...edit, before: edit.part };
+  expect(await editBoss(db, admin, { ...change, part: { type: 'wall', n: 3 } }, now)).toMatchObject({ ok: false });
+  expect(await editBoss(db, admin, { ...change, part: { type: 'mortar', n: 7 } }, now)).toMatchObject({ ok: true, boss: { parts: [{ n: 7 }] } });
+  expect(await editBoss(db, admin, { ...edit, before: { type: 'mortar', n: 7 }, part: null }, now)).toMatchObject({ ok: true, boss: { parts: [] } });
+});
+
+it('tracks weekly boss page views and lets the admin reset the current week', async () => {
+  const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' }, other = { id: 'other', name: 'ordinary' }, now = at(4);
+  expect(await markBossSeen(db, other.id, now, 2)).toBe(false);
+  expect(await markBossSeen(db, other.id, now, 1)).toBe(true);
+  const loaded = await playerProgress(db, admin, other, 'load', null, now);
+  expect(loaded).toMatchObject({ ok: true, progress: { bossSeen: true } });
+  if (!loaded.ok) throw Error(loaded.reason);
+  expect(await playerProgress(db, admin, other, 'save', { ...loaded.progress, bossSeen: false }, now)).toMatchObject({ ok: true, progress: { bossSeen: false } });
+  expect(await boss(db, other, now)).toMatchObject({ seen: false });
+  expect((await boss(db, other, at(8))).seen).toBeUndefined();
 });
