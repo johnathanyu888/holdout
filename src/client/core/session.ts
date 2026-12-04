@@ -405,7 +405,7 @@ function createSession() {
     },
     /** The boss's raid, ready to be watched. */
     loadBoss(r: BossRaid): void {
-      this.loadNight(this.tonight, bossDay(r.week, r.parts), true);
+      this.loadNight(this.tonight, bossDay(r.week, r.parts, r.variant), true);
       store.load(bossBuild(r.parts));
       const build = bossBuild(r.parts);
       this.watching.set({ id: 'boss', by: 'Everyone', run: { ...this.runOf([]), build }, result: { outcome: r.outcome, killed: 0, spawned: 0, seconds: 0, size: 0, breach: null } });
@@ -419,6 +419,7 @@ function createSession() {
     night,
     /** Tonight's real number, whatever night is being tried. */
     tonight: night,
+    calendarTonight: night,
     /** A night picked in the demo's "Try another night" (not tonight's own). */
     trial: false,
     /** The challenge is being tried by improving the build itself. */

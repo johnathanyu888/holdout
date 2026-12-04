@@ -21,10 +21,10 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
   const [loaded, setLoaded] = useState('');
   const [progress, setProgress] = useState<ProgressEdit | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<'reset' | 'reset-night' | null>(null);
   const [part, setPart] = useState(PART_ORDER[0] ?? '');
   const [status, setStatus] = useState('');
-  const change = async (action: 'load' | 'save' | 'reset') => {
+  const change = async (action: 'load' | 'save' | 'reset' | 'reset-night') => {
     if (busy || (action === 'load' ? !username.trim() : !loaded)) return;
     setBusy(true);
     setStatus('');
@@ -38,11 +38,15 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
           local.save(tutorialKey(result.username), false);
           local.save('played', null);
         }
+        if ((result.progress.assignedNight ?? session.calendarTonight) !== session.tonight || action === 'reset-night') {
+          location.reload();
+          return;
+        }
         session.init = await session.api.init();
         session.me.set(session.init.me ?? null);
       }
-      setConfirm(false);
-      if (action !== 'load') setStatus(action === 'reset' ? 'Progress reset.' : 'Changes saved.');
+      setConfirm(null);
+      if (action !== 'load') setStatus(action === 'reset' ? 'Progress reset.' : action === 'reset-night' ? 'Night reset.' : 'Changes saved.');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Request failed.');
     } finally {
@@ -63,7 +67,7 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
         setUsername(event.currentTarget.value);
         setLoaded('');
         setProgress(null);
-        setConfirm(false);
+        setConfirm(null);
         setStatus('');
       }} />
       <button type="submit">Load player</button>
@@ -71,6 +75,8 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
     {progress && <form onSubmit={event => { event.preventDefault(); void change('save'); }}>
       <p>u/{loaded} / Tutorial {progress.tutorialDone ? 'complete' : progress.tutorialSkipped ? 'skipped' : 'incomplete'}</p>
       <div class="admin-grid">
+        <label>Assigned night<input type="number" inputMode="numeric" min="1" max="100000" placeholder={`Daily night ${progress.activeNight ?? session.calendarTonight}`}
+          value={progress.assignedNight ?? ''} onInput={event => setProgress({ ...progress, assignedNight: event.currentTarget.valueAsNumber || null })} /></label>
         {fields.map(({ key, label, max }) => <label key={key}>{label}
           <input type="number" inputMode="numeric" required min="0" max={max} value={progress[key]}
             onInput={event => setProgress({ ...progress, [key]: event.currentTarget.valueAsNumber })} />
@@ -107,11 +113,12 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
       </div></fieldset>
       <div class="admin-grid">
         <button type="submit">Save progress</button>
-        <button type="button" class="admin-reset" onClick={() => setConfirm(true)}>Reset to zero</button>
+        <button type="button" class="admin-reset" onClick={() => setConfirm('reset')}>Reset to zero</button>
+        <button type="button" onClick={() => setConfirm('reset-night')}>Reset active night</button>
       </div>
-      {confirm && <><p>Reset progress for u/{loaded}?</p><div class="admin-grid">
-        <button type="button" class="admin-reset" onClick={() => void change('reset')}>Confirm reset</button>
-        <button type="button" onClick={() => setConfirm(false)}>Cancel</button>
+      {confirm && <><p>{confirm === 'reset' ? 'Reset all progress' : 'Reset the active night'} for u/{loaded}?</p><div class="admin-grid">
+        <button type="button" class="admin-reset" onClick={() => void change(confirm)}>Confirm reset</button>
+        <button type="button" onClick={() => setConfirm(null)}>Cancel</button>
       </div></>}
     </form>}
     {status && <p role="status">{status}</p>}

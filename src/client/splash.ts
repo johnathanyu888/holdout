@@ -4,11 +4,38 @@
 
 import { context, requestExpandedMode } from '@devvit/web/client';
 import { dayForNight, nightDate, nightNumber } from '@shared/demo/days';
+import { zombiesAt } from '@shared/unlocks';
 import { num } from '@shared/report';
 import type { InitResponse, PostInfo } from '@shared/types/api';
 
 const night = nightNumber(Date.now());
-(document.getElementById('tonight') as HTMLParagraphElement).textContent = `Night ${night}: ${dayForNight(night).mutationName}`;
+const title = document.getElementById('tonight')!;
+const wave = document.getElementById('wave')!;
+const terrain = document.getElementById('terrain')!;
+const roster = document.getElementById('roster')!;
+
+function showWave(number: number, variant = 0, level = 0): void {
+  const day = dayForNight(number, variant);
+  const groups = zombiesAt(day.spawns.zombies, level);
+  terrain.style.backgroundImage = `url(./assets/${day.scene ?? 'meadow'}/map_1_1.webp)`;
+  title.textContent = day.mutationName;
+  roster.textContent = groups.map(g => g.type.charAt(0).toUpperCase() + g.type.slice(1)).join('  /  ');
+  const types = groups.flatMap(g => Array.from({ length: Math.min(g.count, 6) }, () => g.type));
+  const leaders = [...new Set(groups.map(g => g.type))];
+  const lead = leaders[leaders.length - 1];
+  if (lead) types.splice(types.lastIndexOf(lead), 1);
+  const sprites = [...types.slice(0, 7), ...(lead ? [lead] : [])];
+  wave.replaceChildren(...sprites.map((type, i) => {
+    const zombie = document.createElement('img');
+    zombie.className = 'wave-zombie';
+    zombie.alt = '';
+    zombie.src = `./assets/icons/${type}.svg`;
+    if (lead && i === sprites.length - 1) zombie.classList.add('wave-lead');
+    return zombie;
+  }));
+  wave.hidden = false;
+}
+showWave(night);
 
 const play = document.getElementById('play') as HTMLButtonElement;
 play.addEventListener('click', (e) => requestExpandedMode(e, 'game'));
@@ -47,8 +74,11 @@ function showNews(p: PostInfo): void {
     if (r.deadliest) box.append(el('p', 'news-line', `Deadliest zombie: the ${r.deadliest.type}`));
     if (r.best) box.append(el('p', 'news-line', `Build of the Day: u/${r.best.by}, ${r.best.size} pieces`));
   }
-  (document.getElementById('tonight') as HTMLElement).textContent = `Night ${r.night}: ${r.name}, ${nightDate(r.night)}`;
-  document.querySelector('.pitch')?.remove();
+  title.textContent = r.name;
+  title.title = `Night ${r.night}, ${nightDate(r.night)}`;
+  terrain.style.backgroundImage = `url(./assets/${dayForNight(r.night).scene ?? 'meadow'}/map_1_1.webp)`;
+  wave.hidden = true;
+  roster.hidden = true;
   play.textContent = 'Play tonight';
   if (r.best) {
     const watch = document.getElementById('watch') as HTMLButtonElement;
@@ -75,7 +105,7 @@ try {
     void fetch('/api/init')
       .then((r) => r.json())
       .then(({ me, variant }: InitResponse) => {
-        if (variant && !document.body.classList.contains('has-news')) (document.getElementById('tonight') as HTMLElement).textContent = `Night ${night}: ${dayForNight(night, variant).mutationName}`;
+        if (!document.body.classList.contains('has-news')) showWave(me?.assignedNight ?? night, variant, me?.level);
         if (me?.streak) hello.textContent = `u/${context.username}: ${me.streak} night streak, ${me.stars} ${me.stars === 1 ? 'star' : 'stars'}`;
       })
       .catch(() => {});
@@ -83,17 +113,3 @@ try {
 } catch {
   // no Devvit context
 }
-
-// The footage: plays muted as soon as it can (phones only autoplay muted video), rests
-// while the post isn't visible, and stays on its poster for anyone who prefers less motion.
-const trailer = document.getElementById('trailer') as HTMLVideoElement;
-const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const roll = () => {
-  if (still || document.hidden) return trailer.pause();
-  trailer.muted = true;
-  void trailer.play().catch(() => {
-    // autoplay blocked: the poster stays up
-  });
-};
-document.addEventListener('visibilitychange', roll);
-roll();

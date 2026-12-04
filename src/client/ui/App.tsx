@@ -89,7 +89,11 @@ export function App() {
       const cur = session.me.value;
       try {
         const me = await session.api.refreshStanding(cur?.adminRevision ?? '');
-        if (!disposed && me && session.me.value?.adminRevision === cur?.adminRevision) session.me.set(me);
+        if (!disposed && me && session.me.value?.adminRevision === cur?.adminRevision) {
+          if (session.mode === 'demo' && (me.assignedNight ?? session.calendarTonight) !== session.tonight) {
+            if (['briefing', 'result'].includes(session.phase.value) && !session.practice.value) location.reload();
+          } else session.me.set(me);
+        }
       } catch {
         // A temporary disconnect is retried on the next poll.
       } finally { pending = false; }
@@ -277,7 +281,7 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.tonight ? 'Tonight' : `NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.calendarTonight ? 'Tonight' : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
           {practiceOn ? 'Tutorial' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
@@ -2299,7 +2303,7 @@ function Won({ r }: { r: RaidResult }) {
         <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
         {practice ? starRow(3) : demo && !target && r.run && r.size !== undefined && starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))}
         {own && <NextStar />}
-        {own && !session.trial && r.run && (
+        {own && !session.trial && session.night === session.calendarTonight && r.run && (
           <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
             <IconPlay />
             Replay

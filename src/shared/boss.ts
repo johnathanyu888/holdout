@@ -116,12 +116,12 @@ export function bossBuild(parts: readonly BossPart[]): Contraption {
 /** How much it takes to bring down: more, the more there is against it. */
 export const bossHp = (parts: readonly BossPart[]): number => 350 + 27 * Math.min(400, parts.reduce((a, p) => a + p.n, 0));
 
-export function bossDay(week: number, parts: readonly BossPart[]): DayConfig {
+export function bossDay(week: number, parts: readonly BossPart[], variant = week): DayConfig {
   return {
     id: `boss-${week}`,
-    mutationName: bossName(week),
+    mutationName: bossName(variant),
     mutationBlurb: '',
-    scene: SCENES[(week + 2) % SCENES.length] as DayConfig['scene'],
+    scene: SCENES[(variant + 2) % SCENES.length] as DayConfig['scene'],
     grid: true,
     bossHp: bossHp(parts),
     inlet: { x: 0, y: 0 },
@@ -148,8 +148,8 @@ export function bossDay(week: number, parts: readonly BossPart[]): DayConfig {
 }
 
 /** Plays it: the same every time, for everyone. */
-export function bossOutcome(week: number, parts: readonly BossPart[]): 'won' | 'lost' {
-  const st = createSim(bossDay(week, parts), bossBuild(parts));
+export function bossOutcome(week: number, parts: readonly BossPart[], variant = week): 'won' | 'lost' {
+  const st = createSim(bossDay(week, parts, variant), bossBuild(parts));
   while (st.outcome === 'running') step(st);
   return st.outcome === 'won' ? 'won' : 'lost';
 }

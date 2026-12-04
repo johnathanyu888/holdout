@@ -7,17 +7,17 @@
     <link rel="stylesheet" href="./splash.css" />
   </head>
   <body>
-    <!-- a veteran city against the wave: real game footage (muted, looping; the poster shows if it can't play) -->
-    <video class="trailer" id="trailer" src="./splash-media/trailer.mp4" poster="./splash-media/poster.jpg" muted loop playsinline preload="auto" aria-hidden="true"></video>
+    <div class="terrain" id="terrain" aria-hidden="true"></div>
     <main class="splash">
       <header>
-        <p class="eyebrow" id="tonight">A daily zombie defense</p>
         <h1 class="logo"><img src="./holdout-logo.png" width="665" height="125" alt="Holdout" fetchpriority="high" /></h1>
+        <h2 class="night-title" id="tonight"></h2>
       </header>
+      <div id="wave" class="wave" aria-label="Tonight’s zombies"></div>
       <!-- last night's results, or its Build of the Day (the midnight posts) -->
       <section class="news" id="news" hidden></section>
       <footer>
-        <p class="pitch">Wire up traps, then hold the house until dawn.</p>
+        <p class="roster" id="roster"></p>
         <div class="ways">
           <button class="play" id="play" type="button">Play</button>
           <button class="play watch" id="watch" type="button" hidden>Watch build</button>

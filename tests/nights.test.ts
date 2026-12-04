@@ -17,7 +17,7 @@ import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { badgesOf } from '@shared/badges';
 import { bossOutcome } from '@shared/boss';
-import { boss, claimBoss, claimTestBoss, editBoss, giveBoss, markBossSeen } from '../src/server/boss';
+import { boss, claimBoss, claimTestBoss, editBoss, giveBoss, markBossSeen, startBoss } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { completeTutorial } from '../src/server/nights';
@@ -777,4 +777,35 @@ it('tracks weekly boss page views and lets the admin reset the current week', as
   expect(await playerProgress(db, admin, other, 'save', { ...loaded.progress, bossSeen: false }, now)).toMatchObject({ ok: true, progress: { bossSeen: false } });
   expect(await boss(db, other, now)).toMatchObject({ seen: false });
   expect((await boss(db, other, at(8))).seen).toBeUndefined();
+});
+
+it('archives a forced weekly raid, clears the new field, and restarts its timer with the same boss', async () => {
+  const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' }, other = { id: 'other', name: 'ordinary' }, now = at(5);
+  const tile = { week: 1, x: 4, y: 5, before: null, part: { type: 'mortar', n: 3 } };
+  await editBoss(db, admin, tile, now);
+  expect(await startBoss(db, other, 1, now)).toBeNull();
+  const first = await startBoss(db, admin, 1, now);
+  expect(first).toMatchObject({ week: 1, name: 'The Colossus', parts: [{ x: 4, y: 5, n: 3 }] });
+  expect(await boss(db, other, now)).toMatchObject({ week: 2, name: 'The Colossus', raidNight: 12, parts: [], players: 0, raid: { week: 1 } });
+  expect(await startBoss(db, admin, 1, now)).toEqual(first);
+  expect(await editBoss(db, admin, tile, now)).toMatchObject({ ok: false });
+  expect(await editBoss(db, admin, { ...tile, week: 2 }, now)).toMatchObject({ ok: true });
+  expect(await boss(db, other, at(13))).toMatchObject({ week: 3, name: 'The Colossus', raidNight: 19, parts: [], raid: { week: 2 } });
+});
+
+it('runs an assigned night as the player’s active wave without entering the nightly contest', async () => {
+  const db = fakeDb(), admin = { id: 'admin', name: 'sacred_fight' }, other = { id: 'other', name: 'ordinary' }, now = at(5);
+  const loaded = await playerProgress(db, admin, other, 'load', null, now);
+  if (!loaded.ok) throw Error(loaded.reason);
+  await playerProgress(db, admin, other, 'save', { ...loaded.progress, assignedNight: NIGHT, partProgress: undefined, parts: ALL_FOUND * 100 }, now);
+  expect(await standing(db, other.id, now)).toMatchObject({ assignedNight: NIGHT, won: false });
+  expect(await recordRun(db, other, { run: run(5, good), stage: 'end' }, now)).toBeNull();
+  expect(await recordRun(db, other, { run: run(NIGHT, good), stage: 'end' }, now)).toMatchObject({ ok: true, me: { assignedNight: NIGHT, won: true, wins: 1, streak: 0 } });
+  expect(await db.zScore(`board:${NIGHT}`, other.id)).toBeUndefined();
+  expect(await db.hGet(`first:${NIGHT}`, other.id)).toBeUndefined();
+  expect(await winOf(db, other.id, now, NIGHT)).toMatchObject({ night: NIGHT });
+  const current = await playerProgress(db, admin, other, 'load', null, now);
+  if (!current.ok) throw Error(current.reason);
+  await playerProgress(db, admin, other, 'save', { ...current.progress, assignedNight: null }, now);
+  expect(await standing(db, other.id, now)).toMatchObject({ won: false, wins: 1, streak: 0 });
 });

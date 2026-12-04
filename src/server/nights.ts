@@ -13,7 +13,7 @@ import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, Save
 /** The part of Redis this uses. */
 export interface Store {
   get(key: string): Promise<string | undefined>;
-  watch?(key: string): Promise<{
+  watch?(...keys: string[]): Promise<{
     multi(): Promise<void>;
     hSet(key: string, values: Record<string, string>): Promise<unknown>;
     hDel(key: string, fields: string[]): Promise<unknown>;
@@ -111,15 +111,26 @@ export async function openCrates(db: Store, userId: string, raw: unknown, now: n
   return { ...me, seen: n };
 }
 
+/** An administrator-assigned night is the player's active wave until cleared. */
+export const assignedNightOf = (u: Record<string, string>): number | undefined => Number(u.assignedNight) || undefined;
+export const privateFirstKey = (night: number) => `assigned:${firstKey(night)}`;
+
 export async function standing(db: Store, userId: string, now: number): Promise<Standing> {
-  const night = nightNumber(now);
-  const [u, first, playedToday] = await Promise.all([db.hGetAll(userKey(userId)), db.hGet(firstKey(night), userId), db.hGet(playedDayKey(night), userId)]);
+  const calendar = nightNumber(now);
+  const u = await db.hGetAll(userKey(userId));
+  const assignedNight = assignedNightOf(u);
+  const night = assignedNight ?? calendar;
+  const [first, playedToday] = await Promise.all([
+    db.hGet(assignedNight && night !== calendar ? privateFirstKey(night) : firstKey(night), userId),
+    db.hGet(playedDayKey(calendar), userId),
+  ]);
   const last = Number(u.last ?? 0);
   return {
+    ...(assignedNight ? { assignedNight } : {}),
     daysPlayed: Number(u.nights ?? 0),
     buildDays: Math.max(0, Number(u.nights ?? 0) - (playedToday === undefined ? 0 : 1)),
     ...(u.adminRevision ? { adminRevision: u.adminRevision } : {}),
-    streak: last >= night - 1 ? Number(u.streak ?? 0) : 0,
+    streak: last >= calendar - 1 ? Number(u.streak ?? 0) : 0,
     stars: Number(u.stars ?? 0),
     tonight: Number(u[`s${night}`] ?? 0),
     tried: first !== undefined,
@@ -131,7 +142,7 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     wins: Number(u.wins ?? 0),
     level: levelIn(u),
     ...foundIn(u),
-    lost: last > 0 && last < night - 1 && u.mourned !== String(last) && Number(u.streak ?? 0) >= 2 ? Number(u.streak) : 0,
+    lost: last > 0 && last < calendar - 1 && u.mourned !== String(last) && Number(u.streak ?? 0) >= 2 ? Number(u.streak) : 0,
   };
 }
 
@@ -169,7 +180,7 @@ export async function profile(db: Store, name: string, now: number): Promise<Pro
 }
 
 /** A night held: its stars (the most of any try), and the streak. */
-async function held(db: Store, userId: string, night: number, stars: number): Promise<void> {
+async function held(db: Store, userId: string, night: number, stars: number, streak = true): Promise<void> {
   const key = userKey(userId);
   const u = await db.hGetAll(key);
   const before = Number(u[`s${night}`] ?? 0);
@@ -180,7 +191,7 @@ async function held(db: Store, userId: string, night: number, stars: number): Pr
     await db.zAdd('stars', { member: userId, score: Number(set.stars) });
   }
   const last = Number(u.last ?? 0);
-  if (night > last) {
+  if (streak && night > last) {
     set.streak = String(last === night - 1 ? Number(u.streak ?? 0) + 1 : 1);
     set.last = String(night);
     if (Number(set.streak) > Number(u.best ?? 0)) set.best = set.streak;
@@ -188,7 +199,7 @@ async function held(db: Store, userId: string, night: number, stars: number): Pr
   if (Object.keys(set).length) await db.hSet(key, set);
   // (the older nights' own stars are in the total)
   const old = Object.keys(u).filter((f) => /^[sw]\d+$/.test(f) && Number(f.slice(1)) < night - 14);
-  if (old.length) await db.hDel(key, old);
+  if (streak && old.length) await db.hDel(key, old);
 }
 
 /** Keeps a build in the running for Build of the Day, if it's one of the best. */
@@ -248,8 +259,8 @@ async function keepWin(db: Store, userId: string, run: Run, score: number): Prom
   await db.hSet(winKey(run.night), { [userId]: JSON.stringify({ score, run }) });
   await db.expire(winKey(run.night), KEEP_NIGHT);
 }
-export async function winOf(db: Store, userId: string, now: number): Promise<Run | null> {
-  const had = await db.hGet(winKey(nightNumber(now)), userId);
+export async function winOf(db: Store, userId: string, now: number, night = nightNumber(now)): Promise<Run | null> {
+  const had = await db.hGet(winKey(night), userId);
   return had ? cleanRun((JSON.parse(had) as { run: unknown }).run) : null;
 }
 
@@ -261,14 +272,18 @@ export async function winOf(db: Store, userId: string, now: number): Promise<Run
 export async function recordRun(db: Store, who: Player, raw: unknown, now: number): Promise<RunResponse | null> {
   if (typeof raw !== 'object' || raw === null) return null;
   const req = raw as { run?: unknown; stage?: unknown; veteran?: unknown; peeked?: unknown; rankedRerun?: unknown };
+  const u = await db.hGetAll(userKey(who.id));
+  const assigned = assignedNightOf(u);
+  if (assigned) setVariant(assigned, Number(await db.hGet('chosen', String(assigned)) ?? 0));
   const run = cleanRun(req.run);
-  if (!run || (req.stage !== 'start' && req.stage !== 'end') || !nightIsOn(run.night, now)) return null;
+  if (!run || (req.stage !== 'start' && req.stage !== 'end') ||
+      (assigned ? run.night !== assigned : !nightIsOn(run.night, now))) return null;
+  const privateWave = assigned !== undefined && assigned !== nightNumber(now);
   const count = `runs:${nightNumber(now)}:${who.id}`;
   if ((await db.incrBy(count, 1)) > MAX_RUNS) return null;
   await db.expire(count, 2 * DAYS);
 
   // (no parts they haven't got)
-  const u = await db.hGetAll(userKey(who.id));
   // (nor an easier night than theirs: a win tonight puts them up one, and they may be playing it as they were)
   const level = levelIn(u);
   if (run.level > level || run.level < level - (u[`w${run.night}`] === undefined ? 0 : 1)) return null;
@@ -276,7 +291,7 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   const owned = unlockedParts(foundIn(u));
   if (run.unlocked && !run.unlocked.every(type => (owned ?? PART_ORDER.slice(0, foundIn(u).got)).includes(type))) return null;
   if (owned && !run.unlocked && !PART_ORDER.slice(0, run.got ?? run.level * 2).every(type => owned.includes(type))) return null;
-  const budget = dailyBuildTime(Math.max(0, Number(u.nights ?? 0) - (await db.hGet(playedDayKey(run.night), who.id) === undefined ? 0 : 1)));
+  const budget = dailyBuildTime(Math.max(0, Number(u.nights ?? 0) - (await db.hGet(playedDayKey(privateWave ? nightNumber(now) : run.night), who.id) === undefined ? 0 : 1)));
   if (run.buildBudget !== undefined && run.buildBudget > budget) return null;
   const ranked = req.rankedRerun === true && isTestingAdmin(who.name);
   const ended = req.stage === 'end';
@@ -285,12 +300,12 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   const counts = !veteran && req.peeked !== true;
   const r = playRun(run);
   const stars = ended && !veteran ? starsForRun(run, r) : 0;
-  const key = firstKey(run.night);
+  const key = privateWave ? privateFirstKey(run.night) : firstKey(run.night);
   const entry: First = { o: r.outcome === 'won' ? 1 : 0, k: r.killed, b: r.breach, h: buildHash(run), ...(ended ? {} : { p: 1 as const }), ...(counts ? {} : { v: 1 as const }) };
   let first = (await db.hSetNX(key, who.id, JSON.stringify(entry))) === 1;
   if (first) {
     await db.expire(key, KEEP_NIGHT);
-    const played = playedDayKey(run.night);
+    const played = playedDayKey(privateWave ? nightNumber(now) : run.night);
     if (await db.hSetNX(played, who.id, '1')) {
       await db.expire(played, KEEP_NIGHT);
       await db.hSet(userKey(who.id), { nights: String(Number(u.nights ?? 0) + 1) });
@@ -305,12 +320,12 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
     }
   }
   const settled = first && ended && !entry.v;
-  if (ended && (settled || ranked && !veteran) && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left, run.level), r.size);
+  if (!privateWave && ended && (settled || ranked && !veteran) && r.outcome === 'won') await enter(db, who, run, scoreFor(r, run.left, run.level), r.size);
   await db.hSet(userKey(who.id), { played: '1' });
   await db.hSet('names', { [who.id]: who.name });
   await db.hSet('ids', { [who.name.toLowerCase()]: who.id });
   // the leaderboard's for a win of their own, before they've seen anyone else's
-  if (ended && r.outcome === 'won' && !veteran && (ranked || (counts && u[`w${run.night}`] === undefined))) await onBoard(db, who, run, scoreFor(r, run.left, run.level), r.size, r.seconds, ranked);
+  if (!privateWave && ended && r.outcome === 'won' && !veteran && (ranked || (counts && u[`w${run.night}`] === undefined))) await onBoard(db, who, run, scoreFor(r, run.left, run.level), r.size, r.seconds, ranked);
   // (won at all: the night's builds can be watched)
   if (ended && r.outcome === 'won' && (await db.hSetNX(userKey(who.id), `w${run.night}`, '1')) === 1) {
     const was = foundIn(u);
@@ -319,7 +334,7 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   }
   if (ended && r.outcome === 'won') await keepWin(db, who.id, run, scoreFor(r, run.left, run.level));
   // (a veteran's keeps the streak, with no stars)
-  if (ended && r.outcome === 'won') await held(db, who.id, run.night, stars);
+  if (ended && r.outcome === 'won') await held(db, who.id, run.night, stars, !privateWave);
   return { ok: true, first: settled, me: await standing(db, who.id, now) };
 }
 

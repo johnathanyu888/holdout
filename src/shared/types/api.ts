@@ -49,6 +49,7 @@ export interface Standing extends Found {
   daysPlayed?: number;
   buildDays?: number;
   adminRevision?: string;
+  assignedNight?: number;
   /** Nights held in a row, up to the last one held (0 once a night's been missed). */
   streak: number;
   /** Stars in all, and the most for tonight. */
@@ -104,6 +105,8 @@ export interface ProgressEdit {
   tutorialSkipped?: boolean;
   tonightWon?: boolean;
   bossSeen?: boolean;
+  assignedNight?: number | null;
+  activeNight?: number;
   duelsWon?: number;
   duelStreak?: number;
   duelBest?: number;
@@ -201,6 +204,7 @@ export interface BossTile extends BossPart {
 }
 /** A boss's raid that's come, and what came of it. */
 export interface BossRaid {
+  variant?: number;
   test?: 'preview' | 'reward';
   week: number;
   name: string;
@@ -213,6 +217,7 @@ export interface BossRaid {
 }
 /** GET /api/boss: the week's shared build. */
 export interface Boss {
+  variant?: number;
   seen?: boolean;
   ok: boolean;
   week: number;

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { AdminAction } from '@shared/admin';
 import { emptyContraption } from '@shared/types/build';
-import { bossOutcome, bossSkin, bossSpot, isBossPart } from '@shared/boss';
+import { bossOutcome, bossSpot, isBossPart } from '@shared/boss';
 import { foundAt } from '@shared/unlocks';
 import { local } from '../core/api';
 import { useObs } from '../core/observable';
@@ -28,7 +28,6 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
   const held = useObs(session.testClockHeld);
   const [editingBoss, setEditingBoss] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<AdminAction | null>(null);
   useEffect(() => { if (session.canTest) session.clock.hold(open || held); }, [open, held]);
   useEffect(() => {
     if (!open) return;
@@ -39,7 +38,6 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [open, busy]);
-  useEffect(() => { if (!open) setConfirm(null); }, [open]);
   const close = () => { if (!busy) session.adminOpen.set(false); };
   const restart = (tutorial: boolean) => { close(); session.actions.testRestart(tutorial); };
   const testBoss = async (test: 'preview' | 'reward') => {
@@ -48,26 +46,25 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     try {
       const field = await session.api.boss();
       if (!field?.ok) throw new Error('Could not load the boss build.');
-      const profile = test === 'reward' ? await session.api.profile() : null;
-      const build = session.store.current;
-      const parts = test === 'reward' ? field.parts : [
-        ...build.parts.filter(part => isBossPart(part.type) && bossSpot([], part.x, part.y, part.type))
-          .map(({ x, y, type }) => ({ x, y, type, n: 1, by: 'You' })),
-        ...build.walls.filter(wall => bossSpot([], wall.x, wall.y, 'wall'))
-          .map(({ x, y, material }) => ({ x, y, type: 'wall', n: material === 'stone' ? 2 : 1, by: 'You' })),
-      ];
-      if (test === 'reward' && (!session.bossQueued.value || session.loads !== on || session.phase.value !== 'result' || session.adminOpen.value)) return;
-      const result = {
-        ...field, parts, test, outcome: bossOutcome(field.week, parts),
-        mine: test === 'reward' ? Math.max(1, field.mine) : field.mine,
-        claimed: test === 'preview' || !!profile?.feats.bosses.includes(Number(bossSkin(field.week).slice(4))),
-      };
-      session.adminOpen.set(false);
       if (test === 'reward') {
-        local.save('weekly-boss-queued', false);
+        if (!session.bossQueued.value || session.loads !== on || session.phase.value !== 'result' || session.adminOpen.value) return;
+        const queuedWeek = local.load<number | boolean>('weekly-boss-queued');
+        const raid = await session.api.startBoss(typeof queuedWeek === 'number' ? queuedWeek : field.week);
+        if (session.loads !== on) return;
+        local.save('weekly-boss-queued', null);
         session.bossQueued.set(false);
-        session.actions.watchBoss(result);
+        void session.api.boss().then(next => { if (next?.ok) session.boss.set(next); }).catch(() => {});
+        session.actions.watchBoss(raid);
       } else {
+        const build = session.store.current;
+        const parts = [
+          ...build.parts.filter(part => isBossPart(part.type) && bossSpot([], part.x, part.y, part.type))
+            .map(({ x, y, type }) => ({ x, y, type, n: 1, by: 'You' })),
+          ...build.walls.filter(wall => bossSpot([], wall.x, wall.y, 'wall'))
+            .map(({ x, y, material }) => ({ x, y, type: 'wall', n: material === 'stone' ? 2 : 1, by: 'You' })),
+        ];
+        const result = { ...field, parts, test, outcome: bossOutcome(field.week, parts, field.variant), claimed: true };
+        session.adminOpen.set(false);
         session.actions.testResult(result.outcome);
         session.bossDone.set(result);
       }
@@ -84,14 +81,25 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     return () => window.clearTimeout(launch);
   }, [eligible]);
   if (!session.canTest) return null;
-  const queueBoss = () => {
-    session.bossQueued.set(!queued);
-    local.save('weekly-boss-queued', !queued);
-    if (!queued) close();
+  const queueBoss = async () => {
+    if (queued) {
+      session.bossQueued.set(false);
+      local.save('weekly-boss-queued', null);
+      return;
+    }
+    setBusy(true);
+    try {
+      const field = await session.api.boss();
+      if (!field?.ok) throw new Error('Could not load the boss build.');
+      local.save('weekly-boss-queued', field.week);
+      session.bossQueued.set(true);
+      session.adminOpen.set(false);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not queue the boss raid.');
+    } finally { setBusy(false); }
   };
   const change = async (action: AdminAction) => {
     if (busy) return;
-    if (action === 'reset-progression' && confirm !== action) { setConfirm(action); return; }
     setBusy(true);
     try {
       const result = await session.api.testAccount(action);
@@ -106,7 +114,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
       session.actions.testRestart(action === 'reset-tutorial' || action === 'reset-progression');
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Reset failed.');
-    } finally { setBusy(false); setConfirm(null); }
+    } finally { setBusy(false); }
   };
   const build = phase === 'build' && !practice;
   const fighting = phase === 'raid' && !practice && !!raid;
@@ -129,12 +137,6 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
           }}>{ranked ? 'Cancel ranked rerun' : 'Ranked rerun'}</button>
           <button onClick={() => { close(); session.picking.set(true); }}>Choose night</button>
         </div></fieldset>
-        <fieldset disabled={busy}><legend>My account</legend><div class="admin-grid">
-          <button onClick={() => void change('reset-tonight')}>Reset tonight</button>
-          <button onClick={() => void change('unlock-parts')}>Unlock all parts</button>
-          <button class="admin-reset" onClick={() => void change('reset-progression')}>{confirm === 'reset-progression' ? 'Confirm reset' : 'Reset progression'}</button>
-          {confirm && <button onClick={() => setConfirm(null)}>Cancel</button>}
-        </div><small>{confirm ? 'Clears your stars, unlocks, streak and tutorial.' : 'These controls affect only your account.'}</small></fieldset>
         <ProgressEditor disabled={busy} />
         <fieldset disabled={busy}><legend>Weekly boss</legend>
           <button aria-expanded={editingBoss} onClick={() => setEditingBoss(!editingBoss)}>{editingBoss ? 'Close build editor' : 'Edit weekly build'}</button>
@@ -154,7 +156,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
         <fieldset disabled={busy || !!practice}><legend>Test results</legend><div class="admin-grid">
           <button onClick={() => { close(); session.actions.testResult('won'); }}>Show win</button>
           <button onClick={() => { close(); session.actions.testResult('lost'); }}>Show loss</button>
-          <button aria-pressed={queued} onClick={queueBoss}>{queued ? 'Cancel queued boss' : 'Queue weekly boss'}</button>
+          <button aria-pressed={queued} onClick={() => void queueBoss()}>{queued ? 'Cancel queued boss' : 'Queue weekly boss'}</button>
           <button onClick={() => void testBoss('preview')}>Simulate weekly boss</button>
         </div></fieldset>
         {busy && <p role="status">Saving...</p>}

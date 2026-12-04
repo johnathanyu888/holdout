@@ -4,7 +4,7 @@
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { unlockedParts } from '@shared/unlocks';
-import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossName, bossOffers, bossSpot, boostWords, isRaidNight } from '@shared/boss';
+import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossOffers, bossSpot, boostWords } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { hasPartDef, partDef } from '@shared/sim';
 import type { Boss, BossTile } from '@shared/types/api';
@@ -40,7 +40,7 @@ export function bossWaits(): boolean {
   const b = session.boss.value;
   if (!b) return false;
   if (b.raid && b.raid.mine > 0 && !b.raid.claimed) return true;
-  return !isRaidNight(b.night) && !b.given && !!session.me.value?.won;
+  return !(b.night === b.raidNight) && !b.given && !!session.me.value?.won;
 }
 
 function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: number; y: number } | null; onTap(t: { x: number; y: number }): void }) {
@@ -315,13 +315,13 @@ export function BossBuild() {
     if (!b || !loaded || intro !== null) return;
     const key = bossSeenKey(b.week);
     const seen = b.seen ?? (local.load<boolean>(key) === true);
-    setIntro(!seen && !isRaidNight(b.night));
+    setIntro(!seen && !(b.night === b.raidNight));
     local.save(key, true);
     if (b.seen !== true && session.init?.userName)
       void session.api.markBossSeen(b.week).catch(() => {});
   }, [b, loaded, intro]);
   if (!b || !loaded) return null;
-  const come = isRaidNight(b.night);
+  const come = (b.night === b.raidNight);
   // (on the night, it's the raid that's shown)
   const parts = come && b.raid ? b.raid.parts : b.parts;
   const can = !come && !b.given && !!me?.won;
@@ -433,7 +433,7 @@ export function BossBuild() {
             )}
             {!come && b.raid && b.raid.mine > 0 && !b.raid.claimed && (
               <button class="boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
-                <IconPlay /> {bossName(b.raid.week)} came on Sunday. Watch it
+                <IconPlay /> Watch the last raid
               </button>
             )}
           </div>
@@ -493,7 +493,7 @@ export function BossDone() {
         </>
       ) : (
         <>
-          {!won && <p class="boss-soft">Nothing lost. Another one comes next Sunday.</p>}
+          {!won && <p class="boss-soft">The next build is open.</p>}
           <button class="big-btn" onClick={done}>
             Go on
           </button>

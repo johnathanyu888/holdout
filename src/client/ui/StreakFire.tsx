@@ -221,7 +221,7 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
 }
 
 /** The overlay goes: its number flies into `to` (today's flame, the challenge button), which jumps as it lands. */
-export function flyOut(canvas: HTMLCanvasElement, count: number, to: Element | null | undefined, done: () => void): void {
+export function flyOut(canvas: HTMLCanvasElement, count: number, to: Element | null | undefined, done: () => void, dissolve = false): void {
   const box = canvas.parentElement;
   if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
   box.classList.add('leaving');
@@ -259,6 +259,21 @@ export function flyOut(canvas: HTMLCanvasElement, count: number, to: Element | n
   canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
 
   const transform = (x: number, y: number, scale: number) => `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(${scale})`;
+  if (dissolve) {
+    const fade = digit.animate([
+      { transform: transform(0, 0, 1), opacity: 1, filter: 'blur(0px)' },
+      { transform: transform(0, -8, 1.06), opacity: 1, filter: 'blur(0px)', offset: 0.32 },
+      { transform: transform(0, -22, 1.11), opacity: 0, filter: 'blur(10px)' },
+    ], { duration: 760, easing: 'cubic-bezier(.25,.52,.38,1)', fill: 'forwards' });
+    sfx.play('whoosh', { vol: 0.55 });
+    fade.onfinish = () => {
+      if (!digit.isConnected) return;
+      to?.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }],
+        { duration: 480, easing: 'ease-out' });
+      done();
+    };
+    return;
+  }
   const charge = digit.animate([
     { transform: transform(0, 0, 1) },
     { transform: transform(0, -10, 1.12) },
@@ -308,7 +323,7 @@ export function StreakFire() {
     // (not by the tap that was meant for something under it)
     if (Date.now() - since.current < RISE[1] * 1000 || gone.current) return;
     gone.current = true;
-    if (ref.current) flyOut(ref.current, up?.to ?? 1, [...document.querySelectorAll('.week-row .on')].pop(), () => session.streakUp.set(null));
+    if (ref.current) flyOut(ref.current, up?.to ?? 1, [...document.querySelectorAll('.week-row .on')].pop(), () => session.streakUp.set(null), true);
     else session.streakUp.set(null);
   };
   useEffect(() => {

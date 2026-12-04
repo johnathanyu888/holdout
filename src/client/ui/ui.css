@@ -11527,7 +11527,9 @@ body {
   cursor: pointer;
 }
 .boss-intro .bi-continue:focus-visible { outline: 2px solid #ffdd87; outline-offset: -5px; }
-.bi-words .bi-hint { color: #fff2cd; }
+.bi-words .bi-hint { color: #fff2cd; animation: boss-continue-pulse 1.35s ease-in-out infinite; }
+@keyframes boss-continue-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .42; } }
+@media (prefers-reduced-motion: reduce) { .bi-words .bi-hint { animation: none; } }
 @container (max-height: 350px) {
   .bi-words { gap: 5px; }
   .bi-words b { font-size: 16px; }

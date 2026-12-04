@@ -8,12 +8,12 @@ import { serve } from '@hono/node-server';
 import { context, createServer, getServerPort, reddit, redis } from '@devvit/web/server';
 import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
-import { dayForNight, nightNumber, variantOf } from '../shared/demo/days';
+import { dayForNight, nightNumber, setVariant, variantOf } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
-import { boss, claimBoss, claimTestBoss, giveBoss, editBoss, markBossSeen } from './boss';
+import { boss, claimBoss, claimTestBoss, giveBoss, editBoss, markBossSeen, startBoss } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { completeTutorial } from './nights';
 import { isTestingAdmin } from '../shared/admin';
@@ -50,6 +50,14 @@ api.post('/boss/seen', async (c) => {
   const body = await c.req.json().catch(() => null);
   const ok = await markBossSeen(db, context.userId, Date.now(), body?.week);
   return c.json({ ok }, ok ? 200 : 409);
+});
+
+api.post('/admin/boss/start', async (c) => {
+  const who = await player();
+  if (!who || !isTestingAdmin(who.name)) return c.json({ ok: false, reason: 'Access denied.' }, 403);
+  const body = await c.req.json().catch(() => null);
+  const raid = await startBoss(db, who, body?.week, Date.now());
+  return raid ? c.json({ ok: true, raid }) : c.json({ ok: false, reason: 'The weekly build changed. Try again.' }, 409);
 });
 
 api.post('/admin/boss/claim', async (c) => {
@@ -115,9 +123,12 @@ api.get('/init', async (c) => {
   }
   const me = context.userId ? await standing(db, context.userId, Date.now()).catch(() => null) : null;
   const now = Date.now();
-  const vote = await voteInfo(db, context.userId ?? null, now).catch(() => null);
-  const win = context.userId ? await winOf(db, context.userId, now).catch(() => null) : null;
-  return c.json<InitResponse>({ admin: !!context.userId && isTestingAdmin(userName), userName, postId: context.postId ?? null, me, variant: variantOf(nightNumber(now)), vote, win, post: (context.postData ?? null) as unknown as PostInfo | null });
+  const night = me?.assignedNight ?? nightNumber(now);
+  const assigned = night !== nightNumber(now);
+  if (assigned) setVariant(night, Number(await db.hGet('chosen', String(night)) ?? 0));
+  const vote = assigned ? null : await voteInfo(db, context.userId ?? null, now).catch(() => null);
+  const win = context.userId ? await winOf(db, context.userId, now, night).catch(() => null) : null;
+  return c.json<InitResponse>({ admin: !!context.userId && isTestingAdmin(userName), userName, postId: context.postId ?? null, me, variant: variantOf(night), vote, win, post: (context.postData ?? null) as unknown as PostInfo | null });
 });
 
 // A raid began, or ended: first tries, stars and streaks (see nights.ts).

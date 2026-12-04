@@ -1,6 +1,6 @@
 // The week's boss, kept: the field everyone adds to, who has, and what came of it (see shared/boss.ts).
 
-import { type BossPart, bossBoostable, bossEditTile, bossSeenKey, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, isRaidNight, raidNight, weekOf } from '../shared/boss';
+import { type BossPart, WEEK_NIGHTS, bossBoostable, bossEditTile, bossSeenKey, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, raidNight, weekOf } from '../shared/boss';
 import { nightNumber } from '../shared/demo/days';
 import { unlockedParts } from '../shared/unlocks';
 import { isTestingAdmin } from '../shared/admin';
@@ -12,6 +12,23 @@ const atKey = (week: number) => `boss:${week}:at`;
 const gaveKey = (week: number) => `boss:${week}:gave`;
 const whoKey = (week: number) => `boss:${week}:who`;
 const outKey = (week: number) => `boss:${week}:out`;
+const CLOCK = 'boss:clock';
+interface BossClock {
+  week: number;
+  due: number;
+  variant: number;
+  last?: Omit<BossRaid, 'mine' | 'claimed'>;
+}
+export async function bossClock(db: Store, night: number): Promise<BossClock> {
+  const raw = await db.hGet(CLOCK, 'active');
+  if (!raw) {
+    const week = weekOf(night);
+    return { week, due: raidNight(week), variant: week };
+  }
+  const clock = JSON.parse(raw) as BossClock;
+  const elapsed = Math.max(0, Math.ceil((night - clock.due) / WEEK_NIGHTS));
+  return { ...clock, week: clock.week + elapsed, due: clock.due + elapsed * WEEK_NIGHTS };
+}
 
 function storedTile(key: string, raw: string): BossTile {
   const [x, y] = key.split(',').map(Number) as [number, number];
@@ -23,11 +40,11 @@ async function field(db: Store, week: number): Promise<BossTile[]> {
   return Object.entries(await db.hGetAll(atKey(week))).map(([key, raw]) => storedTile(key, raw));
 }
 
-async function writeTile(db: Store, week: number, key: string, before: string | undefined, tile: BossTile | null): Promise<boolean> {
+async function writeTile(db: Store, week: number, key: string, before: string | undefined, tile: BossTile | null, night: number): Promise<boolean> {
   const board = atKey(week);
-  const tx = await db.watch?.(board);
+  const tx = await db.watch?.(board, CLOCK);
   const value = tile ? JSON.stringify({ t: tile.type, n: tile.n, by: tile.by }) : null;
-  if (await db.hGet(board, key) !== before) {
+  if ((await bossClock(db, night)).week !== week || await db.hGet(board, key) !== before) {
     await tx?.unwatch();
     return false;
   }
@@ -48,30 +65,69 @@ async function writeTile(db: Store, week: number, key: string, before: string | 
 }
 
 /** Match a cached outcome to the build that produced it. */
-async function outcome(db: Store, week: number, parts: readonly BossPart[]): Promise<'won' | 'lost'> {
+async function outcome(db: Store, week: number, parts: readonly BossPart[], variant: number): Promise<'won' | 'lost'> {
   const build = parts.map(p => `${p.x},${p.y},${p.type},${p.n}`).sort().join(';');
   const cached = await db.get(outKey(week));
   if (cached === 'won' || cached === 'lost') return cached;
   if (cached?.startsWith(build + '|')) return cached.endsWith('|won') ? 'won' : 'lost';
-  const out = bossOutcome(week, parts);
+  const out = bossOutcome(week, parts, variant);
   await db.set(outKey(week), build + '|' + out, { expiration: new Date(Date.now() + KEEP * 1000) });
   return out;
 }
 
-/** The raid that's come (this week's, on its night; otherwise last week's), if there was anything to raid. */
-async function raid(db: Store, userId: string | null, night: number): Promise<BossRaid | null> {
-  const week = isRaidNight(night) ? weekOf(night) : weekOf(night) - 1;
+async function playerRaid(db: Store, userId: string | null, result: Omit<BossRaid, 'mine' | 'claimed'>): Promise<BossRaid> {
+  const mine = userId ? Number((await db.zScore(whoKey(result.week), userId)) ?? 0) : 0;
+  const claimed = userId ? (await db.hGet(userKey(userId), bossSkin(result.week))) !== undefined : false;
+  return { ...result, mine, claimed };
+}
+
+/** This round on raid night, or the most recently finished round. */
+async function raid(db: Store, userId: string | null, night: number, clock: BossClock): Promise<BossRaid | null> {
+  const week = night === clock.due ? clock.week : clock.week - 1;
   if (week < 1) return null;
+  if (clock.last?.week === week) return playerRaid(db, userId, clock.last);
   const parts = await field(db, week);
   if (!parts.length) return null;
-  const mine = userId ? Number((await db.zScore(whoKey(week), userId)) ?? 0) : 0;
-  const claimed = userId ? (await db.hGet(userKey(userId), bossSkin(week))) !== undefined : false;
-  return { week, name: bossName(week), parts, players: await db.zCard(whoKey(week)), outcome: await outcome(db, week, parts), mine, claimed };
+  const variant = clock.last ? clock.variant : week;
+  return playerRaid(db, userId, {
+    week, variant, name: bossName(variant), parts, players: await db.zCard(whoKey(week)),
+    outcome: await outcome(db, week, parts, variant),
+  });
+}
+
+/** Close the current round, freeze its field, and start an empty seven-day round. */
+export async function startBoss(db: Store, admin: Player | null, expected: unknown, now: number): Promise<BossRaid | null> {
+  if (!admin || !isTestingAdmin(admin.name) || !Number.isInteger(expected)) return null;
+  const night = nightNumber(now);
+  const current = await bossClock(db, night);
+  if (current.last && current.last.week === expected) {
+    const result = await playerRaid(db, admin.id, current.last);
+    return { ...result, test: 'reward', mine: Math.max(1, result.mine) };
+  }
+  if (current.week !== expected) return null;
+  const tx = await db.watch?.(CLOCK, atKey(current.week));
+  const clock = await bossClock(db, night);
+  if (clock.week !== expected) { await tx?.unwatch(); return null; }
+  const parts = await field(db, clock.week);
+  const archived = {
+    week: clock.week, variant: clock.variant, name: bossName(clock.variant), parts,
+    players: await db.zCard(whoKey(clock.week)), outcome: bossOutcome(clock.week, parts, clock.variant),
+  };
+  const next = { week: clock.week + 1, due: night + WEEK_NIGHTS, variant: clock.variant, last: archived };
+  const fields = { active: JSON.stringify(next) };
+  if (tx) {
+    await tx.multi();
+    await tx.hSet(CLOCK, fields);
+    if (!(await tx.exec()).length) return null;
+  } else await db.hSet(CLOCK, fields);
+  const result = await playerRaid(db, admin.id, archived);
+  return { ...result, test: 'reward', mine: Math.max(1, result.mine) };
 }
 
 export async function boss(db: Store, who: Player | null, now: number): Promise<Boss> {
   const night = nightNumber(now);
-  const week = weekOf(night);
+  const clock = await bossClock(db, night);
+  const { week, variant } = clock;
   const parts = await field(db, week);
   const gave = who ? await db.hGet(gaveKey(week), `${who.id}:${night}`) : undefined;
   const seen = who ? await db.hGet(userKey(who.id), bossSeenKey(week)) : undefined;
@@ -79,32 +135,33 @@ export async function boss(db: Store, who: Player | null, now: number): Promise<
     ok: true,
     week,
     night,
-    raidNight: raidNight(week),
-    name: bossName(week),
+    raidNight: clock.due,
+    name: bossName(variant),
+    variant,
     parts,
     players: await db.zCard(whoKey(week)),
     mine: who ? Number((await db.zScore(whoKey(week), who.id)) ?? 0) : 0,
     given: gave !== undefined,
     ...(seen === undefined ? {} : { seen: seen === '1' }),
-    raid: await raid(db, who?.id ?? null, night),
+    raid: await raid(db, who?.id ?? null, night, clock),
   };
 }
 
 export async function markBossSeen(db: Store, userId: string, now: number, week: unknown): Promise<boolean> {
-  if (week !== weekOf(nightNumber(now))) return false;
+  if (week !== (await bossClock(db, nightNumber(now))).week) return false;
   await db.hSet(userKey(userId), { [bossSeenKey(week)]: '1' });
   return true;
 }
 
 export async function editBoss(db: Store, admin: Player | null, raw: unknown, now: number): Promise<BossGive> {
   if (!admin || !isTestingAdmin(admin.name)) return { ok: false, reason: 'Access denied.' };
-  const week = weekOf(nightNumber(now));
+  const { week } = await bossClock(db, nightNumber(now));
   const { x, y } = (raw ?? {}) as { x?: unknown; y?: unknown };
   const key = `${x},${y}`;
   const before = await db.hGet(atKey(week), key);
   const result = bossEditTile(raw, week, before ? storedTile(key, before) : undefined, admin.name);
   if (!result.ok) return result;
-  if (!await writeTile(db, week, key, before, result.tile)) return { ok: false, reason: 'Build changed. Try again.' };
+  if (!await writeTile(db, week, key, before, result.tile, nightNumber(now))) return { ok: false, reason: 'Build changed. Try again.' };
   if (result.tile) await db.expire(atKey(week), KEEP);
   await db.del(outKey(week));
   return { ok: true, boss: await boss(db, admin, now) };
@@ -115,8 +172,8 @@ export async function giveBoss(db: Store, who: Player, raw: unknown, now: number
   const no = (reason: string): BossGive => ({ ok: false, reason });
   const { x, y, type } = (raw ?? {}) as { x?: unknown; y?: unknown; type?: unknown };
   const night = nightNumber(now);
-  const week = weekOf(night);
-  if (isRaidNight(night)) return no("It's here. The build is closed.");
+  const { week, due } = await bossClock(db, night);
+  if (night === due) return no("It's here. The build is closed.");
   if (!Number.isInteger(x) || !Number.isInteger(y) || typeof type !== 'string' || !isBossPart(type)) return no("That can't go there.");
   const me = await standing(db, who.id, now);
   if (!me.won) return no('Hold tonight first.');
@@ -129,7 +186,7 @@ export async function giveBoss(db: Store, who: Player, raw: unknown, now: number
   const contribution = `${who.id}:${night}`;
   if ((await db.hSetNX(gaveKey(week), contribution, k)) !== 1) return no("You've added yours tonight.");
   const tile = there ? { ...there, n: there.n + 1 } : { x: x as number, y: y as number, type, n: 1, by: who.name };
-  if (!await writeTile(db, week, k, before, tile)) {
+  if (!await writeTile(db, week, k, before, tile, night)) {
     await db.hDel(gaveKey(week), [contribution]);
     return no('Build changed. Try again.');
   }
@@ -141,7 +198,8 @@ export async function giveBoss(db: Store, who: Player, raw: unknown, now: number
 
 /** Takes what a beaten boss left, if they helped. */
 export async function claimBoss(db: Store, who: Player, now: number): Promise<boolean> {
-  const r = await raid(db, who.id, nightNumber(now));
+  const night = nightNumber(now);
+  const r = await raid(db, who.id, night, await bossClock(db, night));
   if (!r || r.outcome !== 'won' || r.mine < 1) return false;
   await giveBossReward(db, who.id, r.week);
   return true;
@@ -149,9 +207,11 @@ export async function claimBoss(db: Store, who: Player, now: number): Promise<bo
 
 /** Early test claims use the real field and award the normal badge to the admin. */
 export async function claimTestBoss(db: Store, who: Player, week: unknown, now: number): Promise<boolean> {
-  if (!isTestingAdmin(who.name) || week !== weekOf(nightNumber(now))) return false;
-  const parts = await field(db, week);
-  if (!parts.length || bossOutcome(week, parts) !== 'won') return false;
+  if (!isTestingAdmin(who.name) || typeof week !== 'number') return false;
+  const clock = await bossClock(db, nightNumber(now));
+  const parts = week === clock.week ? await field(db, week) : [];
+  const won = clock.last?.week === week ? clock.last.outcome === 'won' : !!parts.length && bossOutcome(week, parts, clock.variant) === 'won';
+  if (!won) return false;
   await giveBossReward(db, who.id, week);
   await db.hSet('ids', { [who.name.toLowerCase()]: who.id });
   await db.hSet('names', { [who.id]: who.name });

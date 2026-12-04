@@ -15,15 +15,17 @@ body {
   position: relative;
   background: #121b1c;
   color: #eef2f5;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.trailer {
+.terrain {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  background-position: center;
+  background-size: cover;
+  transform: scale(1.08);
 }
 .splash {
   position: relative;
@@ -68,7 +70,7 @@ footer {
   width: min(76vw, 360px);
   height: auto;
 }
-.pitch {
+.roster {
   margin: 0 0 10px;
   max-width: 340px;
   font-size: 15px;
@@ -111,7 +113,7 @@ footer {
 .play[hidden] {
   display: none;
 }
-.has-news .trailer {
+.has-news .terrain {
   filter: brightness(0.45) saturate(0.8);
 }
 .news {
@@ -209,7 +211,7 @@ footer {
   .has-news .logo img {
     width: min(68vw, 190px);
   }
-  .has-news .pitch {
+  .has-news .roster {
     display: none;
   }
   .has-news footer {
@@ -221,4 +223,45 @@ footer {
   .news {
     padding: 10px 14px;
   }
+}
+
+/* Forest Edge */
+.terrain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#07100b9c, transparent 38%, #0c1411d9);
+}
+.splash header { z-index: 2; padding-bottom: 18px; gap: 11px; }
+.night-title { margin: 0; font-size: clamp(24px, 8vw, 38px); font-weight: 900; line-height: 1; text-shadow: 0 3px #17261e; }
+.wave { position: absolute; inset: 24% 0 25%; pointer-events: none; }
+.wave[hidden] { display: none; }
+.wave-zombie {
+  --x: 15%; --y: 57%; --tilt: -18deg;
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: clamp(62px, 25%, 160px);
+  height: auto;
+  translate: -50% -50%;
+  rotate: var(--tilt);
+  filter: drop-shadow(0 9px 6px #091511b3);
+}
+.wave-zombie:nth-child(2) { --x: 91%; --y: 73%; --tilt: 20deg; }
+.wave-zombie:nth-child(3) { --x: 34%; --y: 73%; --tilt: 24deg; }
+.wave-zombie:nth-child(4) { --x: 76%; --y: 29%; --tilt: -30deg; }
+.wave-zombie:nth-child(5) { --x: 65%; --y: 83%; --tilt: 16deg; }
+.wave-zombie:nth-child(6) { --x: 19%; --y: 26%; --tilt: -28deg; }
+.wave-zombie:nth-child(7) { --x: 83%; --y: 53%; --tilt: 32deg; }
+.wave .wave-lead { --x: 52%; --y: 42%; --tilt: 12deg; width: clamp(92px, 37%, 220px); }
+.splash footer { z-index: 2; }
+.roster { font-size: 14px; }
+.has-news .terrain::after { background: #101c19a8; }
+.has-news .night-title { font-size: clamp(19px, 6vw, 29px); }
+@media (max-height: 430px) {
+  .splash header { padding-top: 10px; gap: 5px; }
+  .wave { inset: 25% 4% 20%; }
+  .wave-zombie { width: min(22%, 94px); }
+  .wave .wave-lead { width: min(33%, 130px); }
+  .splash footer { padding-top: 18px; }
 }

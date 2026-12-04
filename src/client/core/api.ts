@@ -2,7 +2,7 @@
 // answers locally (in memory + localStorage) so the game runs in a plain browser
 // tab with `npm run dev`, with no Reddit needed.
 
-import { bossBoostable, bossEditTile, bossSeenKey, weekOf } from '@shared/boss';
+import { bossBoostable, bossEditTile, bossOutcome, bossSeenKey, raidNight, WEEK_NIGHTS, weekOf } from '@shared/boss';
 import { leadsFor, nightNumber } from '@shared/demo/days';
 import { type Run, playRun, scoreFor, starsForRun } from '@shared/run';
 import { isImproved, targetOf } from '@shared/challenge';
@@ -11,7 +11,7 @@ import { badgesOf } from '@shared/badges';
 import type { AdminAction } from '@shared/admin';
 import type { AdminResponse } from '@shared/types/api';
 import type { ProgressEdit, ProgressResponse } from '@shared/types/api';
-import type { ApiMode, BeatResponse, Boss, BossEdit, BossGive, BossTile, Profile, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
+import type { ApiMode, BeatResponse, Boss, BossEdit, BossGive, BossRaid, BossTile, Profile, Beaten, Board, DuelResponse, Duels, Street, BoardRow, InitResponse, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
@@ -21,7 +21,7 @@ export interface ApiClient {
   refreshStanding(revision: string): Promise<Standing | null>;
   completeTutorial(): Promise<void>;
   testAccount(action: AdminAction): Promise<AdminResponse>;
-  editProgress(username: string, action: 'load' | 'save' | 'reset', progress: ProgressEdit | null): Promise<ProgressResponse>;
+  editProgress(username: string, action: 'load' | 'save' | 'reset' | 'reset-night', progress: ProgressEdit | null): Promise<ProgressResponse>;
   /** Tells the server a raid began, or ended (null: it couldn't be told). */
   run(r: RunRequest): Promise<RunResponse | null>;
   /** Posts a won night in the results thread (with the player's note), and saves the raid to watch. */
@@ -46,6 +46,7 @@ export interface ApiClient {
   laterDuel(id: string): Promise<void>;
   /** The week's boss and its field (null: it didn't load), adding a part to it, and taking what it leaves. */
   boss(): Promise<Boss | null>;
+  startBoss(week: number): Promise<BossRaid>;
   editBoss(edit: BossEdit): Promise<BossGive>;
   markBossSeen(week: number): Promise<void>;
   giveBoss(x: number, y: number, type: string): Promise<BossGive>;
@@ -70,6 +71,21 @@ const LOST = "Couldn't reach Reddit. Try again in a moment.";
 class RedditApi implements ApiClient {
   readonly mode = 'reddit' as const;
 
+  async startBoss(week: number): Promise<BossRaid> {
+    let reason = 'Could not start the boss raid.';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await postJson('/api/admin/boss/start', { week }).catch(() => null);
+      if (result) {
+        const body = await result.json() as { raid?: BossRaid; reason?: string };
+        if (result.ok && body.raid) return body.raid;
+        reason = body.reason ?? reason;
+        if (result.status !== 409 && result.status < 500) break;
+      }
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+    throw new Error(reason);
+  }
+
   async editBoss(edit: BossEdit): Promise<BossGive> {
     return await (await postJson('/api/admin/boss/edit', edit)).json() as BossGive;
   }
@@ -84,7 +100,7 @@ class RedditApi implements ApiClient {
     return await res.json() as AdminResponse;
   }
 
-  async editProgress(username: string, action: 'load' | 'save' | 'reset', progress: ProgressEdit | null): Promise<ProgressResponse> {
+  async editProgress(username: string, action: 'load' | 'save' | 'reset' | 'reset-night', progress: ProgressEdit | null): Promise<ProgressResponse> {
     const res = await postJson('/api/admin/progress', { username, action, progress });
     return await res.json() as ProgressResponse;
   }
@@ -276,7 +292,7 @@ class MockApi implements ApiClient {
     if (action === 'unlock-parts') this.me = { ...this.me, got: ALL_FOUND, bit: 0, parts: undefined, reward: undefined, seen: ALL_FOUND * 100, level: levelFor(ALL_FOUND) };
     if (action === 'reset-tonight' || action === 'reset-progression') {
       this.me = { ...this.me, stars: Math.max(0, this.me.stars - this.me.tonight), tonight: 0, tried: false, won: false, wins: Math.max(0, this.me.wins - (this.me.won ? 1 : 0)), streak: Math.max(0, this.me.streak - (this.me.won ? 1 : 0)) };
-      this.mine = null; local.save('win', null);
+      this.mine = null; local.save(this.winKey(), null);
       if (action === 'reset-progression') {
         this.me = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: true, tutorialDone: false, tutorialPending: false, wins: 0, level: 0, got: 0, bit: 0, seen: 0, lost: 0 };
         this.record = { open: [], news: [], won: 0, lost: 0, streak: 0 };
@@ -285,7 +301,7 @@ class MockApi implements ApiClient {
         local.save('days-played', []);
         local.save('skins', []);
         local.save('badge-overrides', {});
-        local.save(bossSeenKey(weekOf(nightNumber(Date.now()))), false);
+        local.save(bossSeenKey(this.bossClock().week), false);
         local.save('best-night-streak', 0);
       }
     }
@@ -293,23 +309,30 @@ class MockApi implements ApiClient {
     return { ok: true, me: this.me };
   }
 
-  async editProgress(username: string, action: 'load' | 'save' | 'reset', progress: ProgressEdit | null): Promise<ProgressResponse> {
+  async editProgress(username: string, action: 'load' | 'save' | 'reset' | 'reset-night', progress: ProgressEdit | null): Promise<ProgressResponse> {
     if (!import.meta.env.DEV || username.trim().replace(/^u\//i, '').toLowerCase() !== 'mock-user')
       return { ok: false, reason: 'Use mock-user for local tests.' };
-    if (action === 'reset') await this.testAccount('reset-progression');
+    if (action === 'reset' || action === 'reset-night') await this.testAccount(action === 'reset' ? 'reset-progression' : 'reset-tonight');
     if (action === 'save' && progress) {
+      const wasWon = this.me.won;
       const { stars, wins, streak, duelsWon, duelStreak, duelBest } = progress;
       const found = fromParts(progress.partProgress ?? partProgress(this.me));
       const changed = JSON.stringify(partProgress(this.me)) !== JSON.stringify(partProgress(found));
       this.me = { ...this.me, stars, wins, streak, ...found, won: progress.tonightWon ?? this.me.won,
         level: levelFor(found.got), ...(changed ? { reward: undefined, seen: foundAt(found) } : {}) };
-      if (progress.tonightWon === false) {
+      if (progress.tonightWon === false && wasWon) {
         this.mine = null;
         this.me.tonight = 0;
         local.save('win', null);
       }
       local.save('badge-overrides', progress.badges ?? {});
-      if (progress.bossSeen !== undefined) local.save(bossSeenKey(weekOf(nightNumber(Date.now()))), progress.bossSeen);
+      if (progress.bossSeen !== undefined) local.save(bossSeenKey(this.bossClock().week), progress.bossSeen);
+      if (progress.assignedNight !== undefined && (progress.assignedNight ?? undefined) !== this.me.assignedNight) {
+        const { tried, won, tonight } = this.me;
+        local.save(`mock-night:${this.me.assignedNight ?? nightNumber(Date.now())}`, { tried, won, tonight });
+        const next = local.load<Pick<Standing, 'tried' | 'won' | 'tonight'>>(`mock-night:${progress.assignedNight ?? nightNumber(Date.now())}`);
+        this.me = { ...this.me, assignedNight: progress.assignedNight ?? undefined, ...(next ?? { tried: false, won: false, tonight: 0 }) };
+      }
       this.record = { ...this.record, won: duelsWon ?? this.record.won, streak: duelStreak ?? this.record.streak };
       local.save('duel-best', duelBest ?? this.record.streak);
       this.keepDuels();
@@ -318,7 +341,8 @@ class MockApi implements ApiClient {
     const player = await this.profile();
     return { ok: true, username: 'mock-user', progress: {
       stars: this.me.stars, wins: this.me.wins, streak: this.me.streak, parts: foundAt(this.me), partProgress: partProgress(this.me),
-      badges: local.load<Record<string, boolean>>('badge-overrides') ?? {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: !!this.me.tutorialDone, tutorialSkipped: this.me.tutorialSkipped, bossSeen: local.load(bossSeenKey(weekOf(nightNumber(Date.now())))) === true, tonightWon: this.me.won,
+      badges: local.load<Record<string, boolean>>('badge-overrides') ?? {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: !!this.me.tutorialDone, tutorialSkipped: this.me.tutorialSkipped, bossSeen: local.load(bossSeenKey(this.bossClock().week)) === true, tonightWon: this.me.won,
+      assignedNight: this.me.assignedNight ?? null, activeNight: this.me.assignedNight ?? nightNumber(Date.now()),
       duelsWon: this.record.won, duelStreak: this.record.streak, duelBest: Math.max(this.record.streak, local.load<number>('duel-best') ?? 0),
     } };
   }
@@ -328,9 +352,13 @@ class MockApi implements ApiClient {
     this.keep();
   }
   private me: Standing = { streak: 0, stars: 0, tonight: 0, tried: false, won: false, fresh: local.load('played') === null, wins: 0, level: 0, got: 0, bit: 0, seen: 0, lost: 0, ...MockApi.kept() };
+  private winKey(): string {
+    const assigned = this.me.assignedNight;
+    return assigned && assigned !== nightNumber(Date.now()) ? `win:${assigned}` : 'win';
+  }
   private win(): Run | null {
-    const w = local.load<Run>('win');
-    return w && this.me.won && w.night === nightNumber(Date.now()) ? w : null;
+    const w = local.load<Run>(this.winKey());
+    return w && this.me.won && w.night === (this.me.assignedNight ?? nightNumber(Date.now())) ? w : null;
   }
   /** What was kept from before, with a new night's own things cleared (and the streak, once a night's been missed). */
   private static kept(): Partial<Standing> {
@@ -339,11 +367,11 @@ class MockApi implements ApiClient {
     const tonight = nightNumber(Date.now());
     if (was.night === tonight) return was;
     const on = was.held === tonight - 1;
-    return { ...was, tonight: 0, tried: false, won: false, streak: on ? was.streak : 0, lost: on ? 0 : was.streak >= 2 ? was.streak : (was.lost ?? 0) };
+    return { ...was, ...(was.assignedNight ? {} : { tonight: 0, tried: false, won: false }), streak: on ? was.streak : 0, lost: on ? 0 : was.streak >= 2 ? was.streak : (was.lost ?? 0) };
   }
   private keep(): void {
     const night = nightNumber(Date.now());
-    const held = this.me.won ? night : local.load<{ held?: number }>('me')?.held;
+    const held = this.me.won && (this.me.assignedNight ?? night) === night ? night : local.load<{ held?: number }>('me')?.held;
     local.save('me', { ...this.me, night, ...(held === undefined ? {} : { held }) });
     const best = local.load<number>('best-night-streak') ?? 0;
     if (this.me.streak > best) local.save('best-night-streak', this.me.streak);
@@ -356,19 +384,20 @@ class MockApi implements ApiClient {
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {
-    if (r.run.night !== nightNumber(Date.now())) return null;
+    if (r.run.night !== (this.me.assignedNight ?? nightNumber(Date.now()))) return null;
     const days = local.load<number[]>('days-played') ?? [];
-    if (!days.includes(r.run.night)) local.save('days-played', [...days, r.run.night]);
+    const calendar = nightNumber(Date.now());
+    if (!days.includes(calendar)) local.save('days-played', [...days, calendar]);
     const first = r.stage === 'end' && !this.me.tried && !r.veteran && !r.peeked;
     const res = playRun(r.run);
     if (r.stage === 'end') {
-      if (res.outcome === 'won') local.save('win', r.run);
+      if (res.outcome === 'won') local.save(this.winKey(), r.run);
       const stars = r.veteran ? 0 : starsForRun(r.run, res);
       const wins = this.me.wins + (res.outcome === 'won' && !this.me.won ? 1 : 0);
       const gain = Math.max(0, stars - this.me.tonight);
       const found = wins > this.me.wins ? rewardFor(this.me, this.me.wins, stars) : this.me;
-      this.me = { ...this.me, wins, ...found, daysPlayed: (local.load<number[]>('days-played') ?? []).length, buildDays: days.filter(day => day !== r.run.night).length, level: levelFor(found.got), streak: res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
-      if (res.outcome === 'won' && !r.veteran && ((!r.peeked && !this.mine) || (r.rankedRerun && (!this.mine || this.mine.score < scoreFor(res, r.run.left, r.run.level))))) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left, r.run.level), size: res.size, seconds: res.seconds, me: true };
+      this.me = { ...this.me, wins, ...found, daysPlayed: (local.load<number[]>('days-played') ?? []).length, buildDays: days.filter(day => day !== calendar).length, level: levelFor(found.got), streak: r.run.night === calendar && res.outcome === 'won' && !this.me.won ? this.me.streak + 1 : this.me.streak, stars: this.me.stars + gain, tonight: this.me.tonight + gain, tried: true, won: this.me.won || res.outcome === 'won', fresh: false };
+      if (r.run.night === calendar && res.outcome === 'won' && !r.veteran && ((!r.peeked && !this.mine) || (r.rankedRerun && (!this.mine || this.mine.score < scoreFor(res, r.run.left, r.run.level))))) this.mine = { by: 'mock-user', score: scoreFor(res, r.run.left, r.run.level), size: res.size, seconds: res.seconds, me: true };
     }
     this.keep();
     return { ok: true, first, me: this.me };
@@ -465,12 +494,13 @@ class MockApi implements ApiClient {
 
   // (a field made up as a crowd would leave it, with the player's own kept in this browser; ?boss=raid: it's come)
   async boss(): Promise<Boss | null> {
-    const { bossName, bossOutcome, bossSkin, crowd, isRaidNight, raidNight, weekOf } = await import('@shared/boss');
+    const { bossName, bossSkin, crowd } = await import('@shared/boss');
     const night = nightNumber(Date.now());
-    const week = weekOf(night);
+    const clock = this.bossClock();
+    const { week, variant, due } = clock;
     let seed = week * 7919;
     const names = ['wire_wren', 'night_owl', 'saw_smith', 'tess_la', 'old_gus', 'lever_lou'];
-    const parts: BossTile[] = crowd(90, () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)).map((p, i) => ({ ...p, by: names[i % names.length] as string }));
+    const parts: BossTile[] = crowd(clock.last ? 0 : 90, () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)).map((p, i) => ({ ...p, by: names[i % names.length] as string }));
     const mine = (local.load<{ week: number; night: number; x: number; y: number; type: string }[]>('boss') ?? []).filter((m) => m.week === week);
     for (const m of mine) {
       const there = parts.find((p) => p.x === m.x && p.y === m.y);
@@ -483,21 +513,45 @@ class MockApi implements ApiClient {
       if (index >= 0) parts.splice(index, 1);
       if (tile) parts.push(tile);
     }
-    const come = isRaidNight(night) || new URLSearchParams(location.search).get('boss') === 'raid';
+    const forced = new URLSearchParams(location.search).get('boss') === 'raid';
+    const come = night === due || forced;
     const claimed = (local.load<string[]>('skins') ?? []).includes(bossSkin(week));
     return {
       ok: true,
       week,
       night,
-      raidNight: raidNight(week),
-      name: bossName(week),
+      raidNight: forced ? night : due,
+      variant,
+      name: bossName(variant),
       parts,
-      players: 47 + (mine.length ? 1 : 0),
+      players: (clock.last ? 0 : 47) + (mine.length ? 1 : 0),
       mine: mine.length,
       seen: local.load<boolean>(bossSeenKey(week)) ?? undefined,
       given: mine.some((m) => m.night === night),
-      raid: come ? { week, name: bossName(week), parts, players: 48, outcome: bossOutcome(week, parts), mine: Math.max(1, mine.length), claimed } : null,
+      raid: come ? { week, variant, name: bossName(variant), parts, players: 48, outcome: bossOutcome(week, parts, variant), mine: Math.max(1, mine.length), claimed } : clock.last ?? null,
     };
+  }
+
+  private bossClock(): { week: number; variant: number; due: number; last?: BossRaid } {
+    const night = nightNumber(Date.now());
+    const clock = local.load<{ week: number; variant: number; due: number; last: BossRaid }>('boss-clock');
+    if (clock) {
+      const elapsed = Math.max(0, Math.ceil((night - clock.due) / WEEK_NIGHTS));
+      return { ...clock, week: clock.week + elapsed, due: clock.due + elapsed * WEEK_NIGHTS };
+    }
+    const week = weekOf(night);
+    return { week, variant: week, due: raidNight(week) };
+  }
+
+  async startBoss(week: number): Promise<BossRaid> {
+    if (!import.meta.env.DEV) throw new Error('Access denied.');
+    const clock = this.bossClock();
+    if (clock.last?.week === week) return clock.last;
+    const field = await this.boss();
+    if (!field || field.week !== week) throw new Error('The weekly build changed. Try again.');
+    const raid: BossRaid = { ...field, test: 'reward', outcome: bossOutcome(week, field.parts, clock.variant), mine: Math.max(1, field.mine), claimed: false };
+    local.save('boss-clock', { week: week + 1, variant: clock.variant, due: nightNumber(Date.now()) + WEEK_NIGHTS, last: raid });
+    return raid;
   }
 
   async editBoss(edit: BossEdit): Promise<BossGive> {
@@ -517,7 +571,7 @@ class MockApi implements ApiClient {
   }
 
   async giveBoss(x: number, y: number, type: string): Promise<BossGive> {
-    const { bossSpot, weekOf } = await import('@shared/boss');
+    const { bossSpot } = await import('@shared/boss');
     const night = nightNumber(Date.now());
     const b = (await this.boss()) as Boss;
     if (!this.me.won) return { ok: false, reason: 'Hold tonight first.' };
@@ -529,7 +583,7 @@ class MockApi implements ApiClient {
     const edits = local.load<Record<string, BossTile | null>>(editsKey) ?? {};
     const key = `${x},${y}`;
     if (key in edits) local.save(editsKey, { ...edits, [key]: there ? { ...there, n: there.n + 1 } : { x, y, type, n: 1, by: 'mock-user' } });
-    local.save('boss', [...(local.load<unknown[]>('boss') ?? []), { week: weekOf(night), night, x, y, type: there ? there.type : type }]);
+    local.save('boss', [...(local.load<unknown[]>('boss') ?? []), { week: b.week, night, x, y, type: there ? there.type : type }]);
     return { ok: true, boss: (await this.boss()) as Boss };
   }
 

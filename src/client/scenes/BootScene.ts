@@ -1,6 +1,7 @@
 // Loads the baked textures with a progress bar, calls /api/init, then starts the world.
 
 import Phaser from 'phaser';
+import { dayForNight } from '@shared/demo/days';
 import { ASSET_FILES, TEX, canopyChunks, farChunks, mapChunks } from '../core/assets';
 import { local } from '../core/api';
 import { session, setFlag, toast } from '../core/session';
@@ -56,7 +57,7 @@ export class BootScene extends Phaser.Scene {
     if (!this.opened) {
       // (once: after that it's kept up to date by each raid's answer)
       session.me.set(session.init?.me ?? null);
-      session.bossQueued.set(session.canTest && local.load('weekly-boss-queued') === true);
+      session.bossQueued.set(session.canTest && !!local.load('weekly-boss-queued'));
       // A previous offline completion still counts here; retry saving it to the account.
       if (local.load(tutorialKey(session.init?.userName)) === true && session.me.value && !session.me.value.tutorialDone && !session.me.value.tutorialSkipped && !session.me.value.tutorialPending)
         void session.api.completeTutorial().catch(error => console.warn('Syncing tutorial completion failed', error));
@@ -66,6 +67,15 @@ export class BootScene extends Phaser.Scene {
       session.mode === 'demo' ? session.setLevel(session.ownLevel, session.ownGot, session.ownUnlocked) : session.setLevel(session.level, session.got);
       // (the practice teaches it now)
       setFlag('coach-done');
+      const assigned = session.me.value?.assignedNight;
+      if (session.mode === 'demo' && assigned && session.tonight !== assigned) {
+        session.tonight = assigned;
+        if (session.init?.variant !== undefined) session.settleTonight(session.init.variant);
+        session.loadNight(assigned, dayForNight(assigned), false);
+        session.openingPending = true;
+        this.scene.restart();
+        return;
+      }
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);
       session.vote.set(session.init?.vote ?? null);
       if (session.init?.win && session.night === session.tonight) session.haveWon(session.init.win);
