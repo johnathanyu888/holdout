@@ -9,6 +9,7 @@
 // wire visibly plugs into it instead of stopping at the tile edge.
 
 import Phaser from 'phaser';
+import { wearCrack } from './wearCracks';
 import { GRID, LAWN_ORIGIN, TILE, TILE_COUNT, key, tileToWorld } from '@shared/grid';
 import { workingFixtures } from '@shared/build/fixtures';
 import {
@@ -708,13 +709,9 @@ export class EntityLayer {
       const r = TILE * 0.34;
       for (let i = 0; i < n; i++) {
         // fixed crack shapes per part: a main split from the middle, then a kink
-        const a = (i * 2.4 + id * 0.7) % (Math.PI * 2);
-        const len = r * (0.55 + 0.4 * ((i * 37 + id * 13) % 10) / 10);
-        const mx = Math.cos(a) * len * 0.55;
-        const my = Math.sin(a) * len * 0.55;
-        const b = a + (i % 2 ? 0.45 : -0.45);
-        g.lineStyle(2.4, 0x1a1210, 0.85).lineBetween(Math.cos(a) * 4, Math.sin(a) * 4, mx, my);
-        g.lineBetween(mx, my, mx + Math.cos(b) * len * 0.45, my + Math.sin(b) * len * 0.45);
+        const [x, y, mx, my, endX, endY] = wearCrack(i, id, r);
+        g.lineStyle(2.4, 0x1a1210, 0.85).lineBetween(x, y, mx, my);
+        g.lineBetween(mx, my, endX, endY);
       }
     }
     if (k > 0.7 && Math.random() < 0.04 * k)

@@ -11592,15 +11592,10 @@ body {
 #ui .tutorial-win.reward-handoff .bf-top > :not(.star-row) { animation: reward-copy-in 700ms 250ms ease-out both; }
 #ui .tutorial-win.reward-handoff .bf-bottom { animation: reward-copy-in 700ms 650ms ease-out both; }
 @keyframes reward-copy-in { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
-#ui .wear-visual { position: relative; width: 150px; height: 74px; margin: 8px auto 0; overflow: hidden; }
-#ui .wear-part { position: absolute; width: 48px; height: 48px; left: 51px; top: 0; animation: wear-hit 2.2s ease-in-out infinite; }
+#ui .wear-visual { position: relative; width: 150px; height: 54px; margin: 8px auto 0; overflow: hidden; }
+#ui .wear-part { position: absolute; width: 48px; height: 48px; left: 51px; top: 0;  }
 #ui .wear-zombie { position: absolute; width: 42px; height: 42px; left: 0; top: 3px; animation: wear-step 2.2s linear infinite; }
-#ui .wear-meter { position: absolute; left: 39px; bottom: 9px; width: 72px; height: 7px; border: 2px solid #0d1116; border-radius: 5px; overflow: hidden; background: #394342; }
-#ui .wear-meter i { display: block; height: 100%; background: #8ff0a4; transform-origin: left; animation: wear-health 2.2s linear infinite; }
 @keyframes wear-step { 0%, 10% { translate: -12px 0; opacity: 0; } 20% { opacity: 1; } 48% { translate: 52px 0; opacity: 1; } 80%, 100% { translate: 130px 0; opacity: 0; } }
-@keyframes wear-health { 0%, 44% { scale: 1 1; background: #8ff0a4; } 57%, 100% { scale: .55 1; background: #edb85c; } }
-@keyframes wear-hit { 0%, 42%, 75%, 100% { filter: none; } 50%, 60% { filter: drop-shadow(0 0 7px #ff6550); } }
-@media (prefers-reduced-motion: reduce) { #ui .wear-part, #ui .wear-zombie, #ui .wear-meter i { animation: none; } #ui .wear-zombie { translate: 52px 0; } #ui .wear-meter i { scale: .55 1; } }
 @media (prefers-reduced-motion: reduce) { #ui .tutorial-win.reward-handoff .bf-top > :not(.star-row), #ui .tutorial-win.reward-handoff .bf-bottom { animation: fade-in 100ms both; } }
 @media (max-height: 480px) { #ui .tutorial-score { top: 70px; padding: 10px 14px; gap: 4px; } #ui .tutorial-score > svg { width: 24px; height: 24px; } }
 /* Testing controls are granted by the authenticated server. */
@@ -11621,3 +11616,37 @@ body {
 #ui .admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 #ui .admin-panel .admin-reset { background: #613c37; border-color: #ac7468; }
 @media (max-height: 520px) { #ui .admin-panel { padding: 14px; } #ui .admin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+#ui .wear-part img, #ui .wear-part svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ui .wear-saw { animation: tutorial-saw-wear 2.2s linear infinite; }
+#ui .wear-saw svg { fill: none; stroke: #231613; stroke-width: 2.6; }
+#ui .wear-saw path { stroke-dasharray: 30; animation: tutorial-cracks 2.2s linear infinite; }
+#ui .wear-wire img:first-child { clip-path: inset(0 50% 0 0); animation: tutorial-wire-break 2.2s linear infinite; --break-x: -4px; --break-angle: -8deg; }
+#ui .wear-wire img:last-child { clip-path: inset(0 0 0 50%); animation: tutorial-wire-break 2.2s linear infinite; --break-x: 4px; --break-angle: 8deg; }
+#ui .wear-spark { position: absolute; left: 72px; top: 21px; width: 6px; height: 6px; border-radius: 50%; background: #fff7bb; box-shadow: -9px -6px #ffb966, 7px -10px #ffe899, 8px 6px #ffb966; animation: tutorial-wear-spark 2.2s linear infinite; }
+@keyframes tutorial-saw-wear {
+  0% { rotate: 0deg; }
+  43% { rotate: 100deg; filter: none; }
+  57% { rotate: 158deg; filter: sepia(.75) brightness(.77); }
+  70% { rotate: 151deg; }
+  100% { rotate: 151deg; filter: sepia(.75) brightness(.66); }
+}
+@keyframes tutorial-cracks { 0%, 43% { stroke-dashoffset: 30; } 72%, 100% { stroke-dashoffset: 0; } }
+@keyframes tutorial-wire-break {
+  0%, 45% { translate: none; rotate: none; }
+  50%, 100% { translate: var(--break-x) 1px; rotate: var(--break-angle); filter: brightness(.68); }
+}
+@keyframes tutorial-wear-spark { 0%, 44%, 59%, 100% { opacity: 0; } 48%, 54% { opacity: 1; translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) {
+  #ui .wear-visual * { animation: none !important; }
+  #ui .wear-zombie, #ui .wear-spark { display: none; }
+  #ui .wear-saw { filter: sepia(.75) brightness(.77); }
+  #ui .wear-wire img { translate: var(--break-x) 1px; }
+}
+#ui .admin-panel input {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 8px;
+  border: 1px solid #698e9f; border-radius: 8px; background: #101d24; color: inherit; font: inherit;
+}
+#ui .admin-panel label { font-size: 12px; }
+#ui .admin-panel label input { margin-top: 4px; }
+#ui .night-pick-wrap { z-index: 195; }

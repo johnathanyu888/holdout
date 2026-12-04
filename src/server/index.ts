@@ -17,7 +17,7 @@ import { boss, claimBoss, giveBoss } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { completeTutorial } from './nights';
 import { isTestingAdmin } from '../shared/admin';
-import { testAccount } from './admin';
+import { playerProgress, testAccount } from './admin';
 import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
@@ -37,6 +37,18 @@ async function player(): Promise<Player | null> {
 }
 
 const api = new Hono();
+
+api.post('/admin/progress', async (c) => {
+  const admin = await player();
+  if (!admin || !isTestingAdmin(admin.name)) return c.json({ ok: false, reason: 'Access denied.' }, 403);
+  const body = await c.req.json().catch(() => null);
+  const username = typeof body?.username === 'string' ? body.username.trim().replace(/^u\//i, '') : '';
+  if (!/^[a-z0-9_-]{3,20}$/i.test(username)) return c.json({ ok: false, reason: 'Enter a Reddit username.' }, 400);
+  const account = await reddit.getUserByUsername(username);
+  if (!account) return c.json({ ok: false, reason: 'Player not found.' }, 404);
+  const result = await playerProgress(db, admin, { id: account.id, name: account.username }, body.action, body.progress, Date.now());
+  return c.json(result, result.ok ? 200 : 400);
+});
 
 api.post('/admin/test', async (c) => {
   const who = await player();

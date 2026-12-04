@@ -75,7 +75,6 @@ export interface GuideInput {
   inletLesson?: boolean;
   inletAge?: number;
   tutorial?: boolean;
-  scoreTile?: Tile | null;
   funnelRun?: Tile[] | null;
 }
 
@@ -115,11 +114,6 @@ export class GuideLayer {
     this.glow.clear();
     for (const bulb of this.bulbs) bulb.setVisible(false);
     this.used = 0;
-    if (o.scoreTile) {
-      const p = tileToWorld(o.scoreTile.x, o.scoreTile.y);
-      this.g.lineStyle(4, AMBER, 1).strokeEllipse(p.x, p.y, TILE * 1.2, TILE * 1.2, 96);
-      this.under.fillStyle(AMBER, .3).fillEllipse(p.x, p.y, TILE * 1.3, TILE * 1.3, 96);
-    }
     if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
@@ -138,7 +132,7 @@ export class GuideLayer {
         .lineBetween(end.x, end.y, end.x - dx * 14 + dy * 10, end.y - dy * 14 - dx * 10);
     }
     if (o.building && o.preview) {
-      if (o.wireHint) this.drawWireHint(o.time);
+      if (o.wireHint) this.drawWireHint();
       this.drawInletSlots(o);
       if (o.strengths && o.tool === 'wire') this.drawAllStrengths(o);
       const sel = o.sel;
@@ -407,19 +401,13 @@ export class GuideLayer {
     this.glow.lineStyle(1.7, colour, .95); path.draw(this.glow, 96);
   }
 
-  /** Rings rippling out of the inlet, a glow under it, and a red "!" on it: no trap is wired to it yet. */
-  private drawWireHint(time: number): void {
+  /** A static badge when no trap is wired to the inlet. */
+  private drawWireHint(): void {
     const c = tileToWorld(this.day.inlet.x, this.day.inlet.y);
-    const glow = 0.5 + 0.5 * Math.sin(time * 5);
-    this.under.fillStyle(0xfff2b0, 0.12 + 0.12 * glow).fillCircle(c.x, c.y, TILE * 0.62);
-    for (let i = 0; i < 3; i++) {
-      const k = (time * 0.9 + i / 3) % 1;
-      this.under.lineStyle(6, 0xfff2b0, 0.9 * (1 - k)).strokeCircle(c.x, c.y, TILE * (0.5 + 0.9 * k));
-    }
     const g = this.g;
     const bx = c.x + TILE * 0.38;
-    const by = c.y - TILE * 0.38 + Math.sin(time * 4) * 2.5;
-    const r = 14 * (1 + 0.1 * Math.sin(time * 6));
+    const by = c.y - TILE * 0.38;
+    const r = 14;
     g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, r + 2.5);
     g.fillStyle(0xe8574a, 1).fillCircle(bx, by, r);
     g.fillStyle(0xffffff, 1).fillRoundedRect(bx - 2.3, by - 8.5, 4.6, 10.5, 1.8).fillCircle(bx, by + 6.2, 2.6);

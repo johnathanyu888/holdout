@@ -3,6 +3,7 @@
 import { AbilityDemo } from './AbilityDemo';
 import { TutorialReward } from './TutorialReward';
 import { AdminPanel } from './AdminPanel';
+import { wearCrack } from '../render/wearCracks';
 import { practiceFunnelRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
@@ -124,7 +125,7 @@ export function App() {
       <Knock />
       <Crates />
       <Toast />
-      <AdminPanel />
+      <AdminPanel winningBuild={phase === 'build' && !practice && !placing && !session.challenge.value ? <VeteranButton /> : null} />
     </>
   );
 }
@@ -568,7 +569,6 @@ function Briefing() {
             </button>
           )}
         </div>
-          <NightButton />
         </div>
       )}
     </div>
@@ -841,7 +841,6 @@ function Tray() {
   };
   return (
     <div class="tray-wrap">
-      {(import.meta.env.DEV || session.canTest) && session.mode === 'demo' && !placing && !session.challenge.value && <VeteranButton />}
       <div class="hotbar" ref={hotbarRef}>
         {tip && (
           <div
@@ -956,11 +955,6 @@ const VETERAN_MS = 14_000;
 
 function VeteranButton() {
   const [busy, setBusy] = useState(false);
-  // on a phone the guide's bubble sits where this button is
-  const coach = useObs(session.coach);
-  // (and an open card reaches down over it)
-  const selected = useObs(session.selected);
-  const coached = !!coach?.step.slot || !!selected;
   // once there's one on the lawn there's nothing more to ask for (undoing it brings the button back)
   useObs(session.store.historyVersion);
 
@@ -973,11 +967,6 @@ function VeteranButton() {
     const total = session.day.spawns.zombies.reduce((a, g) => a + g.count, 0);
     const on = session.loads;
     const began = performance.now();
-    // the best so far, for a night no build can hold
-    let best: { killed: number; c: Contraption } | null = null;
-    const note = (v: { report: { killed: number }; c: Contraption }) => {
-      if (!best || v.report.killed > best.killed) best = { killed: v.report.killed, c: v.c };
-    };
     const take = (c: Contraption) => {
       setFlag('coach-done');
       session.selected.set(null);
@@ -992,37 +981,23 @@ function VeteranButton() {
       // work in short slices, so the game keeps moving meanwhile (one step per timer is slow wherever timers get throttled)
       const until = performance.now() + 12;
       let r = it.next();
-      note(r.value);
       while (!r.done && performance.now() < until) {
         r = it.next();
-        note(r.value);
       }
       // (a hopeless wave would be searched for a long time: settle for the best after a while)
       if (!r.done && performance.now() - began < VETERAN_MS) return void yieldThen(tick);
       setBusy(false);
-      session.clock.hold(false);
-      const found = r.done && r.value.done ? r.value.c : (best as { c: Contraption } | null)?.c;
-      if (found) take(found);
+      session.clock.hold(session.adminOpen.value || session.testClockHeld.value);
+      if (r.value.report.won) {
+        take(r.value.c);
+        session.adminOpen.set(false);
+      } else toast('No winning build found.');
     };
     setTimeout(tick, 30);
   };
   return (
-    <button class={`veteran ${busy ? 'busy' : ''} ${done ? 'done' : ''} ${coached ? 'under-coach' : ''}`} onClick={go} disabled={busy || done}>
-      <span class="vet-star">★</span>
-      <span class="vet-demo">{import.meta.env.DEV ? 'Demo:' : 'Test:'}</span>
-      {busy ? 'Working it out...' : done ? 'Veteran build placed' : 'Try a veteran build'}
-    </button>
-  );
-}
-
-/** The demo's way into another night: any of the week's, with any wave. */
-function NightButton(p: { plain?: boolean }) {
-  if ((!import.meta.env.DEV && !session.canTest) || session.mode !== 'demo') return null;
-  return (
-    <button class={`veteran night-btn ${p.plain ? 'plain' : ''}`} onClick={() => session.picking.set(true)}>
-      <span class="vet-star">★</span>
-      <span class="vet-demo">{import.meta.env.DEV ? 'Demo:' : 'Test:'}</span>
-      Try another night
+    <button onClick={go} disabled={busy || done}>
+      {busy ? 'Finding a build…' : done ? 'Winning build placed' : 'Winning build'}
     </button>
   );
 }
@@ -1039,9 +1014,9 @@ const NIGHT_MAX = 999;
 const emptyRun = (n: number): Run => ({ v: RUN_VERSION, night: n, variant: variantOf(n), level: MAX_LEVEL, picks: [], repaired: [], cleared: [], build: emptyContraption(), inputs: [], left: 0 });
 
 function NightPicker() {
-  const [n, setN] = useState(session.night);
+  const [n, setN] = useState(session.practice.value ? session.tonight : session.night);
   const day = dayForNight(n);
-  const [counts, setCounts] = useState<Record<string, number>>(countsOf(session.baseDay));
+  const [counts, setCounts] = useState<Record<string, number>>(countsOf(session.practice.value ? dayForNight(session.tonight) : session.baseDay));
   const total = Object.values(counts).reduce((a, c) => a + c, 0);
   const own = countsOf(dayForNight(n));
   const changed = PICK_TYPES.some((t) => (own[t] ?? 0) !== (counts[t] ?? 0));
@@ -1589,9 +1564,17 @@ function CoachSay(p: { x: number; y: number; text: string }) {
     <div class={`coach-say ${session.practice.value ? 'tutorial-text' : ''}`} ref={ref} style={{ translate: `${dx}px ${dy}px` }}>
       {p.text}
       {(session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <div class={`wear-visual ${session.practice.value}`} aria-hidden="true">
-        <img class="wear-part" src={icon(session.practice.value === 'trap-wear' ? 'saw_blade' : 'wire_straight')} alt="" />
+        {session.practice.value === 'trap-wear' ? <div class="wear-part wear-saw">
+          <img src={icon('saw_blade')} alt="" />
+          <svg viewBox="-24 -24 48 48" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => {
+            const [x, y, bendX, bendY, endX, endY] = wearCrack(i, 1, 18);
+            return <path key={i} d={`M${x} ${y} L${bendX} ${bendY} L${endX} ${endY}`} />;
+          })}</svg>
+        </div> : <div class="wear-part wear-wire">
+          <img src={icon('wire_straight')} alt="" /><img src={icon('wire_straight')} alt="" />
+        </div>}
         <img class="wear-zombie" src={icon('shambler')} alt="" />
-        <div class="wear-meter"><i /></div>
+        <i class="wear-spark" />
       </div>}
       {(session.practice.value?.startsWith('card-') || session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <span class="tutorial-continue">Tap to continue</span>}
     </div>
@@ -1602,9 +1585,19 @@ function CoachSay(p: { x: number; y: number; text: string }) {
  * The first-night guide's finger: it bobs over the hotbar slot to tap next, or
  * over the lawn tile to place on, with a short line saying what to do.
  */
+function useScoring() {
+  const [scoring, setScoring] = useState(() => session.practiceScore.value !== null);
+  useEffect(() => {
+    const update = () => setScoring(session.practiceScore.value !== null);
+    const off = session.practiceScore.subscribe(update);
+    update();
+    return off;
+  }, []);
+  return scoring;
+}
+
 function TutorialScore() {
-  const score = useObs(session.practiceScore);
-  if (!score) return null;
+  if (!useScoring()) return null;
   return <TutorialReward><StarIcon /><IconClockFace /><Flame /></TutorialReward>;
 }
 
@@ -1617,7 +1610,7 @@ function TutorialFocus() {
   useEffect(() => {
     if (!practice?.startsWith('card-') && practice !== 'trap-wear' && practice !== 'wire-wear') return;
     const advance = (event: MouseEvent) => {
-      if ((event.target as Element)?.closest('.topbar')) return;
+      if ((event.target as Element)?.closest('.topbar, .admin-wrap, .admin-launch, .night-pick-wrap')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const step = session.practice.value;
@@ -2220,7 +2213,7 @@ const homeLabel = () => (session.left?.result ? 'Back to my win' : 'Back to toni
 
 function Won({ r }: { r: RaidResult }) {
   const practice = useObs(session.practice) === 'won';
-  const scoring = useObs(session.practiceScore) !== null;
+  const scoring = useScoring();
   const seen = session.watching.value;
   const target = session.challenge.value;
   const goal = target && r.run ? targetOf(target.result.size, isImproved(r.run.build, target.run.build)) : 0;
@@ -2230,7 +2223,10 @@ function Won({ r }: { r: RaidResult }) {
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
   useEffect(() => {
     if (!practice || scoring) return;
-    const next = () => session.actions.finishPractice();
+    const next = (event?: Event) => {
+      if (session.adminOpen.value || session.picking.value || (event?.target as Element | null)?.closest?.('.admin-launch')) return;
+      session.actions.finishPractice();
+    };
     const key = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); next(); } };
     // Let the victory animation settle before a tap can leave it.
     const timer = window.setTimeout(() => {
@@ -2318,7 +2314,6 @@ function Won({ r }: { r: RaidResult }) {
         )}
         {own && !session.trial && <WonFoot />}
         {own && !session.trial && <Week />}
-        {!seen && !practice && <NightButton plain />}
       </div>
     </div>
   );
@@ -2411,7 +2406,6 @@ function Lost({ r }: { r: RaidResult }) {
               )}
             </div>
 
-            <NightButton plain />
           </>
         )}
       </div>

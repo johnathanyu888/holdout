@@ -94,6 +94,7 @@ export class WorldScene extends Phaser.Scene {
   private hover: PointerInfo | null = null;
   private tool: BuildTool | null = null;
   private raid: RaidRunner | null = null;
+  private skippingRaid: RaidRunner | null = null;
   /** Until when (ms) Fight goes ahead with no powered trap (it warned once). */
   private unpoweredOk = 0;
   private resultAt: number | null = null;
@@ -219,6 +220,7 @@ export class WorldScene extends Phaser.Scene {
         session.openingPending = true;
         this.scene.start('Boot');
       },
+      skipTestRaid: () => this.skipTestRaid(),
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -862,6 +864,51 @@ export class WorldScene extends Phaser.Scene {
     this.publishRaid();
   }
 
+  private skipTestRaid(): void {
+    if (!session.canTest || session.watching.value || session.practiceScore.value) return;
+    if (session.phase.value === 'build' && session.store.current.house) {
+      if (session.practice.value === 'fight') this.startRaid();
+      else if (!session.practice.value) this.beginRaid(false);
+    }
+    const raid = this.raid;
+    if (!raid || this.skippingRaid === raid || session.phase.value !== 'raid') return;
+    this.skippingRaid = raid;
+    const tutorial = session.practice.value !== null;
+    raid.paused = true;
+    session.raidAim.set(null);
+    session.sighting.set(null);
+    session.coach.set(null);
+    const advance = () => {
+      if (this.raid !== raid || session.phase.value !== 'raid') {
+        if (this.skippingRaid === raid) this.skippingRaid = null;
+        return;
+      }
+      const until = performance.now() + 8;
+      const speed = raid.speed;
+      raid.speed = 4;
+      raid.paused = false;
+      while (!raid.done && performance.now() < until) raid.update(100);
+      raid.speed = speed;
+      raid.paused = true;
+      if (!raid.done) {
+        requestAnimationFrame(advance);
+        return;
+      }
+      this.after = null;
+      this.skippingRaid = null;
+      this.breach = null;
+      this.breachG?.clear();
+      session.replaying.set(false);
+      this.camera.fit();
+      this.publishRaid();
+      if (tutorial) {
+        session.practice.set('watch');
+        this.beginPracticeScore(this.time.now);
+      } else this.showResult();
+    };
+    requestAnimationFrame(advance);
+  }
+
   /**
    * Rebuild (after a raid). In the demo the night starts over from an empty lawn:
    * no build, no purchases, no repairs, a full clock, straight into building (no
@@ -1347,7 +1394,7 @@ export class WorldScene extends Phaser.Scene {
       else this.askHouse();
     }
 
-    if (session.practice.value) this.tickPractice();
+    if (session.practice.value && !this.skippingRaid) this.tickPractice();
     if (this.raid) {
       const events = this.raid.update(delta);
       if (session.practice.value) this.practiceSpells(events);
@@ -1428,7 +1475,6 @@ export class WorldScene extends Phaser.Scene {
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
       housing: phase === 'build' && session.placingHouse.value,
       coachTile: session.practice.value === 'inlet-slot' ? null : session.coach.value?.step.tile ?? null,
-      scoreTile: session.practiceScore.value?.stage === 'parts' ? [...session.store.current.parts, ...session.store.current.wires, ...session.store.current.walls][session.practiceScore.value.count - 1] : null,
       inletLesson: session.practice.value === 'inlet-slot' || session.practice.value === 'limit',
       tutorial: !!session.practice.value,
       inletAge: session.practice.value === 'inlet-slot' ? PRACTICE_INLET_MS - (this.inletUntil - this.time.now) : undefined,

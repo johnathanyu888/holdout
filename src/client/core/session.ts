@@ -97,6 +97,7 @@ export interface Actions {
   /** Continues the paused tutorial's damage lesson. */
   continuePracticeLesson(): void;
   testRestart(tutorial: boolean): void;
+  skipTestRaid(): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
@@ -525,6 +526,7 @@ function createSession() {
       finishPractice: noop,
       continuePracticeLesson: noop,
       testRestart: noop,
+      skipTestRaid: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,

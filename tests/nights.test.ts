@@ -21,7 +21,7 @@ import { boss, claimBoss, giveBoss } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { completeTutorial } from '../src/server/nights';
-import { testAccount } from '../src/server/admin';
+import { playerProgress, testAccount } from '../src/server/admin';
 import { needsPractice } from '../src/client/core/practice';
 import { type Store, getRun, giveBack, profile, beatRun, beaten, board, castVote, loadVariants, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
@@ -78,6 +78,23 @@ it('unlocks and resets personal progression without clearing other players or th
   expect(await testAccount(db, who, 'reset-progression', at(4))).toMatchObject({ ok: true, me: { fresh: true, tutorialDone: false, got: 0, stars: 0, streak: 0, wins: 0 } });
   expect(await db.hGetAll('user:other')).toEqual({ stars: '42', got: '4' });
   expect(await db.get('wave:4')).toBe('keep');
+});
+
+it('lets only the admin update a selected player and reconciles their stars and unlocks', async () => {
+  const db = fakeDb();
+  const admin = { id: 'admin', name: 'sacred_fight' };
+  const target = { id: 'target', name: 'test-player' };
+  const now = at(4);
+  const edit = { stars: 30, wins: 6, streak: 3, parts: 275 };
+  await db.hSet('user:admin', { stars: '12' });
+  expect(await playerProgress(db, target, target, 'save', edit, now)).toMatchObject({ ok: false });
+  expect(await playerProgress(db, admin, target, 'save', { ...edit, parts: -1 }, now)).toMatchObject({ ok: false });
+  expect(await playerProgress(db, admin, target, 'save', edit, now)).toEqual({ ok: true, username: target.name, progress: edit });
+  expect(await standing(db, target.id, now)).toMatchObject({ got: 2, bit: 75, streak: 3 });
+  expect(await db.zScore('stars', target.id)).toBe(30);
+  expect(await playerProgress(db, admin, target, 'reset', null, now)).toMatchObject({ ok: true, progress: { stars: 0, wins: 0, streak: 0, parts: 0 } });
+  expect(await db.zScore('stars', target.id)).toBeUndefined();
+  expect(await db.hGetAll('user:admin')).toEqual({ stars: '12' });
 });
 
 /** Redis, in memory. */

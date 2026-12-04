@@ -55,10 +55,9 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     im.onerror = () => resolve(); im.src = src;
   })));
 
-  function image(name: string,x: number,y: number,size: number,alpha=1,rotation=0,sx=1,sy=1,blur=0) {
+  function image(name: string,x: number,y: number,size: number,alpha=1,rotation=0,sx=1,sy=1) {
     const im=images[name];if(!im?.naturalWidth||size<=0||alpha<=0)return;
     g.save();g.globalAlpha*=C(alpha)*(opacity[name] ?? 1);g.translate(x,y);g.rotate(rotation + (rotations[name] ?? 0));g.scale(sx*(flips[name]?.[0] ?? 1),sy*(flips[name]?.[1] ?? 1));
-    if(blur>0)g.filter=`blur(${blur}px)`;
     const scaled = size * (scales[name] ?? 1); g.drawImage(im,-scaled/2,-scaled/2,scaled,scaled);g.restore();
   }
   function text(value: string,x: number,y: number,size=32,alpha=1,color: string | CanvasGradient='#fff2d7',outline=0) {
@@ -73,12 +72,19 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2);g.restore();
   }
   function dot(x: number,y: number,r: number,color: string,alpha=1) {if(r<=0||alpha<=0)return;g.save();g.globalAlpha*=C(alpha);g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,TAU);g.fill();g.restore();}
+  let handoffTargets: { x: number; y: number; size: number }[] = [];
   function slot(i: number,handoff=0) {
     const from = {x:W*(.22+i*.28),y:H*.235,size:Math.min(104,W*.195,H*.21)};
-    const target = document.querySelectorAll('.tutorial-win .star-row i')[i];
-    if (!target || !handoff) return from;
-    const rect = target.getBoundingClientRect(), box = canvas.getBoundingClientRect();
-    return {x:L(from.x,rect.left+rect.width/2-box.left,handoff),y:L(from.y,rect.top+rect.height/2-box.top,handoff),size:L(from.size,rect.width,handoff)};
+    if (!handoff) return from;
+    if (!handoffTargets.length) {
+      const box = canvas.getBoundingClientRect();
+      handoffTargets = [...document.querySelectorAll('.tutorial-win .star-row i')].map(target => {
+        const rect = target.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2 - box.left, y: rect.top + rect.height / 2 - box.top, size: rect.width };
+      });
+    }
+    const target = handoffTargets[i];
+    return target ? { x: L(from.x, target.x, handoff), y: L(from.y, target.y, handoff), size: L(from.size, target.size, handoff) } : from;
   }
   function source(p: Point) {
     const view = session.practiceScore.value?.view ?? initial.view;
@@ -91,12 +97,16 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     return {x:L(from.x,to.x,e)+Math.sin(p*Math.PI)*Math.min(27,W*.055),y:L(from.y,to.y,e)-Math.sin(p*Math.PI)*25,p,size:from.size*(1+.14*Math.sin(p*Math.PI))*(1-E((p-.82)/.18)*.72)};
   }
   function awardPose(t: number,phase: number) {
-    const to=slot(phase),from={x:W*.5,y:H*.62};
+    const to=slot(phase),from={x:W*.5,y:H*.83};
     const at=phase===1?.9:1.75,duration=phase===1?1.45:1.25,p=C((t-at)/duration),e=p**2.8;
-    return {x:L(from.x,to.x,e),y:L(from.y+18*E((t-at+.35)/.35),to.y,e),p,scale:1-E((p-.65)/.35)*.85,rotation:-Math.sin(p*Math.PI)*.14};
+    return {x:L(from.x,to.x,e),y:L(from.y,to.y,e),p,scale:1-E((p-.65)/.35)*.85,rotation:-Math.sin(p*Math.PI)*.14};
   }
   function fillAt(t: number,phase: number) {
-    if(phase===0){let n=0;for(let i=0;i<pickups.length;i++)n+=E((pickup(i,t).p-.84)/.16);return n/Math.max(1,pickups.length);}
+    if (phase === 0) {
+      let collected = 0;
+      for (let i = 0; i < pickups.length; i++) collected += E(((t - .65 - i * .11) / .75 - .84) / .16);
+      return collected / Math.max(1, pickups.length);
+    }
     return E((awardPose(t,phase).p-.75)/.25);
   }
   function star(i: number,t: number,phase: number,handoff: number) {
@@ -120,14 +130,14 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     for(let i=0;i<pickups.length;i++) {
       const p=pickup(i,t);if(p.p<=0||p.p>=1)continue;
       const alpha=1-E((p.p-.94)/.06),launch=O(p.p/.1);
-      for(let j=5;j>0;j--){const q=pickup(i,t-j*.016);if(q.p>0)image(pickups[i]!.art,q.x,q.y,q.size,tune.trails*.018*(6-j)*launch,0,1,1,j*.24);}
+      for(let j=3;j>0;j--){const q=pickup(i,t-j*.027);if(q.p>0)image(pickups[i]!.art,q.x,q.y,q.size,tune.trails*.035*(4-j)*launch);}
       image(pickups[i]!.art,p.x,p.y,p.size,alpha*launch);
       const plus=Math.max(12,Math.min(16,W*.037));
       text('+1',p.x+p.size*.55+5,p.y-p.size*.18,plus,alpha*launch,'#fff3b0',3);
     }
   }
-  function flame(x: number,y: number,size: number,t: number,alpha=1,blur=0) {
-    image('flame',x,y,size,alpha,Math.sin(t*8)*.035,1+Math.sin(t*11)*.035,1+Math.cos(t*9)*.04,blur);
+  function flame(x: number,y: number,size: number,t: number,alpha=1) {
+    image('flame',x,y,size,alpha,Math.sin(t*8)*.035,1+Math.sin(t*11)*.035,1+Math.cos(t*9)*.04);
   }
   let letterSpots: Point[]=[];
   function sampleLetters() {
@@ -138,7 +148,7 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     for(let x=0;x<c.width;x+=5)for(let y=0;y<100;y+=5)if((d[(y*c.width+x)*4+3] ?? 0)>180)letterSpots.push({x:x-W/2,y:y-50});
   }
   function burningText(t: number) {
-    const size=Math.min(55,W*.14,H*.115),x=W*.5,y=H*(H<480?.5:.46);
+    const size=Math.min(55,W*.14,H*.115),x=W*.5,y=H*.83;
     const rise=O((t-.1)/.65),leave=E((t-1.55)/.38),alpha=rise*(1-leave);
     if(alpha<=0)return;
     const lift=(1-rise)*22-leave*12;
@@ -157,20 +167,24 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   function award(t: number,phase: number) {
     const p=awardPose(t,phase),alpha=1-E((p.p-.94)/.06),scale=p.scale;
     if(phase===1) {
-      text(initial.seconds.toFixed(1) + 's',W/2,H*.445+(1-O(t/.25))*10,Math.min(44,W*.12),O(t/.25)*(1-E((t-.85)/.4)),'#fff2d7',3);
+      text(initial.seconds.toFixed(1) + 's',W/2,H*.93,Math.min(44,W*.12,H*.09),O(t/.25)*(1-E((t-.85)/.4)),'#fff2d7',3);
       const appear=O((t-.3)/.35),pop=1+Math.sin(C((t-.3)/.55)*Math.PI)*.13;
       if(appear<=0||alpha<=0)return;
-      for(let j=8;j>0;j--){const q=awardPose(t-j*.035,phase);if(p.p>0)image('clock',q.x,q.y,Math.min(98,W*.27)*q.scale,tune.trails*.042*(9-j)*appear,q.rotation,1,1,j*.21);}
-      image('clock',p.x,p.y,Math.min(98,W*.27)*scale*pop,appear*alpha,p.rotation);
+      const size = Math.min(98, W * .27, H * .13);
+      for(let j=5;j>0 && p.p>0;j--){const q=awardPose(t-j*.05,phase);image('clock',q.x,q.y,size*q.scale,tune.trails*.063*(6-j)*appear,q.rotation);}
+      image('clock',p.x,p.y,size*scale*pop,appear*alpha,p.rotation);
     } else {
       burningText(t);
       const appear=O((t-1.2)/.35);if(appear<=0||alpha<=0)return;
-      for(let j=8;j>0;j--){const q=awardPose(t-j*.035,phase);if(p.p>0)flame(q.x,q.y,Math.min(108,W*.30)*q.scale,t-j*.03,tune.trails*.04*(9-j)*appear,j*.2);}
-      flame(p.x,p.y,Math.min(108,W*.30)*scale,t,appear*alpha);
+      const size = Math.min(108, W * .30, H * .16);
+      for(let j=5;j>0 && p.p>0;j--){const q=awardPose(t-j*.05,phase);flame(q.x,q.y,size*q.scale,t-j*.03,tune.trails*.06*(6-j)*appear);}
+      flame(p.x,p.y,size*scale,t,appear*alpha);
     }
   }
 
 
+  let lastEntrance = -1;
+  let lastFrame = -1;
   function render(elapsed: number): void {
     if (!W || !H) return;
     g.clearRect(0, 0, W, H);
@@ -178,8 +192,11 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     const t = Math.max(0, elapsed - PRACTICE_SCORE_TIME.lead / 1000);
     const phase = t < 5.3 ? 0 : t < 8.6 ? 1 : 2;
     const local = t - [0, 5.3, 8.6][phase]!;
-    const handoff = E((elapsed - PRACTICE_SCORE_TIME.handoff / 1000) / 1.35);
-    canvas.parentElement?.style.setProperty('--reward-shade', String(entrance));
+    const handoff = O((elapsed - PRACTICE_SCORE_TIME.handoff / 1000) / 1.35);
+    if (entrance !== lastEntrance) {
+      canvas.parentElement?.style.setProperty('--reward-shade', String(entrance));
+      lastEntrance = entrance;
+    }
     g.save(); g.globalAlpha = entrance;
     if (t < 5.3) parts(local);
     else if (t < 12.9) award(local, phase);
@@ -188,8 +205,10 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   }
   function fit(): void {
     const box = canvas.getBoundingClientRect(); W = box.width; H = box.height;
+    handoffTargets = [];
+    lastFrame = -1;
     if (!W || !H) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1_800_000 / (W * H)));
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0); sampleLetters();
     render((session.practiceScore.value?.elapsed ?? 0) / 1000);
@@ -197,7 +216,13 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   function tick(): void {
     if (stopped) return;
     const score = session.practiceScore.value;
-    if (score) render(reduced ? score.elapsed >= PRACTICE_SCORE_TIME.handoff ? score.elapsed / 1000 : 13.7 : score.elapsed / 1000);
+    if (score) {
+      const elapsed = reduced && score.elapsed < PRACTICE_SCORE_TIME.handoff ? 13.7 : score.elapsed / 1000;
+      if (elapsed !== lastFrame) {
+        lastFrame = elapsed;
+        render(elapsed);
+      }
+    }
     frame = requestAnimationFrame(tick);
   }
   const observer = new ResizeObserver(fit); observer.observe(canvas);

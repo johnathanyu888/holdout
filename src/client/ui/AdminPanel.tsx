@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import type { AdminAction } from '@shared/admin';
 import { emptyContraption } from '@shared/types/build';
 import { local } from '../core/api';
@@ -6,9 +7,10 @@ import { useObs } from '../core/observable';
 import { tutorialKey } from '../core/practice';
 import { session, toast } from '../core/session';
 import { IconClose } from './icons';
+import { ProgressEditor } from './ProgressEditor';
 
 /** The server grants this panel only to u/sacred_fight. Mock mode enables local QA. */
-export function AdminPanel() {
+export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }) {
   const open = useObs(session.adminOpen);
   const phase = useObs(session.phase);
   const practice = useObs(session.practice);
@@ -52,6 +54,8 @@ export function AdminPanel() {
   };
   const build = phase === 'build' && !practice;
   const fighting = phase === 'raid' && !practice && !!raid;
+  const canSkip = !session.watching.value && !practice?.startsWith('score-') &&
+    (phase === 'raid' && !!raid || (build || practice === 'fight') && !!session.store.current.house);
   return <>
     <button class="admin-launch" onClick={() => session.adminOpen.set(true)}>Admin</button>
     {open && <div class="modal-wrap admin-wrap" onClick={e => e.target === e.currentTarget && close()}>
@@ -62,7 +66,7 @@ export function AdminPanel() {
           <button onClick={() => restart(true)}>Replay tutorial</button>
           <button onClick={() => void change('reset-tutorial')}>Reset tutorial</button>
           <button onClick={() => restart(false)}>Restart tonight</button>
-          <button onClick={() => { close(); if (practice) session.actions.testRestart(false); session.picking.set(true); }}>Night &amp; wave</button>
+          <button onClick={() => { close(); session.picking.set(true); }}>Choose night</button>
         </div></fieldset>
         <fieldset disabled={busy}><legend>My account</legend><div class="admin-grid">
           <button onClick={() => void change('reset-tonight')}>Reset tonight</button>
@@ -70,16 +74,18 @@ export function AdminPanel() {
           <button class="admin-reset" onClick={() => void change('reset-progression')}>{confirm === 'reset-progression' ? 'Confirm reset' : 'Reset progression'}</button>
           {confirm && <button onClick={() => setConfirm(null)}>Cancel</button>}
         </div><small>{confirm ? 'Clears your stars, unlocks, streak and tutorial.' : 'These controls affect only your account.'}</small></fieldset>
+        {session.api.mode === 'reddit' && <ProgressEditor disabled={busy} />}
         <fieldset disabled={busy}><legend>Build</legend><div class="admin-grid">
+          {winningBuild}
           <button disabled={!build} onClick={() => { close(); session.actions.restart(true); }}>Restart build</button>
           <button disabled={!build} onClick={() => { session.placingHouse.set(false); session.selected.set(null); session.tool.set('select'); session.store.commit(emptyContraption()); close(); }}>Clear build</button>
           <button aria-pressed={held} onClick={() => session.testClockHeld.set(!held)}>{held ? 'Resume build timer' : 'Hold build timer'}</button>
         </div></fieldset>
         <fieldset disabled={busy || !fighting}><legend>Raid</legend><div class="admin-grid">
           <button onClick={() => session.actions.togglePause()}>{raid?.paused ? 'Resume raid' : 'Pause raid'}</button>
-          {([1, 2, 4] as const).map(speed => <button key={speed} aria-pressed={raid?.speed === speed} onClick={() => session.actions.setSpeed(speed)}>{speed}x speed</button>)}
           <button onClick={() => { close(); session.actions.backToBuild(); }}>Back to build</button>
         </div></fieldset>
+        <button disabled={busy || !canSkip} onClick={() => { close(); session.actions.skipTestRaid(); }}>Skip to result</button>
         {busy && <p role="status">Saving...</p>}
       </section>
     </div>}

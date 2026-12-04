@@ -90,6 +90,13 @@ export interface InitResponse {
 }
 
 export type AdminResponse = { ok: true; me: Standing } | { ok: false; reason: string };
+export interface ProgressEdit {
+  stars: number;
+  wins: number;
+  streak: number;
+  parts: number;
+}
+export type ProgressResponse = { ok: true; username: string; progress: ProgressEdit } | { ok: false; reason: string };
 
 /** POST /api/run: how a raid began (its build), and then how it went. */
 export interface RunRequest {
