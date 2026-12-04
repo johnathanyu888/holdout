@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { AdminAction } from '@shared/admin';
 import { emptyContraption } from '@shared/types/build';
+import { bossOutcome, bossSkin } from '@shared/boss';
 import { local } from '../core/api';
 import { useObs } from '../core/observable';
 import { tutorialKey } from '../core/practice';
@@ -33,6 +34,27 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
   if (!session.canTest) return null;
   const close = () => { if (!busy) session.adminOpen.set(false); };
   const restart = (tutorial: boolean) => { close(); session.actions.testRestart(tutorial); };
+  const testBoss = async (test: 'preview' | 'reward') => {
+    setBusy(true);
+    try {
+      const field = await session.api.boss();
+      if (!field?.ok) throw new Error('Could not load the boss build.');
+      const profile = test === 'reward' ? await session.api.profile() : null;
+      const result = {
+        ...field, test, outcome: bossOutcome(field.week, field.parts),
+        mine: test === 'reward' ? Math.max(1, field.mine) : field.mine,
+        claimed: test === 'preview' || !!profile?.feats.bosses.includes(Number(bossSkin(field.week).slice(4))),
+      };
+      session.adminOpen.set(false);
+      if (test === 'reward') session.actions.watchBoss(result);
+      else {
+        session.actions.testResult(result.outcome);
+        session.bossDone.set(result);
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Boss test failed.');
+    } finally { setBusy(false); }
+  };
   const change = async (action: AdminAction) => {
     if (busy) return;
     if (action === 'reset-progression' && confirm !== action) { setConfirm(action); return; }
@@ -74,7 +96,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
           <button class="admin-reset" onClick={() => void change('reset-progression')}>{confirm === 'reset-progression' ? 'Confirm reset' : 'Reset progression'}</button>
           {confirm && <button onClick={() => setConfirm(null)}>Cancel</button>}
         </div><small>{confirm ? 'Clears your stars, unlocks, streak and tutorial.' : 'These controls affect only your account.'}</small></fieldset>
-        {session.api.mode === 'reddit' && <ProgressEditor disabled={busy} />}
+        <ProgressEditor disabled={busy} />
         <fieldset disabled={busy}><legend>Build</legend><div class="admin-grid">
           {winningBuild}
           <button disabled={!build} onClick={() => { close(); session.actions.restart(true); }}>Restart build</button>
@@ -86,6 +108,12 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
           <button onClick={() => { close(); session.actions.backToBuild(); }}>Back to build</button>
         </div></fieldset>
         <button disabled={busy || !canSkip} onClick={() => { close(); session.actions.skipTestRaid(); }}>Skip to result</button>
+        <fieldset disabled={busy || !!practice}><legend>Test results</legend><div class="admin-grid">
+          <button onClick={() => { close(); session.actions.testResult('won'); }}>Show win</button>
+          <button onClick={() => { close(); session.actions.testResult('lost'); }}>Show loss</button>
+          <button onClick={() => void testBoss('reward')}>Start weekly boss</button>
+          <button onClick={() => void testBoss('preview')}>Simulate weekly boss</button>
+        </div></fieldset>
         {busy && <p role="status">Saving...</p>}
       </section>
     </div>}

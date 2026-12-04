@@ -2,6 +2,7 @@
 
 import { type BossPart, bossBoostable, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, isRaidNight, raidNight, weekOf } from '../shared/boss';
 import { nightNumber } from '../shared/demo/days';
+import { isTestingAdmin } from '../shared/admin';
 import type { Boss, BossGive, BossRaid, BossTile } from '../shared/types/api';
 import { type Player, type Store, standing, userKey } from './nights';
 
@@ -96,6 +97,22 @@ export async function giveBoss(db: Store, who: Player, raw: unknown, now: number
 export async function claimBoss(db: Store, who: Player, now: number): Promise<boolean> {
   const r = await raid(db, who.id, nightNumber(now));
   if (!r || r.outcome !== 'won' || r.mine < 1) return false;
-  await db.hSet(userKey(who.id), { [bossSkin(r.week)]: '1', skin: bossSkin(r.week) });
+  await giveBossReward(db, who.id, r.week);
   return true;
+}
+
+/** Early test claims use the real field and award the normal badge to the admin. */
+export async function claimTestBoss(db: Store, who: Player, week: unknown, now: number): Promise<boolean> {
+  if (!isTestingAdmin(who.name) || week !== weekOf(nightNumber(now))) return false;
+  const parts = await field(db, week);
+  if (!parts.length || bossOutcome(week, parts) !== 'won') return false;
+  await giveBossReward(db, who.id, week);
+  await db.hSet('ids', { [who.name.toLowerCase()]: who.id });
+  await db.hSet('names', { [who.id]: who.name });
+  return true;
+}
+
+async function giveBossReward(db: Store, userId: string, week: number): Promise<void> {
+  const skin = bossSkin(week);
+  await db.hSet(userKey(userId), { [skin]: '1', skin });
 }

@@ -1,12 +1,18 @@
 import { useState } from 'preact/hooks';
 import { ALL_FOUND } from '@shared/unlocks';
-import type { ProgressEdit, ProgressResponse } from '@shared/types/api';
+import type { ProgressEdit } from '@shared/types/api';
+import { session } from '../core/session';
+import { local } from '../core/api';
+import { tutorialKey } from '../core/practice';
 
 const fields: { key: keyof ProgressEdit; label: string; max: number }[] = [
   { key: 'stars', label: 'Stars', max: 1_000_000 },
   { key: 'wins', label: 'Wins', max: 1_000_000 },
   { key: 'streak', label: 'Streak', max: 1_000_000 },
   { key: 'parts', label: 'Part progress (100 per part)', max: ALL_FOUND * 100 },
+  { key: 'duelsWon', label: 'Challenges won', max: 1_000_000 },
+  { key: 'duelStreak', label: 'Challenge streak', max: 1_000_000 },
+  { key: 'duelBest', label: 'Best challenge streak', max: 1_000_000 },
 ];
 
 export function ProgressEditor({ disabled }: { disabled: boolean }) {
@@ -21,15 +27,18 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
     setBusy(true);
     setStatus('');
     try {
-      const response = await fetch('/api/admin/progress', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action, username: action === 'load' ? username : loaded, progress }),
-      });
-      const result = await response.json() as ProgressResponse;
+      const result = await session.api.editProgress(action === 'load' ? username : loaded, action, progress);
       if (!result.ok) throw new Error(result.reason);
       setLoaded(result.username);
       setProgress(result.progress);
+      if (action !== 'load' && result.username.toLowerCase() === session.init?.userName?.toLowerCase()) {
+        if (action === 'reset') {
+          local.save(tutorialKey(result.username), false);
+          local.save('played', null);
+        }
+        session.init = await session.api.init();
+        session.me.set(session.init.me ?? null);
+      }
       setConfirm(false);
       if (action !== 'load') setStatus(action === 'reset' ? 'Progress reset.' : 'Changes saved.');
     } catch (error) {

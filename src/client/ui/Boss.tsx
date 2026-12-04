@@ -349,7 +349,7 @@ export function BossBuild() {
                 <IconPlay /> Watch the raid
               </button>
             ) : (
-              <p class="boss-note">{b.given ? `Yours is in. ${b.mine > 1 ? `That's ${b.mine} this week.` : 'Hold tomorrow to add another.'}` : 'Hold tonight to add a part.'}</p>
+              <p class="boss-note">{b.given ? 'Part added.' : 'Win tonight to add a part.'}</p>
             )}
             {!come && b.raid && b.raid.mine > 0 && !b.raid.claimed && (
               <button class="boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
@@ -382,10 +382,14 @@ export function BossDone() {
   const gets = won && r.mine > 0 && !r.claimed;
   const done = () => session.bossDone.set(null);
   const use = async () => {
-    await session.api.claimBoss();
-    await loadBoss();
-    done();
-    session.yard.set('');
+    try {
+      await session.api.claimBoss(r.test === 'reward' ? r.week : undefined);
+      await loadBoss();
+      done();
+      session.yard.set('');
+    } catch {
+      toast('Boss reward unavailable.');
+    }
   };
   return (
     <div class="boss-done" role="dialog" aria-label={won ? `${r.name} fell` : `${r.name} got through`}>

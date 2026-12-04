@@ -13,7 +13,7 @@ import { bestTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
-import { boss, claimBoss, giveBoss } from './boss';
+import { boss, claimBoss, claimTestBoss, giveBoss } from './boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels';
 import { completeTutorial } from './nights';
 import { isTestingAdmin } from '../shared/admin';
@@ -37,6 +37,14 @@ async function player(): Promise<Player | null> {
 }
 
 const api = new Hono();
+
+api.post('/admin/boss/claim', async (c) => {
+  const who = await player();
+  if (!who || !isTestingAdmin(who.name)) return c.json({ ok: false }, 403);
+  const body = await c.req.json().catch(() => null);
+  const ok = await claimTestBoss(db, who, body?.week, Date.now());
+  return c.json({ ok }, ok ? 200 : 409);
+});
 
 api.post('/admin/progress', async (c) => {
   const admin = await player();

@@ -44,6 +44,9 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
   for (let i = 0; i < 8; i++) {
     const next = practicePlacement(session.store.current)!;
+    expect(session.coach.value?.step.slot).toBe(next.tool);
+    session.tool.set(next.tool);
+    world.tickPractice();
     expect(session.coach.value?.step.tile).toEqual(next.tile);
     const result = next.tool === 'wire' ? placeWires(session.day, session.store.current, [next.tile]) : placePart(session.day, session.store.current, 'saw_blade', next.tile.x, next.tile.y);
     if (!result.ok) throw new Error(result.reason);
@@ -70,6 +73,8 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
     expect(session.coach.value?.step.target).toBeTruthy();
   }
   session.selected.set(null); session.practice.set('lever'); world.tickPractice();
+  expect(session.coach.value?.step.slot).toBe('part:latch');
+  session.tool.set('part:latch');
   const lever = placePart(session.day, session.store.current, 'latch', PRACTICE_LEVER.x, PRACTICE_LEVER.y);
   if (!lever.ok) throw new Error(lever.reason);
   session.store.load(lever.c);
@@ -84,6 +89,9 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   world.tickPractice();
   expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(4);
   expect(session.practice.value).toBe('funnel');
+  expect(session.coach.value?.step.slot).toBe('wall:wood');
+  session.tool.set('wall:wood');
+  world.tickPractice();
   const pointer = (x: number, y: number) => ({ tile: { x, y }, screen: { x: 0, y: 0 }, world: { x: 256 + x * 64, y: 256 + y * 64 } });
   for (const run of PRACTICE_WALL_RUNS) {
     const from = run[0]!, to = run[run.length - 1]!;

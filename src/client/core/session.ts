@@ -98,6 +98,7 @@ export interface Actions {
   continuePracticeLesson(): void;
   testRestart(tutorial: boolean): void;
   skipTestRaid(): void;
+  testResult(outcome: 'won' | 'lost'): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun, back?: boolean): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
@@ -531,6 +532,7 @@ function createSession() {
       continuePracticeLesson: noop,
       testRestart: noop,
       skipTestRaid: noop,
+      testResult: noop,
       zoomBy: noop,
       fit: noop,
       setSpeed: noop,

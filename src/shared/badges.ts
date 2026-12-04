@@ -10,6 +10,7 @@ export interface Feats {
   stars: number;
   /** The furthest night held. */
   furthest: number;
+  daysPlayed?: number;
   level: number;
   /** Challenges won and lost, in a row now, and the most in a row. */
   duelsWon: number;

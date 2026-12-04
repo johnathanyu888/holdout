@@ -124,10 +124,22 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
       ? Math.sin(age * 24) * Math.exp(-age * 6) * (1 - settle) : 0;
     const grow = active ? 1 + (tune.growth - 1) * fill * (1 - settle) + hop * .065 + spring * .22 : 1;
     const size = at.size * grow;
-    const y = at.y - at.size * (hop * .07 + Math.max(0, spring) * .19);
+    const incoming = active && !reduced && phase !== 0 ? E((age + .26) / .16) * (1 - E((age + .1) / .14)) : 0;
+    const impact = active && !reduced && age >= 0 ? Math.exp(-age * 9) * Math.sin(age * 30) : 0;
+    const y = at.y - at.size * (hop * .15 + Math.max(0, spring) * .24) + incoming * 6;
+    const sx = 1 + incoming * .15 - impact * .17;
+    const sy = 1 - incoming * .15 + impact * .2;
     light(at.x,y,size*.9,'#ffc442',fill*.18+(grow-1)*.3);
-    image('empty',at.x,y,size);
-    if(fill>0){g.save();g.beginPath();g.rect(at.x-size*.65,y+size*.5-size*fill,size*1.3,size*fill+2);g.clip();image('star',at.x,y,size);g.restore();}
+    image('empty',at.x,y,size,1,0,sx,sy);
+    if(fill>0){
+      const height = size * sy;
+      g.save();g.beginPath();g.rect(at.x-size*sx,y+height*.5-height*fill,size*sx*2,height*fill+2);g.clip();
+      image('star',at.x,y,size,1,0,sx,sy);g.restore();
+    }
+    if (hop > .3) {
+      dot(at.x - size * .43, y + size * .18, 2.5 * hop, '#ffe398', hop);
+      dot(at.x + size * .43, y + size * .18, 2.5 * hop, '#ffe398', hop);
+    }
     if(active&&pop>0&&pop<1){
       for(let j=0;j<22;j++){const angle=j*TAU/22,r=(25+hash(j)*40)*O(pop);dot(at.x+Math.cos(angle)*r,y+Math.sin(angle)*r,2.2*(1-pop),'#ffe398',1-pop);}
       g.save();g.globalAlpha=(1-pop)*.3;g.strokeStyle='#ffe7a1';g.lineWidth=2;g.beginPath();g.arc(at.x,y,size*(.5+pop*.65),0,TAU);g.stroke();g.restore();

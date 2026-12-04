@@ -106,8 +106,8 @@ export function Yard() {
                   <span>in a row</span>
                 </div>
                 <div>
-                  <b>{f.furthest || '0'}</b>
-                  <span>furthest night</span>
+                  <b>{f.daysPlayed ?? 0}</b>
+                  <span>days played</span>
                 </div>
               </div>
             </div>

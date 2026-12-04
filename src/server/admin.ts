@@ -2,7 +2,7 @@ import { isAdminAction, isTestingAdmin } from '../shared/admin';
 import { nightNumber } from '../shared/demo/days';
 import { ALL_FOUND, foundAt, foundOf } from '../shared/unlocks';
 import type { AdminResponse, ProgressEdit, ProgressResponse } from '../shared/types/api';
-import { type Player, type Store, firstKey, standing, userKey } from './nights';
+import { type Player, type Store, firstKey, playedDayKey, standing, userKey } from './nights';
 
 /** Only the authenticated administrator's own records can be changed. */
 export async function testAccount(db: Store, who: Player | null, action: unknown, now: number): Promise<AdminResponse> {
@@ -19,6 +19,11 @@ async function changeAccount(db: Store, id: string, action: unknown, now: number
     const u = await db.hGetAll(key);
     const nights = action === 'reset-tonight' ? [night] : Array.from({ length: Math.min(night, 14) }, (_, i) => night - i);
     for (const n of nights) {
+      if (action === 'reset-progression') await db.hDel(playedDayKey(n), [id]);
+      else if (await db.hGet(firstKey(n), id) !== undefined) {
+        await db.hSetNX(playedDayKey(n), id, '1');
+        await db.expire(playedDayKey(n), 864_000);
+      }
       await Promise.all([
         ...[firstKey(n), `win:${n}`, `bestrun:${n}`, `board:${n}:how`].map(k => db.hDel(k, [id])),
         ...[`board:${n}`, `best:${n}`].map(k => db.zRem(k, [id])),
@@ -47,7 +52,8 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
     const edit = raw as Partial<ProgressEdit> | null;
     const valid = (n: unknown, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max;
     if (!edit || !valid(edit.stars, 1_000_000) || !valid(edit.wins, 1_000_000) ||
-        !valid(edit.streak, 1_000_000) || !valid(edit.parts, ALL_FOUND * 100)) {
+        !valid(edit.streak, 1_000_000) || !valid(edit.parts, ALL_FOUND * 100) ||
+        [edit.duelsWon, edit.duelStreak, edit.duelBest].some(n => n !== undefined && !valid(n, 1_000_000))) {
       return { ok: false, reason: 'Enter valid whole numbers.' };
     }
     const key = userKey(target.id);
@@ -59,6 +65,9 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
       best: String(Math.max(edit.streak, Number(current.best ?? 0))),
       last: String(edit.streak ? Math.max(nightNumber(now) - 1, Number(current.last ?? 0)) : 0),
       got: String(parts.got), bit: String(parts.bit), seen: String(Math.min(edit.parts, Number(current.seen ?? 0))),
+      ...(edit.duelsWon !== undefined ? { dw: String(edit.duelsWon) } : {}),
+      ...(edit.duelStreak !== undefined ? { ds: String(edit.duelStreak) } : {}),
+      ...(edit.duelBest !== undefined ? { dbest: String(edit.duelBest) } : {}),
     });
     await db.hSet('names', { [target.id]: target.name });
     await db.hSet('ids', { [target.name.toLowerCase()]: target.id });
@@ -66,5 +75,9 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
     else await db.zRem('stars', [target.id]);
   } else if (action !== 'load') return { ok: false, reason: 'Unknown control.' };
   const me = await standing(db, target.id, now);
-  return { ok: true, username: target.name, progress: { stars: me.stars, wins: me.wins, streak: me.streak, parts: foundAt(me) } };
+  const data = await db.hGetAll(userKey(target.id));
+  return { ok: true, username: target.name, progress: {
+    stars: me.stars, wins: me.wins, streak: me.streak, parts: foundAt(me),
+    duelsWon: Number(data.dw ?? 0), duelStreak: Number(data.ds ?? 0), duelBest: Math.max(Number(data.ds ?? 0), Number(data.dbest ?? 0)),
+  } };
 }

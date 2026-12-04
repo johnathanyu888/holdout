@@ -58,6 +58,7 @@ interface First {
 }
 
 export const firstKey = (n: number) => `first:${n}`;
+export const playedDayKey = (n: number) => `played-day:${n}`;
 const bestKey = (n: number) => `best:${n}`;
 const bestRunKey = (n: number) => `bestrun:${n}`;
 const sharedKey = (n: number) => `shared:${n}`;
@@ -139,6 +140,7 @@ export async function profile(db: Store, name: string, now: number): Promise<Pro
       best: Math.max(streak, Number(u.best ?? 0)),
       stars: Number(u.stars ?? 0),
       furthest: last,
+      daysPlayed: Number(u.nights ?? 0),
       level: levelIn(u),
       duelsWon: Number(u.dw ?? 0),
       duelsLost: Number(u.dl ?? 0),
@@ -262,7 +264,11 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
   let first = (await db.hSetNX(key, who.id, JSON.stringify(entry))) === 1;
   if (first) {
     await db.expire(key, KEEP_NIGHT);
-    await db.hSet(userKey(who.id), { nights: String(Number(u.nights ?? 0) + 1) });
+    const played = playedDayKey(run.night);
+    if (await db.hSetNX(played, who.id, '1')) {
+      await db.expire(played, KEEP_NIGHT);
+      await db.hSet(userKey(who.id), { nights: String(Number(u.nights ?? 0) + 1) });
+    }
   }
   else if (ended) {
     const was = JSON.parse((await db.hGet(key, who.id)) ?? 'null') as First | null;

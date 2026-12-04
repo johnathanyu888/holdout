@@ -17,7 +17,7 @@ import { type Contraption, emptyContraption } from '@shared/types/build';
 import { LossWatch } from '@shared/why';
 import { badgesOf } from '@shared/badges';
 import { bossOutcome } from '@shared/boss';
-import { boss, claimBoss, giveBoss } from '../src/server/boss';
+import { boss, claimBoss, claimTestBoss, giveBoss } from '../src/server/boss';
 import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from '../src/server/duels';
 import { RaidRunner } from '../src/client/core/raid';
 import { completeTutorial } from '../src/server/nights';
@@ -85,14 +85,14 @@ it('lets only the admin update a selected player and reconciles their stars and 
   const admin = { id: 'admin', name: 'sacred_fight' };
   const target = { id: 'target', name: 'test-player' };
   const now = at(4);
-  const edit = { stars: 30, wins: 6, streak: 3, parts: 275 };
+  const edit = { stars: 30, wins: 6, streak: 3, parts: 275, duelsWon: 4, duelStreak: 3, duelBest: 4 };
   await db.hSet('user:admin', { stars: '12' });
   expect(await playerProgress(db, target, target, 'save', edit, now)).toMatchObject({ ok: false });
   expect(await playerProgress(db, admin, target, 'save', { ...edit, parts: -1 }, now)).toMatchObject({ ok: false });
   expect(await playerProgress(db, admin, target, 'save', edit, now)).toEqual({ ok: true, username: target.name, progress: edit });
   expect(await standing(db, target.id, now)).toMatchObject({ got: 2, bit: 75, streak: 3 });
   expect(await db.zScore('stars', target.id)).toBe(30);
-  expect(await playerProgress(db, admin, target, 'reset', null, now)).toMatchObject({ ok: true, progress: { stars: 0, wins: 0, streak: 0, parts: 0 } });
+  expect(await playerProgress(db, admin, target, 'reset', null, now)).toMatchObject({ ok: true, progress: { stars: 0, wins: 0, streak: 0, parts: 0, duelsWon: 0, duelStreak: 0, duelBest: 0 } });
   expect(await db.zScore('stars', target.id)).toBeUndefined();
   expect(await db.hGetAll('user:admin')).toEqual({ stars: '12' });
 });
@@ -237,6 +237,10 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     const rep = await nightReport(db, NIGHT, true);
     expect(rep).toMatchObject({ held: 0, overrun: 1, best: null });
     expect(rep.deadliest?.n).toBe(1);
+    expect((await profile(db, 'ann', at(NIGHT)))?.feats.daysPlayed).toBe(1);
+    await testAccount(db, { ...who('ann'), name: 'sacred_fight' }, 'reset-tonight', at(NIGHT));
+    await send(db, 'ann', run(NIGHT, bad()), 'start');
+    expect((await profile(db, 'ann', at(NIGHT)))?.feats.daysPlayed).toBe(1);
   });
 
   it('a raid left half way still counts, as it would have gone', async () => {
@@ -387,6 +391,12 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     // (on a tile that's taken, whatever's put in boosts what's there)
     expect((await put('bob', 5, 5, 'wall')).boss!.parts).toMatchObject([{ type: 'saw_blade', n: 2, by: 'ann' }]);
     expect((await boss(db, who('bob'), now)).raid).toBeNull();
+    expect(await claimTestBoss(db, who('bob'), 1, now)).toBe(false);
+    const admin = who('sacred_fight');
+    expect(await claimTestBoss(db, admin, 2, now)).toBe(false);
+    const field = (await boss(db, admin, now)).parts;
+    expect(await claimTestBoss(db, admin, 1, now)).toBe(bossOutcome(1, field) === 'won');
+    expect((await boss(db, admin, now)).raid).toBeNull();
     // Sunday: it's closed, and it's come
     const sunday = at(7);
     expect((await put('bob', 4, 4, 'wall', sunday)).ok).toBe(false);

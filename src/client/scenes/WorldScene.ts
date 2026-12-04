@@ -221,6 +221,26 @@ export class WorldScene extends Phaser.Scene {
         this.scene.start('Boot');
       },
       skipTestRaid: () => this.skipTestRaid(),
+      testResult: (outcome) => {
+        if (!session.canTest || session.practice.value) return;
+        const raid = this.raid;
+        this.endRaidVisuals();
+        session.clock.stop();
+        session.placingHouse.set(false);
+        session.selected.set(null);
+        session.coach.set(null);
+        session.sighting.set(null);
+        session.result.set({
+          outcome, reason: outcome === 'won' ? 'cleared' : 'breach',
+          killed: raid?.sim.stats.killed ?? 0,
+          spawned: raid?.sim.stats.spawned ?? 0,
+          seconds: (raid?.sim.tick ?? 0) / 10,
+          size: buildSize(session.store.current),
+        });
+        session.phase.set('result');
+        sfx.setAmbience('none');
+        sfx.play(outcome === 'won' ? 'win' : 'lose');
+      },
       zoomBy: (f) => this.camera.zoomBy(f),
       fit: () => this.camera.fit(),
       setSpeed: (s) => {
@@ -518,7 +538,13 @@ export class WorldScene extends Phaser.Scene {
     } else {
       text = state === 'charge-wait' ? 'Boost next' : state === 'raid' ? 'Incoming' : 'Hold out';
     }
-    if (session.phase.value === 'build' && session.tool.value !== tool) session.tool.set(tool);
+    const choosingTool = state === 'inlet' || state === 'lever' || state === 'funnel';
+    const slot = session.phase.value === 'build' && choosingTool && tool !== 'select' && session.tool.value !== tool ? tool : undefined;
+    if (slot) {
+      if (session.tool.value !== 'select') session.tool.set('select');
+      tile = undefined;
+      text = slot === 'wire' ? 'Pick wire' : slot === 'part:saw_blade' ? 'Pick saw' : slot === 'part:latch' ? 'Pick lever' : 'Pick wood';
+    } else if (session.phase.value === 'build' && session.tool.value !== tool) session.tool.set(tool);
     if (this.camera.guide && this.router && this.time && !raid?.done) {
       const screen = this.camera.size;
       const focus = tile ?? (session.phase.value === 'build' ? PRACTICE_SAW : null);
@@ -545,8 +571,8 @@ export class WorldScene extends Phaser.Scene {
       at = { x: Math.round(p.x), y: Math.round(p.y), size: TILE * this.camera.current.zoom };
     }
     const cur = session.coach.value;
-    if (cur?.step.text !== text || cur?.step.target !== target || cur?.step.tile?.x !== tile?.x || cur?.step.tile?.y !== tile?.y || cur?.at?.x !== at?.x || cur?.at?.y !== at?.y || cur?.at?.size !== at?.size)
-      session.coach.set({ step: { id: 'practice', text, tile, target }, at });
+    if (cur?.step.text !== text || cur?.step.slot !== slot || cur?.step.target !== target || cur?.step.tile?.x !== tile?.x || cur?.step.tile?.y !== tile?.y || cur?.at?.x !== at?.x || cur?.at?.y !== at?.y || cur?.at?.size !== at?.size)
+      session.coach.set({ step: { id: 'practice', text, tile, target, slot }, at });
   }
 
   private beginPracticeScore(now: number): void {
@@ -1274,10 +1300,10 @@ export class WorldScene extends Phaser.Scene {
         return { ...p, tile: { x: Math.max(Math.min(start.x, end.x), Math.min(Math.max(start.x, end.x), raw.x)), y: Math.max(Math.min(start.y, end.y), Math.min(Math.max(start.y, end.y), raw.y)) } };
       };
       this.router.setTool({ ...guided, capturesDrag: false,
-        capturesDragAt: p => session.practice.value === 'funnel' && !!practiceFunnelRun(session.store.current)?.some(t => t.x === p.tile?.x && t.y === p.tile.y),
+        capturesDragAt: p => id === 'wall:wood' && session.practice.value === 'funnel' && !!practiceFunnelRun(session.store.current)?.some(t => t.x === p.tile?.x && t.y === p.tile.y),
         onDragStart: p => {
           wallRun = practiceFunnelRun(session.store.current);
-          if (wallRun) guided.onDragStart?.(wallPointer(p));
+          if (wallRun && id === 'wall:wood') guided.onDragStart?.(wallPointer(p));
         },
         onDragMove: p => { if (wallRun) guided.onDragMove?.(wallPointer(p)); },
         onDragEnd: p => {

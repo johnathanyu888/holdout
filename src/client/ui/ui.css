@@ -11650,3 +11650,14 @@ body {
 #ui .admin-panel label { font-size: 12px; }
 #ui .admin-panel label input { margin-top: 4px; }
 #ui .night-pick-wrap { z-index: 195; }
+
+#ui .parts-nudge { animation: parts-invite 2.2s ease-in-out infinite; }
+@keyframes parts-invite {
+  0%, 52%, 100% { transform: none; }
+  15% { transform: translateY(-5px) scale(1.14); }
+  29% { transform: translateY(1px) scale(.96); }
+  39% { transform: translateY(-2px) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ui .parts-nudge { animation: none; outline: 2px solid #ffe181; }
+}

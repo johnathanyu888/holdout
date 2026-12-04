@@ -22,6 +22,7 @@ import { configurePart } from '@shared/build/rules';
 import { INLET_STRENGTH, hasPartDef, inletMax, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
 
 import { useObs } from '../core/observable';
+import type { CoachStep } from '../core/coach';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
 import { FIXTURE_ID_BASE, fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
@@ -85,9 +86,9 @@ export function App() {
       {phase !== 'opening' && phase !== 'result' && <TopBar />}
       {phase === 'opening' && <MapIntro />}
       {phase === 'briefing' && <Briefing />}
-      {phase === 'build' && !placing && !practice && <Tray />}
+      {phase === 'build' && !placing && (!practice || ['inlet', 'lever', 'funnel'].includes(practice)) && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
-      {phase === 'build' && <CoachSpotlight />}
+      {phase === 'build' && !practice && <CoachSpotlight />}
       {phase === 'raid' && !session.watching.value && !practice?.startsWith('score-') && <RaidActions />}
       <TutorialScore />
       {phase === 'raid' && session.watching.value && (
@@ -557,7 +558,7 @@ function Briefing() {
         <div class="brief-links">
           <LastNight />
           {session.mode === 'demo' && (
-            <button class="last-night" onClick={() => session.partsOpen.set(true)}>
+            <button class={`last-night ${partsNudge() ? 'parts-nudge' : ''}`} onClick={openParts}>
               <IconParts />
               Parts
             </button>
@@ -665,7 +666,7 @@ function DraftRound(p: { round: number; total: number; ask: string; offers: read
         )}
         <div class="d2-words">
           <b>{name(offer)}</b>
-          <p>{walls ? 'Zombies walk round them, or stop to break through.' : PART_INFO[type]}</p>
+          <p>{walls ? 'Blocks zombies.' : PART_INFO[type]}</p>
         </div>
       </div>
       <button class="big-btn" disabled={taken === p.round || auto} onClick={() => take(on)}>
@@ -681,7 +682,16 @@ function DraftRound(p: { round: number; total: number; ask: string; offers: read
 // ---- build tray -----------------------------------------------------------------
 
 /** The build hotbar: square slots with number keys, plus the Fight button. */
+const partsSeenKey = () => `parts-seen:${session.init?.userName?.toLowerCase() ?? 'anonymous'}`;
+const partsNudge = () => session.mode === 'demo' && !session.trial && !session.practice.value &&
+  (session.me.value?.fresh ?? session.rookie) && !readFlag(partsSeenKey());
+function openParts() {
+  setFlag(partsSeenKey());
+  session.partsOpen.set(true);
+}
+
 function Tray() {
+  const guided = useObs(session.practice) !== null;
   const tool = useObs(session.tool);
   useObs(session.draftPicks); // the kit (and so the slots) comes from the draft
   useObs(session.cleared); // cleared trees and rocks add wood and stone
@@ -691,6 +701,7 @@ function Tray() {
   // Tapping the active slot again puts it away (back to tap-to-select). An empty
   // slot says where to get more.
   const pick = (id: string) => {
+    if (guided && session.coach.value?.step.slot !== id) return;
     if (dragEnded.current) {
       dragEnded.current = false;
       return;
@@ -709,7 +720,7 @@ function Tray() {
   const draggable = (id: string) => id === 'house' || id === 'wire' || id.startsWith('part:') || id.startsWith('wall:');
   const dnd = {
     down: (id: string, e: PointerEvent) => {
-      if (e.button !== 0 || !draggable(id)) return;
+      if (guided || e.button !== 0 || !draggable(id)) return;
       dragRef.current = { id, x0: e.clientX, y0: e.clientY, on: false };
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     },
@@ -825,7 +836,7 @@ function Tray() {
     // only the guide changes the view (to the tab of the slot it points at); your own tab choice stays
     const guided = coach?.step.slot;
     const want = guided ? slotGroupOf(guided) : null;
-    if (want && want !== 'Tools' && view !== want) setView(want);
+    if (!session.practice.value && want && want !== 'Tools' && view !== want) setView(want);
     const id = guided ?? tool;
     const el = id ? stripRef.current?.querySelector<HTMLElement>(`[data-slot="${id}"]`) : null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
@@ -854,8 +865,8 @@ function Tray() {
           </div>
         )}
         <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
-          {session.mode === 'demo' && (
-            <button class="tray-parts" onClick={() => session.partsOpen.set(true)}>
+          {session.mode === 'demo' && !guided && (
+            <button class={`tray-parts ${partsNudge() ? 'parts-nudge' : ''}`} onClick={openParts}>
               <IconParts />
               Parts
             </button>
@@ -867,6 +878,7 @@ function Tray() {
                 <button
                   key={`${v}${tabErr?.tab === v ? tabErr.n : ''}`}
                   role="tab"
+                  data-tool-group={v}
                   aria-selected={view === v}
                   class={`tray-tab t-${v.toLowerCase()} ${view === v ? 'on' : ''} ${tabErr?.tab === v ? 'err' : ''}`}
                   onClick={() => pickTab(v)}
@@ -894,7 +906,7 @@ function Tray() {
           {slot(dragView.id).icon}
         </div>
       )}
-      <div class="fight-dock">
+      {!guided && <div class="fight-dock">
         {placing ? (
           <button class="fight-v2 cancel" onClick={() => session.actions.cancelHouse()} title="Back to building (Esc)">
             <span class="fb-text">
@@ -914,7 +926,7 @@ function Tray() {
             <FightButton />
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -1600,6 +1612,14 @@ function TutorialScore() {
   return <TutorialReward><StarIcon /><IconClockFace /><Flame /></TutorialReward>;
 }
 
+function coachTarget(step?: CoachStep): HTMLElement | null {
+  if (step?.target) return document.querySelector<HTMLElement>(step.target);
+  if (!step?.slot) return null;
+  const item = document.querySelector<HTMLElement>(`[data-slot="${step.slot}"]`);
+  if (item?.getClientRects().length) return item;
+  return document.querySelector<HTMLElement>(`[data-tool-group="${slotGroupOf(step.slot)}"]`);
+}
+
 function TutorialFocus() {
   const coach = useObs(session.coach);
   const practice = useObs(session.practice);
@@ -1624,7 +1644,7 @@ function TutorialFocus() {
   useEffect(() => {
     let raf = 0;
     const track = () => {
-      const el = coach?.step.target ? document.querySelector(coach.step.target) : null;
+      const el = coachTarget(coach?.step);
       const r = el?.getBoundingClientRect();
       const at = coach?.at;
       const size = at?.size ?? 64;
@@ -1650,12 +1670,12 @@ function TutorialFocus() {
         </filter>
         <mask id="tutorial-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
           <rect width="100%" height="100%" fill="white" />
-          <rect x={rect.x - 8} y={rect.y - 8} width={rect.w + 16} height={rect.h + 16} rx="7" fill="black" filter="url(#tutorial-feather)" />
+          <rect x={rect.x - 12} y={rect.y - 12} width={rect.w + 24} height={rect.h + 24} rx="7" fill="black" filter="url(#tutorial-feather)" />
         </mask>
       </defs>
       <rect width="100%" height="100%" fill="rgba(12,17,22,.58)" mask="url(#tutorial-cutout)" />
     </svg>
-    {practice?.startsWith('card-') && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
+    {(practice?.startsWith('card-') || coach?.step.slot) && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && pulse && <div class="tutorial-pulse" style={{ left: `${pulse.x}px`, top: `${pulse.y}px`, width: `${pulse.size}px`, height: `${pulse.size}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
 }
@@ -1670,7 +1690,7 @@ function CoachFinger() {
     if (!id && !target) return setSlotAt(null);
     let raf = 0;
     const place = () => {
-      const el = document.querySelector<HTMLElement>(target ?? `[data-slot="${id}"]`);
+      const el = coachTarget(coach?.step);
       const r = el?.getBoundingClientRect();
       setSlotAt((cur) => (!r ? null : cur && cur.x === r.left + r.width / 2 && cur.y === r.top ? cur : { x: r.left + r.width / 2, y: r.top }));
       raf = requestAnimationFrame(place);
@@ -2075,18 +2095,18 @@ function TimeWarp() {
 
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
-  pressure_plate: 'Powers the nearest trap while a zombie stands on it.',
-  battery: 'A burst of power you switch on in the raid.',
-  delay: 'Holds power back, then sends it on at full strength.',
-  tesla_coil: 'Zaps the nearest zombie, then jumps to the next.',
-  mortar: 'Lobs stones at the biggest crowd, with 4s of power a shot.',
-  flame_vent: 'Burns everything in front of it, even over walls.',
-  crusher: 'Slams down on whatever stands under it.',
-  wrecking_ball: 'Swings and knocks back everyone in reach. A longer chain hits softer.',
-  saw_blade: 'Cuts zombies walking over it. Spin it only when needed.',
-  spike_floor: 'Stabs and slows every zombie crossing it.',
-  piston: 'Shoves zombies back and stuns them.',
-  latch: 'Flip it on to power its wire and the traps beside it.',
+  pressure_plate: 'Zombies trigger trap power.',
+  battery: 'Switch on for a burst of power.',
+  delay: 'Delays power without weakening it.',
+  tesla_coil: 'Zaps zombies in a chain.',
+  mortar: 'Shells the biggest crowd.',
+  flame_vent: 'Burns zombies over walls.',
+  crusher: 'Crushes zombies beneath it.',
+  wrecking_ball: 'Swings to hit and knock back zombies.',
+  saw_blade: 'Cuts zombies that cross it.',
+  spike_floor: 'Stabs and slows zombies.',
+  piston: 'Pushes and stuns zombies.',
+  latch: 'Switch on to power wires and nearby traps.',
 };
 
 // ---- raid -----------------------------------------------------------------------
@@ -2398,7 +2418,7 @@ function Lost({ r }: { r: RaidResult }) {
                   {homeLabel()}
                 </button>
               )}
-              {session.mode === 'demo' && (
+              {session.mode === 'demo' && r.run && (
                 <button class="retry-link" onClick={() => session.actions.showWhy(true)}>
                   What went wrong?
                 </button>
@@ -3260,7 +3280,7 @@ function ShareResult() {
           Add a note (optional)
         </label>
         <textarea id="share-text" class="share-text" rows={3} maxLength={SHARE_MAX} value={note} disabled={posting} onInput={(e) => setNote(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} />
-        <p class="share-where">Posted as a comment by u/{session.init.userName} in tonight's results thread, and opened as a challenge: anyone can try to beat your build, and only their first try counts.</p>
+        <p class="share-where">Posts to tonight’s thread and opens a challenge.</p>
         {why && <p class="share-why">{why}</p>}
         <div class="share-btns">
           <button class="share-post" disabled={posting} onClick={post}>

@@ -95,6 +95,9 @@ export interface ProgressEdit {
   wins: number;
   streak: number;
   parts: number;
+  duelsWon?: number;
+  duelStreak?: number;
+  duelBest?: number;
 }
 export type ProgressResponse = { ok: true; username: string; progress: ProgressEdit } | { ok: false; reason: string };
 
@@ -181,6 +184,7 @@ export interface BossTile extends BossPart {
 }
 /** A boss's raid that's come, and what came of it. */
 export interface BossRaid {
+  test?: 'preview' | 'reward';
   week: number;
   name: string;
   parts: BossTile[];
