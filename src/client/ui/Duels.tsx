@@ -1,3 +1,5 @@
+import { dayForNight, nightDate } from '@shared/demo/days';
+import type { PlayerReplays } from '@shared/types/api';
 // Challenges between players: the street to send one from, the knock at the door when one comes,
 // and the streak of them won (two saws clash, and the number comes up burning between them).
 
@@ -9,7 +11,7 @@ import { sfx } from '../core/audio';
 import { useObs } from '../core/observable';
 import { session, toast } from '../core/session';
 import { Face } from './Face';
-import { IconClose, IconDuel, icon } from './icons';
+import { IconClose, IconDuel, IconPlay, icon } from './icons';
 import { burn, flyOut } from './StreakFire';
 
 /** The Fight button's saw. */
@@ -52,8 +54,56 @@ export async function loadDuels(): Promise<void> {
   if (last) session.duelUp.set({ to: last.streak, who: last.who, held: true });
 }
 
+function ReplayList() {
+  const [name, setName] = useState('');
+  const [result, setResult] = useState<PlayerReplays | null>(null);
+  const [busy, setBusy] = useState(false);
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const search = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    setResult(null);
+    const found = await session.api.playerReplays(name.trim());
+    if (active.current) { setResult(found); setBusy(false); }
+  };
+  const watch = async (by: string, night: number) => {
+    if (busy) return;
+    setBusy(true);
+    const found = await session.api.playerReplay(by, night);
+    if (!active.current) return;
+    setBusy(false);
+    if (found.ok) session.actions.watch(found.saved, true);
+    else toast(found.reason);
+  };
+  return <div class="street-replays">
+    <form onSubmit={e => { e.preventDefault(); void search(); }}>
+      <label class="street-seek">
+        <input aria-label="Reddit username" placeholder="Reddit username" autoComplete="off" maxLength={24}
+          disabled={busy} value={name} onInput={e => { setName(e.currentTarget.value); setResult(null); }} />
+      </label>
+      <button class="replay-search" disabled={busy || !name.trim()}>Search</button>
+    </form>
+    {result?.ok && <div class="replay-history" aria-label={'Replays by u/' + result.by}>
+      <b>u/{result.by}</b>
+      {result.raids.map(raid => {
+        const day = dayForNight(raid.night, raid.variant);
+        return <button class="player-replay" key={raid.night} type="button" disabled={busy}
+          aria-label={'Watch ' + day.mutationName + ' on ' + nightDate(raid.night)}
+          onClick={() => void watch(result.by, raid.night)}>
+          <img src={'./assets/' + (day.scene ?? 'meadow') + '/map_1_1.webp'} alt="" loading="lazy" />
+          <span><small>{nightDate(raid.night)}</small><strong>{day.mutationName}</strong><small>{raid.size} parts</small></span>
+          <i><IconPlay /></i>
+        </button>;
+      })}
+    </div>}
+    <p role="status">{busy ? 'Loading…' : result && !result.ok ? result.reason : result?.ok && !result.raids.length ? 'No available replays.' : ''}</p>
+  </div>;
+}
+
 /** Everyone: in a ring of light if they held tonight (and can be challenged), grey if they didn't. */
 export function Street() {
+  const [tab, setTab] = useState<'challenge' | 'watch'>('challenge');
   const [q, setQ] = useState('');
   const [list, setList] = useState<StreetList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -114,6 +164,11 @@ export function Street() {
             <IconClose />
           </button>
         </div>
+        <div class="street-tabs" role="group" aria-label="Player menu">
+          <button type="button" aria-pressed={tab === 'challenge'} onClick={() => setTab('challenge')}>Challenge</button>
+          <button type="button" aria-pressed={tab === 'watch'} onClick={() => setTab('watch')}>Watch</button>
+        </div>
+        {tab === 'watch' ? <ReplayList /> : <>
         <label class="street-seek">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
             <circle cx="10.5" cy="10.5" r="6.5" />
@@ -161,6 +216,7 @@ export function Street() {
             <p>Pick someone who held tonight to send them your build</p>
           )}
         </div>
+        </>}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { buildSize } from '../shared/build/generate';
 // The Devvit server: the game's /api routes (init, raids, builds to watch, sharing a result
 // in the night's results thread), the 11:59 pm job that posts how the night went and its Build of the Day,
 // the moderator menu actions, and the install trigger that puts a Holdout post in the
@@ -10,7 +11,7 @@ import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } fro
 import { Hono } from 'hono';
 import { dayForNight, nightNumber, setVariant, variantOf } from '../shared/demo/days';
 import { bestTitle, reportText, reportTitle } from '../shared/report';
-import { cleanRun } from '../shared/run';
+import { cleanRun, playRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { BeatResponse, Board, Boss, BossGive, Profile, DuelResponse, Duels, InitResponse, NightReport, PostInfo, RunResponse, SavedRun, ShareResponse, Street, VoteInfo, WatchList } from '../shared/types/api';
 import { boss, claimBoss, claimTestBoss, giveBoss, editBoss, markBossSeen, startBoss } from './boss';
@@ -18,7 +19,7 @@ import { duels, laterDuel, seenDuels, sendDuel, street, tryDuel } from './duels'
 import { completeTutorial } from './nights';
 import { isTestingAdmin } from '../shared/admin';
 import { playerProgress, testAccount } from './admin';
-import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, userKey, voteInfo, watchList, winOf } from './nights';
+import { type Player, type Store, beatRun, beaten, board, castVote, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, playerReplays, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, userKey, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -158,6 +159,20 @@ api.get('/watch', async (c) => {
     return c.json<WatchList>({ ok: false, reason: "The builds didn't load. Try again in a moment.", items: [] }, 500);
   }
 });
+api.get('/player-replays', async (c) => {
+  const name = (c.req.query('user') ?? '').trim().replace(/^u\//i, '').toLowerCase();
+  if (!/^[a-z0-9_-]{3,20}$/.test(name)) return c.json({ ok: false, reason: 'Enter a Reddit username.' }, 400);
+  const history = await playerReplays(db, name, context.userId ?? null, Date.now());
+  if (!history) return c.json({ ok: false, reason: 'Player not found.' }, 404);
+  const night = c.req.query('night');
+  if (night === undefined) return c.json({
+    ok: true, by: history.by, raids: history.runs.map(run => ({ night: run.night, variant: run.variant, size: buildSize(run.build) })),
+  });
+  const run = history.runs.find(run => String(run.night) === night);
+  if (!run) return c.json({ ok: false, reason: 'Replay unavailable.' }, 404);
+  return c.json({ ok: true, saved: { id: 'player-replay', by: history.by, run, result: playRun(run) } });
+});
+
 api.get('/watch/:id', async (c) => {
   try {
     const s = await getRun(db, c.req.param('id'));

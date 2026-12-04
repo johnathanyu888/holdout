@@ -1,3 +1,4 @@
+import { playerReplays } from '../src/server/nights';
 // Runs (replays), scoring, first tries, the midnight results and the loss tip.
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -808,4 +809,20 @@ it('runs an assigned night as the player’s active wave without entering the ni
   if (!current.ok) throw Error(current.reason);
   await playerProgress(db, admin, other, 'save', { ...current.progress, assignedNight: null }, now);
   expect(await standing(db, other.id, now)).toMatchObject({ won: false, wins: 1, streak: 0 });
+});
+
+it('lists player replays newest first and respects the current night gate', async () => {
+  const db = fakeDb();
+  await db.hSet('ids', { 'night_owl': 'owl' });
+  await db.hSet('names', { owl: 'Night_Owl' });
+  for (const night of [2, 4, 5]) {
+    await db.hSet('win:' + night, { owl: JSON.stringify({ score: 10, run: run(night, good) }) });
+  }
+  const now = at(5);
+  const locked = await playerReplays(db, 'night_owl', 'viewer', now);
+  expect(locked?.by).toBe('Night_Owl');
+  expect(locked?.runs.map(raid => raid.night)).toEqual([4, 2]);
+  await db.hSet('user:viewer', { w5: '1' });
+  expect((await playerReplays(db, 'night_owl', 'viewer', now))?.runs.map(raid => raid.night)).toEqual([5, 4, 2]);
+  expect(await playerReplays(db, 'missing', 'viewer', now)).toBeNull();
 });

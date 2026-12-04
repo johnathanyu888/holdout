@@ -567,3 +567,20 @@ export async function takeOnce(db: Store, job: string): Promise<boolean> {
 export async function giveBack(db: Store, job: string): Promise<void> {
   await db.hDel('posted', [job]);
 }
+
+/** The recent nightly wins the viewer is allowed to see. */
+export async function playerReplays(db: Store, name: string, viewer: string | null, now: number) {
+  const id = await db.hGet('ids', name);
+  if (!id) return null;
+  const by = await db.hGet('names', id) ?? name;
+  const today = nightNumber(now);
+  const nights = Array.from({ length: Math.min(today, KEEP_NIGHT / DAYS) }, (_, i) => today - i);
+  const wins = await Promise.all(nights.map(async night => {
+    if (!(await maySee(db, viewer, night, now))) return [];
+    const raw = await db.hGet(winKey(night), id);
+    if (!raw) return [];
+    const { run } = JSON.parse(raw) as { run: Run };
+    return [run];
+  }));
+  return { by, runs: wins.flat() };
+}

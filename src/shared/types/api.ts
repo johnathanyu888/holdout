@@ -320,3 +320,6 @@ export interface ShareResponse {
   /** Where it was posted. */
   url?: string;
 }
+
+export interface PlayerReplay { night: number; variant: number; size: number }
+export type PlayerReplays = { ok: true; by: string; raids: PlayerReplay[] } | { ok: false; reason: string };

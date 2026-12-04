@@ -1,3 +1,4 @@
+import type { PlayerReplays } from '@shared/types/api';
 // Client API layer. RedditApi talks to the Devvit server's /api routes; MockApi
 // answers locally (in memory + localStorage) so the game runs in a plain browser
 // tab with `npm run dev`, with no Reddit needed.
@@ -28,6 +29,8 @@ export interface ApiClient {
   share(run: Run, note: string, veteran: boolean): Promise<ShareResponse>;
   /** The builds there are to watch. */
   watchList(): Promise<WatchList>;
+  playerReplays(name: string): Promise<PlayerReplays>;
+  playerReplay(name: string, night: number): Promise<GotRun>;
   getRun(id: string): Promise<GotRun>;
   board(): Promise<Board>;
   /** Tells the server about a try at someone's build (null: it couldn't be told). */
@@ -69,6 +72,16 @@ const watching = () => document.documentElement.dataset.open === 'watch';
 const LOST = "Couldn't reach Reddit. Try again in a moment.";
 
 class RedditApi implements ApiClient {
+  async playerReplays(name: string): Promise<PlayerReplays> {
+    try { return await (await fetch('/api/player-replays?user=' + encodeURIComponent(name))).json() as PlayerReplays; }
+    catch { return { ok: false, reason: LOST }; }
+  }
+
+  async playerReplay(name: string, night: number): Promise<GotRun> {
+    try { return await (await fetch('/api/player-replays?user=' + encodeURIComponent(name) + '&night=' + night)).json() as GotRun; }
+    catch { return { ok: false, reason: LOST }; }
+  }
+
   readonly mode = 'reddit' as const;
 
   async startBoss(week: number): Promise<BossRaid> {
@@ -282,6 +295,28 @@ class RedditApi implements ApiClient {
 
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
 class MockApi implements ApiClient {
+  private replaysFor(name: string): SavedRun[] {
+    const by = name.trim().replace(/^u\//i, '').toLowerCase();
+    const win = this.win();
+    const saved = [...this.saved];
+    if (win && by === 'mock-user') saved.push({ id: 'player-replay', by, run: win, result: playRun(win) });
+    return saved.filter(s => s.by.toLowerCase() === by && s.result.outcome === 'won' &&
+      (s.run.night < nightNumber(Date.now()) || this.me.won))
+      .sort((a, b) => b.run.night - a.run.night || a.result.size - b.result.size);
+  }
+
+  async playerReplays(name: string): Promise<PlayerReplays> {
+    const saved = this.replaysFor(name);
+    const raids = [...new Map([...saved].reverse().map(s => [s.run.night, { night: s.run.night, variant: s.run.variant, size: s.result.size }])).values()]
+      .sort((a, b) => b.night - a.night);
+    return { ok: true, by: saved[0]?.by ?? name.trim().replace(/^u\//i, ''), raids };
+  }
+
+  async playerReplay(name: string, night: number): Promise<GotRun> {
+    const saved = this.replaysFor(name).find(s => s.run.night === night);
+    return saved ? { ok: true, saved } : { ok: false, reason: 'Replay unavailable.' };
+  }
+
   async refreshStanding(): Promise<Standing | null> { return null; }
   readonly mode = 'mock' as const;
 
