@@ -12246,3 +12246,11 @@ body {
 #ui .tray-wrap .fight-steps.one .step-home { box-shadow: 0 5px 0 #8fa6c6, 0 10px 18px rgba(0, 0, 0, 0.3) !important; margin-bottom: 5px; animation: none; }
 #ui .tray-wrap .fight-steps.two .step-home { box-shadow: 0 5px 0 var(--bp-ink), 0 10px 18px rgba(0, 0, 0, 0.3) !important; margin-bottom: 5px; }
 #ui .tray-wrap .fight-steps .step-home:active { transform: translateY(4px); }
+
+/* the gallery's header casts a shadow once the parts scroll under it */
+#ui .parts-sheet .parts-head { position: relative; z-index: 1; transition: box-shadow 160ms ease; }
+#ui .parts-sheet.scrolled .parts-head { box-shadow: 0 10px 12px -8px rgba(6, 18, 38, 0.7); }
+/* an item's name shows above the Parts pill and the parts meter, not behind them */
+#ui .tray-wrap:not(.tutorial-fight) .hotbar-tip { bottom: calc(100% + 50px) !important; }
+@media (min-width: 900px) { #ui .tray-wrap:not(.tutorial-fight) .hotbar-tip { bottom: calc(100% + 58px) !important; } }
+#ui .ra-row > .ra2 { flex: 1 1 auto; }

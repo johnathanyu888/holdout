@@ -1212,8 +1212,12 @@ function Sighting() {
     return () => clearTimeout(h);
   }, [s]);
   if (!s || gone === s.id) return null;
+  // (straight under the raid clock, wherever the top bar has put it)
+  const clock = document.querySelector('#ui .topbar .clock')?.getBoundingClientRect();
+  const ui = document.getElementById('ui')?.getBoundingClientRect();
+  const at = clock && ui ? { left: `${clock.left + clock.width / 2 - ui.left}px`, top: `${clock.bottom - ui.top + 8}px` } : undefined;
   return (
-    <div class="sighting" key={s.id} role="status">
+    <div class="sighting" key={s.id} role="status" style={at}>
       <img src={icon(s.type)} alt="" />
       <span>
         <b>{zombieDef(s.type).label}</b>
@@ -2234,18 +2238,29 @@ function RaidBar() {
   const r = useObs(session.raid);
   const replaying = useObs(session.replaying);
   const practice = useObs(session.practice);
-  // (as wide as the row of powers above it, so the two line up edge to edge)
-  const [w, setW] = useState<number | null>(null);
+  // (the bar and the row of powers above it take the wider one's width, so they line up edge to edge
+  // and neither's buttons spill out)
+  const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const row = document.querySelector<HTMLElement>('#ui .ra-row');
-    if (!row) return setW(null);
-    const ro = new ResizeObserver(() => setW(row.offsetWidth));
+    const me = bar.current;
+    if (!row || !me) return;
+    const fit = () => {
+      row.style.minWidth = me.style.minWidth = '';
+      const w = Math.max(row.offsetWidth, me.offsetWidth);
+      row.style.minWidth = me.style.minWidth = `${w}px`;
+    };
+    const ro = new ResizeObserver(() => requestAnimationFrame(fit));
     ro.observe(row);
-    return () => ro.disconnect();
+    fit();
+    return () => {
+      ro.disconnect();
+      row.style.minWidth = '';
+    };
   }, [!!r, replaying]);
   if (!r || replaying) return null;
   return (
-    <div class="raidbar" style={w ? { width: `${w}px`, boxSizing: 'border-box' } : undefined}>
+    <div class="raidbar" ref={bar} style={{ boxSizing: 'border-box' }}>
       <div class="raid-stats">
           {!practice && (r.spare.wood > 0 || r.spare.stone > 0) && (
             <span class="ra-spare" title="Tap a hit wall to mend it">
@@ -2703,7 +2718,7 @@ function Parts() {
             <IconClose />
           </button>
         </div>
-        <div class="parts-grid">
+        <div class="parts-grid" onScroll={(e) => e.currentTarget.parentElement?.classList.toggle('scrolled', e.currentTarget.scrollTop > 2)}>
           {ALL_PARTS.map((t) => (
             <button key={t} class={`${locked.has(t) ? 'locked' : ''} ${on === t ? 'on' : ''}`} aria-pressed={on === t} onClick={() => setOn(t)}>
               <img src={icon(t)} alt="" />
