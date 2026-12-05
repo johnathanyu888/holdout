@@ -21,6 +21,9 @@ import { computeBashField, computeField, nextTile } from '@shared/sim/core/pathi
 import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
 import type { DayConfig, SpawnSpec } from '@shared/types/day';
+import type { SpawnEntry } from '@shared/sim/core/types';
+/** Tonight's wave: its spec, or a schedule already worked out (the tutorial's). */
+export type Ways = SpawnSpec | readonly SpawnEntry[];
 import { DEPTH } from './layers';
 import { LinkLayer } from './links';
 import { drawReach, reachColour, reaches } from './reach';
@@ -66,7 +69,7 @@ export interface GuideInput {
   rot: number;
   showPaths: boolean;
   /** Tonight's wave (its arrows on the lawn's edges), or null for none. */
-  spawns?: SpawnSpec | null;
+  spawns?: Ways | null;
   /** One way in's path, tapped (its index, and how far through showing it, 0 to 1). */
   pathFor?: { i: number; k: number } | null;
   /** Something's being placed: every path shows, faintly. */
@@ -109,7 +112,7 @@ export class GuideLayer {
   private readonly bulbs: Phaser.GameObjects.Image[];
   private paths: { key: string; lines: { x: number; y: number }[][] } | null = null;
   /** Where tonight's zombies come in (for the spawns they were worked out from), and the paths from each. */
-  private gates: { of: SpawnSpec; list: Gate[] } | null = null;
+  private gates: { of: Ways; list: Gate[] } | null = null;
   private gatePaths: { key: string; lines: { x: number; y: number }[][] } | null = null;
   /** How much the paths show while placing (eases in and out). */
   private placingA = 0;
@@ -475,12 +478,12 @@ export class GuideLayer {
   // ---- where they come in: arrows on the edges, and the way they'll walk ------------------
 
   /** The ways in tonight: each stretch of edge a group comes out of (groups close together are one). */
-  gatesFor(spawns: SpawnSpec): Gate[] {
+  gatesFor(spawns: Ways): Gate[] {
     if (this.gates?.of === spawns) return this.gates.list;
     const along = (e: { x: number; y: number }) => (e.y === 0 || e.y === GRID - 1 ? e.x : e.y);
     const sideOf = (e: { x: number; y: number }) => (e.y === 0 ? 0 : e.x === GRID - 1 ? 1 : e.y === GRID - 1 ? 2 : 3);
     const list: (Gate & { sum: number })[] = [];
-    const entries = buildSchedule(spawns).map((e) => ({ side: sideOf(e), at: along(e) })).sort((a, b) => a.side - b.side || a.at - b.at);
+    const entries = (Array.isArray(spawns) ? (spawns as readonly SpawnEntry[]) : buildSchedule(spawns as SpawnSpec)).map((e) => ({ side: sideOf(e), at: along(e) })).sort((a, b) => a.side - b.side || a.at - b.at);
     for (const e of entries) {
       const g = list[list.length - 1];
       if (g && g.side === e.side && e.at - g.hi <= 3) {
@@ -503,11 +506,11 @@ export class GuideLayer {
   }
 
   /** The way in whose arrow is at this point (world px), if any. */
-  gateAt(spawns: SpawnSpec, x: number, y: number): number {
+  gateAt(spawns: Ways, x: number, y: number): number {
     return this.gatesFor(spawns).findIndex((g) => this.gateArrows(g).some((p) => Math.hypot(p.x - x, p.y - y) < TILE * 0.6));
   }
 
-  private drawGates(o: GuideInput, spawns: SpawnSpec): void {
+  private drawGates(o: GuideInput, spawns: Ways): void {
     const gates = this.gatesFor(spawns);
     this.placingA += ((o.placing ? 1 : 0) - this.placingA) * 0.12;
     const tapped = o.pathFor && o.pathFor.k < 1 ? o.pathFor : null;
@@ -527,46 +530,32 @@ export class GuideLayer {
     const RED = 0xff2a1f;
     gates.forEach((g, i) => {
       const [dx, dy] = INWARD[g.side] as [number, number];
-      // the edge tiles they come out of glow red: strongest at the edge, a smooth fade in to the tile's middle,
-      // and a fade at both ends of the stretch
-      const along = g.side === 0 || g.side === 2;
-      const tiles = this.gateTiles(g);
-      const first = tileToWorld(tiles[0]!.x, tiles[0]!.y);
-      const last = tileToWorld(tiles[tiles.length - 1]!.x, tiles[tiles.length - 1]!.y);
-      const a = 0.55 * pulse;
-      const depth = TILE * 0.6;
-      const span = [-0.5, 0, 1, 1.5] as const; // (fade in over half a tile, full along the stretch, fade out)
-      for (let k = 0; k < 3; k++) {
-        const u0 = span[k]!;
-        const u1 = span[k + 1]!;
-        const a0 = k === 0 ? 0 : a;
-        const a1 = k === 2 ? 0 : a;
-        // (u: 0 at the first tile's outer side, 1 at the last's)
-        const lo = along ? first.x - TILE / 2 + (last.x - first.x + TILE) * u0 : first.y - TILE / 2 + (last.y - first.y + TILE) * u0;
-        const hi = along ? first.x - TILE / 2 + (last.x - first.x + TILE) * u1 : first.y - TILE / 2 + (last.y - first.y + TILE) * u1;
-        const edge = along ? first.y - (dy * TILE) / 2 : first.x - (dx * TILE) / 2;
-        const inner = edge + (along ? dy : dx) * depth;
-        if (along) {
-          const [y0, y1] = edge < inner ? [edge, inner] : [inner, edge];
-          const top = edge < inner; // (the edge is the top side)
-          this.under.fillGradientStyle(RED, RED, RED, RED, top ? a0 : 0, top ? a1 : 0, top ? 0 : a0, top ? 0 : a1).fillRect(lo, y0, hi - lo, y1 - y0);
+      // the edge tiles they come out of glow red over their outer half: strongest at the edge, gone at the middle
+      const a = 0.6 * pulse;
+      for (const t of this.gateTiles(g)) {
+        const c = tileToWorld(t.x, t.y);
+        const h = TILE / 2;
+        if (dy) {
+          const y0 = dy > 0 ? c.y - h : c.y;
+          const edgeTop = dy > 0;
+          this.under.fillGradientStyle(RED, RED, RED, RED, edgeTop ? a : 0, edgeTop ? a : 0, edgeTop ? 0 : a, edgeTop ? 0 : a).fillRect(c.x - h, y0, TILE, h);
         } else {
-          const [x0, x1] = edge < inner ? [edge, inner] : [inner, edge];
-          const left = edge < inner;
-          this.under.fillGradientStyle(RED, RED, RED, RED, left ? a0 : 0, left ? 0 : a0, left ? a1 : 0, left ? 0 : a1).fillRect(x0, lo, x1 - x0, hi - lo);
+          const x0 = dx > 0 ? c.x - h : c.x;
+          const edgeLeft = dx > 0;
+          this.under.fillGradientStyle(RED, RED, RED, RED, edgeLeft ? a : 0, edgeLeft ? 0 : a, edgeLeft ? a : 0, edgeLeft ? 0 : a).fillRect(x0, c.y - h, h, TILE);
         }
       }
-      // a red arrow pointing in on every one of those tiles
+      // an arrow pointing in off each of those tiles: a red arrow, outlined in white, with a soft shadow
       const lit = tapped?.i === i || tapped?.i === -1;
+      const SHAPE = [[13, 0], [0, 12], [0, 5], [-11, 5], [-11, -5], [0, -5], [0, -12]] as const;
       for (const p of this.gateArrows(g)) {
         const x = p.x + dx * slide;
         const y = p.y + dy * slide;
-        const sz = 14;
-        const tip = { x: x + dx * sz, y: y + dy * sz };
-        const l = { x: x - dx * sz * 0.6 - dy * sz, y: y - dy * sz * 0.6 + dx * sz };
-        const r = { x: x - dx * sz * 0.6 + dy * sz, y: y - dy * sz * 0.6 - dx * sz };
-        this.g.fillStyle(0x0d1116, 1).fillTriangle(tip.x + dx * 4, tip.y + dy * 4, l.x - dy * 4 - dx * 3, l.y + dx * 4 - dy * 3, r.x + dy * 4 - dx * 3, r.y - dx * 4 - dy * 3);
-        this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
+        // (u along the way in, v across it)
+        const pts = SHAPE.map(([u, v]) => new Phaser.Math.Vector2(x + dx * u - dy * v, y + dy * u + dx * v));
+        this.g.fillStyle(0x0d1116, 0.35).fillPoints(pts.map((q) => new Phaser.Math.Vector2(q.x + 2, q.y + 3)), true);
+        this.g.fillStyle(lit ? 0xff6a5a : 0xff3b30, 1).fillPoints(pts, true);
+        this.g.lineStyle(2.5, 0xffffff, 1).strokePoints(pts, true, true);
       }
     });
   }

@@ -1409,7 +1409,8 @@ export class WorldScene extends Phaser.Scene {
 
   /** Tonight's wave, while building (for its arrows on the lawn's edges). */
   private gateSpawns() {
-    return session.phase.value === 'build' && session.mode === 'demo' && !session.practice.value && !session.placingHouse.value ? session.day.spawns : null;
+    if (session.phase.value !== 'build' || session.mode !== 'demo' || session.placingHouse.value) return null;
+    return session.practice.value ? PRACTICE_SCHEDULE : session.day.spawns;
   }
 
   /** Just after a part or wall is put down: every way in shows its path for a moment. */
@@ -1495,7 +1496,8 @@ export class WorldScene extends Phaser.Scene {
       soundForEvents(events, this.raid.sim);
       if (!this.why && events.some((e) => e.type === 'wireBroken')) this.findCutOff();
       if (!this.why) for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
-      if (!this.why) for (const e of events) if (e.type === 'hit') this.fired.add(e.partId);
+      // (what ran at all tonight: a trap that never once got power is the one marked idle at the end)
+      if (!this.why) for (const p of this.raid.sim.parts) if (p.active) this.fired.add(p.id);
       if (this.why && this.raid.done) {
         this.why.again ??= time + 1600;
         if (time >= this.why.again) this.replayWhy();
@@ -1572,7 +1574,8 @@ export class WorldScene extends Phaser.Scene {
       rot: session.rot.value,
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
       spawns: this.gateSpawns(),
-      pathFor: this.pathTap ? { i: this.pathTap.i, k: (this.time.now - this.pathTap.at) / PATH_SHOW_MS } : null,
+      // (the tutorial shows every way in and its path all the time)
+      pathFor: session.practice.value ? { i: -1, k: 0 } : this.pathTap ? { i: this.pathTap.i, k: (this.time.now - this.pathTap.at) / PATH_SHOW_MS } : null,
       placing: phase === 'build' && !!this.hover?.tile && /^(part|wall):/.test(session.tool.value),
       housing: phase === 'build' && session.placingHouse.value,
       coachTile: session.practice.value === 'inlet-slot' ? null : session.coach.value?.step.tile ?? null,
@@ -2039,12 +2042,14 @@ export class WorldScene extends Phaser.Scene {
     for (const p of session.store.current.parts) {
       if (!hasPartDef(p.type) || partDef(p.type).kind !== 'action' || p.type === 'piston' || this.fired.has(p.id)) continue;
       const at = tileToWorld(p.x, p.y);
-      const tag = this.add
-        .text(at.x, at.y - TILE * 0.58, 'idle', { fontFamily: 'system-ui, sans-serif', fontSize: '20px', fontStyle: '900', color: '#25282c', backgroundColor: '#ffd34d', padding: { x: 7, y: 2 } })
-        .setOrigin(0.5)
-        .setStroke('#0d1116', 0)
-        .setDepth(DEPTH.fx + 120)
-        .setScale(0);
+      // a small dark pill over it: it never got power tonight
+      const word = this.add.text(0, 0, 'No power', { fontFamily: 'system-ui, sans-serif', fontSize: '18px', fontStyle: '900', color: '#ffffff' }).setOrigin(0.5).setResolution(2);
+      const w = word.width + 22;
+      const pill = this.add.graphics();
+      pill.fillStyle(0x0d1116, 0.35).fillRoundedRect(-w / 2 + 2, -15 + 3, w, 30, 15);
+      pill.fillStyle(0x25282c, 0.92).fillRoundedRect(-w / 2, -15, w, 30, 15);
+      pill.lineStyle(2, 0xff6a5a, 1).strokeRoundedRect(-w / 2, -15, w, 30, 15);
+      const tag = this.add.container(at.x, at.y - TILE * 0.62, [pill, word]).setDepth(DEPTH.fx + 120).setScale(0);
       this.tweens.add({ targets: tag, scale: 1, duration: 260, delay: 400 + this.idleTags.length * 90, ease: 'Back.easeOut' });
       this.idleTags.push(tag);
     }

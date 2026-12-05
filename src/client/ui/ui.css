@@ -11923,7 +11923,7 @@ body {
 #ui .tray.v2 .tray-tools { padding-top: 10px; }
 /* ---- the item bar hugs its slots, and the fight button matches its width ------------------------------------ */
 /* (the same gap from both edges on every screen, about three mouse buttons wide on a computer) */
-#ui .tray-wrap { left: 0; right: 0; width: auto; max-width: none; margin-inline: clamp(10px, 5vw, 60px); }
+#ui .tray-wrap:not(.tutorial-fight) { left: 0; right: 0; width: auto; max-width: none; margin-inline: clamp(10px, 5vw, 60px); }
 #ui .tray.v2 .tray-main, #ui .tray.v2 .tray-strip { flex: 1 1 auto; min-width: 0; }
 #ui .tray.v2 .strip-group { margin-inline: auto; }
 #ui .tray.v2 { padding: 6px; }
@@ -12011,8 +12011,8 @@ body {
 /* the star meter sits over the item bar's right end, across from the Parts button */
 #ui .hotbar > .star-meter { position: absolute; bottom: calc(100% + 6px); right: 8px; height: 30px; box-sizing: border-box; padding: 0 12px; gap: 8px; font-size: 13px; white-space: nowrap; border-radius: 999px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
 /* the item bar keeps the same gap from both edges on every screen, and Fight is always under it, as wide */
-#ui .tray-wrap { left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; flex-direction: column !important; align-items: stretch !important; margin-inline: clamp(10px, 5vw, 60px) !important; }
-#ui .tray-wrap .hotbar, #ui .tray-wrap .fight-dock { width: auto !important; max-width: none !important; flex: none !important; margin-inline: 0 !important; }
+#ui .tray-wrap:not(.tutorial-fight) { left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; flex-direction: column !important; align-items: stretch !important; margin-inline: clamp(10px, 5vw, 60px) !important; }
+#ui .tray-wrap .hotbar, #ui .tray-wrap:not(.tutorial-fight) .fight-dock { width: auto !important; max-width: none !important; flex: none !important; margin-inline: 0 !important; }
 /* the admin panel's buttons: chalk on the blueprint, not navy on blue */
 #ui .admin-panel { background: var(--bp-grid), var(--bp) !important; }
 #ui .admin-panel button { border: 1.5px solid rgba(244, 248, 255, 0.55); background: rgba(244, 248, 255, 0.12); color: var(--chalk); }
@@ -12069,3 +12069,27 @@ body {
 /* the boss's part offers */
 #ui .boss-offers button { background: var(--bp-deep) !important; border-color: rgba(207, 226, 255, 0.35) !important; color: var(--chalk) !important; }
 #ui .boss-offers button.on, #ui .boss-offers button[aria-pressed='true'] { border-color: #ffd34d !important; }
+/* the Fight button: saw and word together in the middle */
+#ui .fight-saw { justify-content: center; }
+#ui .fight-saw .fs-text { flex: 0 0 auto; }
+/* a wide screen: the bar stops growing, and Fight sits to its right, as tall as it */
+@media (min-width: 900px) {
+  #ui .tray-wrap:not(.tutorial-fight) { flex-direction: row !important; align-items: stretch !important; gap: 12px; width: min(1080px, calc(100% - 120px)) !important; margin-inline: auto !important; }
+  #ui .tray-wrap .hotbar { flex: 1 1 auto !important; min-width: 0; }
+  #ui .tray-wrap:not(.tutorial-fight) .fight-dock { flex: 0 0 260px !important; display: flex; padding: 0 !important; }
+  #ui .tray-wrap:not(.tutorial-fight) .fight-dock > *, #ui .tray-wrap:not(.tutorial-fight) .fight-saw { height: 100%; }
+}
+
+/* challenge and watch: search bars outlined in chalk, and a soft fade over the page dots instead of a line */
+#ui .street-seek { border-color: rgba(207, 226, 255, 0.6) !important; }
+#ui .street-replays form { display: flex; }
+#ui .street-pages { border-top: 0 !important; background: linear-gradient(rgba(14, 42, 82, 0.4), rgba(14, 42, 82, 0)); }
+/* the profile: the yard fades into the blue below it */
+
+/* the boss's field: a white frame */
+#ui .card.boss .boss-field { border-color: #ffffff !important; }
+/* the wave card: no dashes round the moon line, and a taller demo */
+#ui .b4-strip { border-block: 0 !important; }
+#ui .yard-card .yard-foot { position: relative; }
+#ui .yard-card .yard-foot::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 22px; background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0)); pointer-events: none; }
+#ui .card.briefing.stage-zombie .yard-hero .ability-demo { height: clamp(76px, calc(100dvh - 390px), 160px); }

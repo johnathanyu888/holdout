@@ -96,11 +96,15 @@ function ReplayList() {
   const example = recommended?.ok && !recommended.items.length ? houseRun(session.calendarTonight) : null;
   return <div class="street-replays">
     <form onSubmit={e => { e.preventDefault(); void search(); }}>
+      {/* (Enter searches) */}
       <label class="street-seek">
-        <input aria-label="Reddit username" placeholder="Reddit username" autoComplete="off" maxLength={24}
-          disabled={busy} value={name} onInput={e => { setName(e.currentTarget.value); setResult(null); }} />
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="M15.5 15.5 L21 21" />
+        </svg>
+        <input aria-label="Find a player" placeholder="Find a player" autoComplete="off" maxLength={24}
+          disabled={busy} value={name} onInput={e => { setName(e.currentTarget.value); setResult(null); }} onKeyDown={(e) => e.stopPropagation()} />
       </label>
-      <button class="replay-search" disabled={busy || !name.trim()}>Search</button>
     </form>
     {result?.ok && <div class="replay-history" aria-label={'Replays by u/' + result.by}>
       <b>u/{result.by}</b>
@@ -223,8 +227,8 @@ export function Street() {
           ))}
           {!rows.length && <p>{!list ? 'Looking...' : !list.ok ? "The street didn't load. Try again in a moment" : q ? 'Nobody by that name has played' : 'Nobody else has played tonight yet'}</p>}
         </div>
-        <div class={`street-foot ${theirs ? 'dare' : ''}`}>
-          {who && theirs ? (
+        {who && <div class={`street-foot ${theirs ? 'dare' : ''}`}>
+          {theirs ? (
             <>
               <div>
                 <b>u/{who.name} challenges you</b>
@@ -233,7 +237,7 @@ export function Street() {
               <HowToBeat improve={improve} onPick={setImprove} />
               <SawButton label="Accept" disabled={busy} onClick={() => void take()} />
             </>
-          ) : who ? (
+          ) : (
             <>
               <div>
                 <b>u/{who.name}</b>
@@ -244,10 +248,8 @@ export function Street() {
               </div>
               {who.held && !who.sent ? <SawButton label="Send" disabled={busy} onClick={() => void send()} /> : <em>{who.sent === 'open' ? 'Sent' : who.sent === 'won' ? 'You won' : who.sent ? 'They won' : 'Not yet'}</em>}
             </>
-          ) : (
-            <p>Pick someone who held tonight to send them your build</p>
           )}
-        </div>
+        </div>}
         </div>
         <div class="street-page" aria-label="Watch" inert={tab !== 'watch'}><ReplayList /></div>
         </div>

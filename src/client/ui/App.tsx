@@ -2614,7 +2614,7 @@ function WonFoot() {
   if (!mine) return null;
   return (
     <p class="bf-foot">
-      {mine && <span>{mine.of === 1 ? 'First to win tonight' : `${nth(mine.rank)} of ${mine.of.toLocaleString('en-US')} winners tonight`}</span>}
+      {mine && <span>{mine.of === 1 ? 'First to win tonight' : `${nth(mine.rank)} of ${mine.of.toLocaleString('en-US')}`}</span>}
     </p>
   );
 }
