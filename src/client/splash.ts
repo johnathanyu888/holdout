@@ -108,7 +108,6 @@ function showNews(p: PostInfo): void {
   }
   title.textContent = r.name;
   title.title = `Night ${r.night}, ${nightDate(r.night)}`;
-  terrain.style.backgroundImage = `url(./assets/${dayForNight(r.night).scene ?? 'meadow'}/map_1_1.webp)`;
   wave.hidden = true;
   roster.hidden = true;
   play.textContent = 'Play tonight';

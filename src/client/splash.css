@@ -113,9 +113,6 @@ footer {
 .play[hidden] {
   display: none;
 }
-.has-news .terrain {
-  filter: brightness(0.45) saturate(0.8);
-}
 .news {
   width: min(400px, calc(100% - 32px));
   padding: 16px 18px;
@@ -256,7 +253,6 @@ footer {
 .wave .wave-lead { --x: 52%; --y: 42%; --tilt: 12deg; width: clamp(92px, 37%, 220px); }
 .splash footer { z-index: 2; }
 .roster { font-size: 14px; }
-.has-news .terrain::after { background: #101c19a8; }
 .has-news .night-title { font-size: clamp(19px, 6vw, 29px); }
 @media (max-height: 430px) {
   .splash header { padding-top: 10px; gap: 5px; }
