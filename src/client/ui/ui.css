@@ -12254,3 +12254,6 @@ body {
 #ui .tray-wrap:not(.tutorial-fight) .hotbar-tip { bottom: calc(100% + 50px) !important; }
 @media (min-width: 900px) { #ui .tray-wrap:not(.tutorial-fight) .hotbar-tip { bottom: calc(100% + 58px) !important; } }
 #ui .ra-row > .ra2 { flex: 1 1 auto; }
+
+/* the parts foot spans the sheet: square top, bottom follows the sheet */
+#ui .parts-sheet .parts-foot { border-radius: 0 0 22px 22px; }
