@@ -49,11 +49,40 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
   e.textContent = text;
   return e;
 };
-const figure = (n: string, what: string, cls = '') => {
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// (a figure counts up to its number once the card has landed)
+const countUp = (e: HTMLElement, to: number, fmt: (v: number) => string, delay: number) => {
+  e.textContent = fmt(still ? to : 0);
+  if (still) return;
+  const t0 = performance.now() + delay;
+  const tick = (now: number) => {
+    const k = Math.max(0, Math.min(1, (now - t0) / 1100));
+    e.textContent = fmt(to * (1 - (1 - k) ** 3));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+const figure = (to: number, fmt: (v: number) => string, what: string, cls = '', delay = 350) => {
   const d = el('div', `fig ${cls}`);
-  d.append(el('b', '', n), el('span', '', what));
+  const b = el('b', '');
+  countUp(b, to, fmt, delay);
+  d.append(b, el('span', '', what));
   return d;
 };
+const whole = (v: number) => num(Math.round(v));
+const row = (img: string, label: string, value: string, extra = '') => {
+  const d = el('div', 'news-row');
+  const i = document.createElement('img');
+  i.src = `./assets/icons/${img}.svg`;
+  i.alt = '';
+  const t = el('div', '');
+  const v = el('b', '', value);
+  if (extra) v.append(el('small', '', extra));
+  t.append(el('span', '', label), v);
+  d.append(i, t);
+  return d;
+};
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 function showNews(p: PostInfo): void {
   const r = p.report;
   const box = document.getElementById('news') as HTMLElement;
@@ -62,19 +91,20 @@ function showNews(p: PostInfo): void {
   const figs = el('div', 'figs');
   if (p.kind === 'best' && r.best) {
     box.append(el('p', 'news-eyebrow', 'Build of the Day'), el('h2', '', `u/${r.best.by}`));
-    figs.append(figure(String(r.best.size), 'pieces'), figure(`${r.best.seconds.toFixed(1)}s`, 'raid'), figure(num(r.best.score), 'points'));
+    const { size, seconds, score } = r.best;
+    figs.append(figure(size, whole, 'pieces'), figure(seconds, (v) => `${v.toFixed(1)}s`, 'raid'), figure(score, whole, 'points'));
     box.append(figs);
   } else {
     box.append(el('p', 'news-eyebrow', 'How the night went'));
-    figs.append(figure(num(r.held), 'held', 'held'), figure(num(r.overrun), 'overrun', 'overrun'));
+    figs.append(figure(r.held, whole, 'held', 'held'), figure(r.overrun, whole, 'overrun', 'overrun'));
     const bar = el('div', 'bar');
     const all = Math.max(1, r.held + r.overrun);
     const fill = el('i', '');
-    fill.style.width = `${(100 * r.held) / all}%`;
+    fill.style.setProperty('--w', `${(100 * r.held) / all}%`);
     bar.append(fill);
     box.append(figs, bar);
-    if (r.deadliest) box.append(el('p', 'news-line', `Deadliest zombie: the ${r.deadliest.type}`));
-    if (r.best) box.append(el('p', 'news-line', `Build of the Day: u/${r.best.by}, ${r.best.size} pieces`));
+    if (r.deadliest) box.append(row(r.deadliest.type, 'Deadliest zombie', cap(r.deadliest.type)));
+    if (r.best) box.append(row('saw_blade', 'Build of the Day', `u/${r.best.by}`, `${r.best.size} pieces`));
   }
   title.textContent = r.name;
   title.title = `Night ${r.night}, ${nightDate(r.night)}`;

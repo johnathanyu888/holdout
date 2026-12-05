@@ -281,3 +281,47 @@ footer {
 .sc-bit { width: 7px; height: 7px; border-radius: 50%; background: #e8e2d0; }
 .sc-bit.green { background: #8fc46a; }
 .sc-num { font-size: 17px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px #000; }
+
+/* ---- the midnight posts, in the game's blueprint look: the card springs in, the numbers count up --------- */
+.news {
+  position: relative;
+  z-index: 2;
+  width: min(380px, calc(100% - 28px));
+  padding: 16px 16px 14px;
+  border: 0;
+  border-radius: 20px;
+  background-color: #1f4e8c;
+  background-image: linear-gradient(rgba(207, 226, 255, 0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(207, 226, 255, 0.09) 1px, transparent 1px);
+  background-size: 14px 14px;
+  box-shadow: 0 5px 0 #0e2a52, 0 16px 34px rgba(0, 0, 0, 0.5);
+  animation: news-in 800ms linear(0, .22 6%, .66 14%, 1.06 24%, 1.14 30%, 1.07 40%, .98 54%, 1.005 70%, 1) both;
+}
+@keyframes news-in { from { opacity: 0; transform: translateY(26px) scale(.86); } }
+.news h2 { margin-bottom: 12px; color: #f4f8ff; }
+.fig { padding: 10px 6px 9px; border-radius: 14px; background: #183f73; }
+.fig b { font-size: 28px; }
+.fig span { color: #cfe2ff; }
+.bar { height: 10px; margin: 12px 0 4px; border-radius: 5px; background: #d8382c; box-shadow: inset 0 0 0 2px #0e2a5255; }
+.bar i { width: var(--w); background: #7fe094; border-radius: 5px 0 0 5px; animation: bar-in 1100ms 350ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes bar-in { from { width: 0; } }
+.news-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 13px;
+  background: rgba(14, 42, 82, 0.6);
+  text-align: left;
+  animation: row-in 450ms cubic-bezier(.2, .8, .2, 1) both;
+}
+.news-row { animation-delay: 900ms; }
+.news-row + .news-row { animation-delay: 1050ms; }
+@keyframes row-in { from { opacity: 0; transform: translateX(-14px); } }
+.news-row img { width: 38px; height: 38px; flex: none; filter: drop-shadow(0 3px 3px #0006); }
+.news-row div { display: flex; flex-direction: column; min-width: 0; }
+.news-row span { font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #cfe2ff; }
+.news-row b { font-size: 16px; font-weight: 900; overflow-wrap: anywhere; }
+.news-row small { margin-left: 8px; font-size: 13px; font-weight: 800; color: #cfe2ff; }
+@media (prefers-reduced-motion: reduce) { .news, .bar i, .news-row { animation: none; } }
+@media (max-height: 430px) { .news { padding: 10px 14px; } .fig { padding: 5px 6px; } .fig b { font-size: 21px; } .bar { margin: 8px 0 2px; } .news-row { margin-top: 5px; padding: 3px 9px; } .news-row img { width: 26px; height: 26px; } .news-row span { display: none; } .news-row b { font-size: 14px; } }
