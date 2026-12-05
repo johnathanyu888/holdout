@@ -274,10 +274,11 @@ const SCENES: Record<string, (s: Stage) => void> = {
     const sx = s.w - 58;
     wire(s, s.cx + 14, sx, 50, true);
     saw(s, sx, 50, true);
-    const a = s.w - 24;
-    const b = s.cx + 50;
+    // it stops just short of the saw and blinks to a clear spot past it (never onto it, on any width)
+    const a = sx + 30;
+    const b = sx - 34;
     const gone = t > 3 && t < 3.4;
-    const x = t < 2.6 ? lerp(s.w + 14, a, seg(t, 0, 2.6)) : t < 3.2 ? a : lerp(b, s.cx + 26, seg(t, 4, 6.3));
+    const x = t < 2.6 ? lerp(s.w + 14, a, seg(t, 0, 2.6)) : t < 3.2 ? a : lerp(b, Math.min(b - 8, s.cx + 26), seg(t, 4, 6.3));
     const k = seg(t, 3, 3.7);
     if (k > 0 && k < 1) {
       line(s, a, 50, b, 50, '#8e6be0', 9, 0.5 * (1 - k));
@@ -370,14 +371,36 @@ const SCENES: Record<string, (s: Stage) => void> = {
     burst(s, x, 54, seg(t, 1.6, 2.2), '#7a5c3c', 18);
     burst(s, x, 54, seg(t, 4, 4.6), '#9a7850', 20);
     if (under) {
-      s.g.fillStyle = '#4c3a28';
-      s.g.beginPath();
-      s.g.ellipse(x, 53, 11, 8, 0, 0, 7);
-      s.g.fill();
-      s.g.fillStyle = '#8a6b4a';
-      s.g.beginPath();
-      s.g.ellipse(x - 1, 51, 8, 5.5, 0, 0, 7);
-      s.g.fill();
+      // out of sight: churned soil behind it, the ground cracking over it, clods jumping
+      const g = s.g;
+      for (let i = 0; i < 8; i++) {
+        const px = x + 6 + i * 6;
+        g.fillStyle = `rgba(59,44,30,${0.35 * (1 - i / 8)})`;
+        g.beginPath();
+        g.arc(px, 52 + ((i * 5) % 4) - 2, 2 + (i % 2), 0, 7);
+        g.fill();
+      }
+      g.fillStyle = 'rgba(42,32,24,0.3)';
+      g.beginPath();
+      g.ellipse(x, 51, 9, 6, 0, 0, 7);
+      g.fill();
+      g.strokeStyle = 'rgba(42,32,24,0.8)';
+      g.lineWidth = 1.2;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + Math.sin(s.now * 3 + i) * 0.15;
+        const r = 5 + 3 * (0.5 + 0.5 * Math.sin(s.now * 9 + i * 2));
+        g.beginPath();
+        g.moveTo(x + Math.cos(a) * 2, 50 + Math.sin(a) * 1.5);
+        g.lineTo(x + Math.cos(a) * r, 50 + Math.sin(a) * r * 0.7);
+        g.stroke();
+      }
+      for (let i = 0; i < 3; i++) {
+        const k = (s.now * 2.2 + i / 3) % 1;
+        g.fillStyle = `rgba(138,107,74,${1 - k})`;
+        g.beginPath();
+        g.arc(x + Math.cos(i * 2.1) * 6 * k, 50 - 6 * Math.sin(k * Math.PI), 1.4, 0, 7);
+        g.fill();
+      }
     } else zombie(s, 'digger', x, 50, -1, {});
     shout(s, 'DIG!', x, 28, seg(t, 1.6, 3), '#f0c878');
     walkers(s);

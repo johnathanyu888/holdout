@@ -55,6 +55,8 @@ export interface ZombieView {
   leanY: number;
   /** Health last frame, and until when (s) an armoured one is sparking from a hit. */
   hpWas: number;
+  /** Where a digger's been, underground (for the churned soil behind it). */
+  trail?: { x: number; y: number; t: number }[];
   clank: number;
   /** Its plates are still on. */
   plates: boolean;
@@ -96,6 +98,12 @@ export class ZombieLayer {
       this.under.clear();
       this.over.clear();
     }
+  }
+
+  /** One zombie drawn above everything from this depth (the one that got in, in "what went wrong"). */
+  private lifted: { id: number; depth: number } | null = null;
+  lift(id: number | null, depth = 0): void {
+    this.lifted = id === null ? null : { id, depth };
   }
 
   get(id: number): ZombieView | undefined {
@@ -197,6 +205,10 @@ export class ZombieLayer {
       // Head bob: twice per stride.
       v.body.setScale(1 + 0.035 * Math.abs(Math.cos(v.phase)));
       v.shadow.setPosition(x + 4, y + 7).setDepth(DEPTH.zombies + y - 1);
+      if (this.lifted?.id === z.id) {
+        v.root.setDepth(this.lifted.depth + 2);
+        v.shadow.setDepth(this.lifted.depth + 1);
+      }
 
       // Still in the woods (the canopy layer draws over them): in shade, so a little
       // darker, brightening as they step out onto the lawn.
@@ -213,7 +225,9 @@ export class ZombieLayer {
       // a phantom fades to a ghost of itself, shimmering, and comes back
       const faded = (z.ext.phased ?? 0) > 0;
       const ghost = z.type === 'phantom' ? 0.82 : 1;
-      v.solid += ((faded ? 0.25 + 0.08 * Math.sin(time * 14 + z.id) : ghost) - v.solid) * 0.25;
+      // (a digger underground is out of sight: only the ground moving says where)
+      const dug = (z.ext.under ?? 0) > 0;
+      v.solid += ((dug ? 0 : faded ? 0.25 + 0.08 * Math.sin(time * 14 + z.id) : ghost) - v.solid) * 0.25;
       this.showAbility(z, v, x, y, time, 1 - shade);
       v.root.setAlpha(v.solid);
       v.shadow.setAlpha(0.22 * (1 - shade) * v.solid);
@@ -292,18 +306,39 @@ export class ZombieLayer {
     if (def.dig) {
       const under = (e.under ?? 0) > 0;
       dial = under ? null : [cd / def.dig.every, 0xe0a83a];
+      const trail = (v.trail ??= []);
       if (under) {
-        // a mound of earth moving along, crumbs flying off it
-        sx = sy = 0.62;
-        this.over.fillStyle(0x4c3a28, 1).fillEllipse(x, y + 3, 46, 34);
-        this.over.fillStyle(0x7a5c3c, 1).fillEllipse(x - 2, y - 1, 36, 25);
-        this.over.fillStyle(0x9a7850, 1).fillEllipse(x - 6, y - 5, 16, 9);
-        for (let i = 0; i < 4; i++) {
-          const k = (time * 2.4 + i * 0.25) % 1;
-          const a = i * 1.7 + z.id;
-          this.over.fillStyle(0x6b5136, 1 - k).fillCircle(x + Math.cos(a) * 26 * k, y - 8 - 14 * k + 22 * k * k, 4 * (1 - k * 0.5));
+        // out of sight, moving under the lawn: the ground cracks over it and clods jump,
+        // and the soil it's churned stays dark behind it for a moment
+        const last = trail[trail.length - 1];
+        if (!last || Math.hypot(last.x - x, last.y - y) > 7) trail.push({ x, y, t: time });
+        trail.forEach((p, i) => {
+          const age = (time - p.t) / 1.4;
+          if (age >= 1) return;
+          const j = (i * 7.3 + z.id) % 6.28;
+          this.under.fillStyle(0x3b2c1e, 0.32 * (1 - age) * seen).fillCircle(p.x + Math.cos(j) * 5, p.y + Math.sin(j) * 4, 4 + (i % 3));
+        });
+        this.under.fillStyle(0x2a2018, 0.28 * seen).fillEllipse(x, y + 2, 34, 24);
+        for (let i = 0; i < 7; i++) {
+          const a = i * 0.9 + z.id + Math.sin(time * 3 + i) * 0.15;
+          const r = 9 + 8 * (0.5 + 0.5 * Math.sin(time * 9 + i * 2));
+          const bx = x + Math.cos(a) * r * 0.55;
+          const by = y + Math.sin(a) * r * 0.45;
+          this.under.lineStyle(2.2, 0x2a2018, 0.75 * seen).lineBetween(x + Math.cos(a) * 4, y + Math.sin(a) * 3, bx, by);
+          this.under.lineBetween(bx, by, bx + Math.cos(a + 0.6) * 5, by + Math.sin(a + 0.6) * 4);
         }
-      } else if (cd / def.dig.every > 0.85) shake = 2;
+        for (let i = 0; i < 3; i++) {
+          const k = (time * 2.2 + i / 3) % 1;
+          const a = i * 2.1 + z.id;
+          const cx = x + Math.cos(a) * 12 * k;
+          const cy = y - 10 * Math.sin(k * Math.PI) + Math.sin(a) * 6 * k;
+          this.under.fillStyle(0x2a2018, (1 - k) * seen).fillCircle(cx, cy, 3.6);
+          this.under.fillStyle(0x8a6b4a, (1 - k) * seen).fillCircle(cx - 0.6, cy - 0.6, 2.4);
+        }
+      } else {
+        trail.length = 0;
+        if (cd / def.dig.every > 0.85) shake = 2;
+      }
     }
     if (def.armor) {
       const on = z.hp > z.maxHp * def.armor.until;
@@ -462,7 +497,7 @@ export class ZombieLayer {
   private drawHp(v: ZombieView, x: number, y: number, frac: number, alpha: number): void {
     const f = Math.max(0, Math.min(1, frac));
     v.shown += (f - v.shown) * 0.25;
-    v.hp.setPosition(x, y - 40 * (v.size / ZOMBIE_SCALE - 1)).setDepth(DEPTH.zombies + y + 1).setAlpha(alpha);
+    v.hp.setPosition(x, y - 40 * (v.size / ZOMBIE_SCALE - 1)).setDepth(this.lifted && v === this.views.get(this.lifted.id) ? this.lifted.depth + 3 : DEPTH.zombies + y + 1).setAlpha(alpha);
     const col = v.shown > 0.6 ? 0x7fd66b : v.shown > 0.3 ? 0xffc46b : 0xff5a4f;
     v.hpFill.setTint(col).setCrop(0, 0, Math.max(0.01, HP_W * v.shown), HP_H);
     // the bit just lost: white, from the real health up to the eased one

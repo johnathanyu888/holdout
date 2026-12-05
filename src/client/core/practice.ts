@@ -31,6 +31,8 @@ export interface RewardPiece {
   flipY: boolean;
 }
 
+/** The score plays this many times faster than its timeline below (which is in design time). */
+export const PRACTICE_SCORE_SPEED = 2.2;
 export const PRACTICE_SCORE_TIME = { lead: 900, time: 6200, veteran: 9500, handoff: 13800, end: 15300 } as const;
 
 /** A separate, tiny first night. The real nightly challenge never supplies its map or kit. */

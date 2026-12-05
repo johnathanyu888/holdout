@@ -16,7 +16,7 @@ import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, ZOMBIE_SCALE, cano
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
 import { CameraController } from '../core/camera';
 import { InputRouter, type PointerInfo } from '../core/input';
-import { RaidRunner } from '../core/raid';
+import { RaidRunner, STEP_MS } from '../core/raid';
 import { readFlag, session, setFlag, toast } from '../core/session';
 import { sfx } from '../core/audio';
 import { soundForEdit, soundForEvents } from '../core/soundDirector';
@@ -39,7 +39,7 @@ import { ShellLayer, shotsLeft } from '../render/shells';
 import { NightLight, duskAt } from '../render/nightLight';
 import { AmbientLayer } from '../render/ambient';
 import { addWoodsShade } from '../render/woods';
-import { WhyShow } from '../render/whyShow';
+import { WHY_STEPS, WhyShow } from '../render/whyShow';
 import { ZombieLayer } from '../render/zombies';
 import { type BuildTool, type ToolEnv, createTool } from '../tools/tools';
 import { hotbarTools } from '../ui/slots';
@@ -52,7 +52,7 @@ import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
 import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_INLET_MS, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement } from '../core/practice';
-import { PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
+import { PRACTICE_SCORE_SPEED, PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
 /** How long the raid's opening zoom-out takes (ms). */
@@ -107,6 +107,10 @@ export class WorldScene extends Phaser.Scene {
    * collapsing, then the result card.
    */
   private whyShow: WhyShow | null = null;
+  /** While "what went wrong" replays the raid: the real one (put back after), where the replay starts, and when it next starts over. */
+  private why: { real: RaidRunner; after: WorldScene['after']; breach: WorldScene['breach']; from: number; again: number | null } | null = null;
+  /** What the raid was made from (for a replay of it). */
+  private raidArgs: ConstructorParameters<typeof RaidRunner> | null = null;
   private breach: { stage: 'wait' | 'replay' | 'collapse'; at: number; sim: SimState | null; acc: number; endTick: number; id: number } | null = null;
   private breachG: Phaser.GameObjects.Graphics | null = null;
   /** The guide's "only the lawn" dimming of the forest round it. */
@@ -323,6 +327,7 @@ export class WorldScene extends Phaser.Scene {
       this.victoryShot = null;
       this.breach = null;
       this.whyShow = null;
+      this.why = null;
       this.breachG = null;
       this.coachDim = null;
       this.openingTimers = [];
@@ -613,7 +618,7 @@ export class WorldScene extends Phaser.Scene {
 
   private tickPracticeScore(now: number): void {
     if (this.scoreStarted === null || !this.raid) return;
-    const elapsed = now - this.scoreStarted;
+    const elapsed = (now - this.scoreStarted) * PRACTICE_SCORE_SPEED;
     const c = session.store.current;
     const total = buildSize(c);
     const stage = elapsed < PRACTICE_SCORE_TIME.time ? 'parts' : elapsed < PRACTICE_SCORE_TIME.veteran ? 'time' : 'veteran';
@@ -874,12 +879,13 @@ export class WorldScene extends Phaser.Scene {
     // The sandbox spawns by hand, unless a wave is set (the build generator's test run).
     const wave = session.mode === 'sandbox' ? session.sandboxWave.value : 0;
     const raidDay = wave > 0 ? waveDay(day, wave) : day;
-    this.raid = new RaidRunner(
+    this.raidArgs = [
       practice?.day ?? raidDay,
       store.current,
       practice ? { schedule: practice.schedule, protectHouse: true } : session.mode === 'sandbox' ? { schedule: wave > 0 ? buildSchedule(raidDay.spawns) : [] } : undefined,
       session.watching.value?.run.inputs,
-    );
+    ];
+    this.raid = new RaidRunner(...this.raidArgs);
     this.tell('start');
     session.raidSim = this.raid.sim;
     this.wiredAtStart = this.wiredNow();
@@ -1250,14 +1256,14 @@ export class WorldScene extends Phaser.Scene {
 
   /** Build: a trap just got wired to the inlet: the power runs out to it, with a "thunk-zzzt". */
   private surgeNewlyPowered(c: Contraption): void {
-    if (session.practice.value) return;
     const loaded = new Set(this.entities.previewData?.loaded ?? []);
     const fresh = [...loaded].filter((id) => !this.poweredBefore.has(id));
     this.poweredBefore = loaded;
     if (!fresh.length) return;
     const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
     const freshAt = new Set(this.entities.placedParts.filter((p) => fresh.includes(p.id)).map((p) => key(p.x, p.y)));
-    this.surge.start(session.day.inlet, (k) => wires.has(k), (k) => freshAt.has(k), this.time.now);
+    // (the tutorial draws its own generator slots; the sound still says it's live)
+    if (!session.practice.value) this.surge.start(session.day.inlet, (k) => wires.has(k), (k) => freshAt.has(k), this.time.now);
     sfx.play('powerOn');
   }
 
@@ -1442,10 +1448,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.raid) {
       const events = this.raid.update(delta);
       if (session.practice.value) this.practiceSpells(events);
-      if (events.length && !this.whyShow) this.fx.consume(events, time);
+      if (events.length) this.fx.consume(events, time);
       soundForEvents(events, this.raid.sim);
-      if (events.some((e) => e.type === 'wireBroken')) this.findCutOff();
-      for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
+      if (!this.why && events.some((e) => e.type === 'wireBroken')) this.findCutOff();
+      if (!this.why) for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
+      if (this.why && this.raid.done) {
+        this.why.again ??= time + 1600;
+        if (time >= this.why.again) this.replayWhy();
+      }
       this.surgeFromSources(events, time);
       this.runAfter(time, delta);
       const shown = this.after?.sim ?? this.breach?.sim;
@@ -1492,7 +1502,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.drawCoachDim();
     this.fx.update(time);
-    this.whyShow?.update(t);
+    if (this.whyShow && this.raid) this.whyShow.update(t, this.raid.sim.tick - 1 + this.raid.alpha);
     this.surge.update(time);
     this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
     if (phase === 'result') sfx.setNearby(0, 0, 0);
@@ -1870,17 +1880,42 @@ export class WorldScene extends Phaser.Scene {
   private whyOn(on: boolean): void {
     this.whyShow?.destroy();
     this.whyShow = null;
-    this.zombies.hide(false);
+    this.zombies.lift(null);
+    if (this.why) {
+      // (back to how the raid ended)
+      this.raid = this.why.real;
+      this.after = this.why.after;
+      this.breach = this.why.breach;
+      this.why = null;
+    }
     session.showingWhy.set(false);
     const r = this.raid;
-    if (!on || !r || session.phase.value !== 'result') return;
-    this.whyShow = new WhyShow(this, r.wrong(), session.store.current, this.entities.placedParts);
-    this.zombies.hide(true);
+    if (!on || !r || session.phase.value !== 'result' || !this.raidArgs) return;
+    const wrong = r.wrong();
+    this.whyShow = new WhyShow(this, wrong, session.store.current, this.entities.placedParts);
+    // the raid again, for real, from a little before the one that got in came on
+    const from = wrong.path.length ? Math.max(0, (wrong.path[0]?.t ?? 0) - 30) : Math.max(0, r.sim.tick - 200);
+    this.why = { real: r, after: this.after, breach: this.breach, from, again: null };
+    this.after = null;
+    this.breach = null;
+    this.replayWhy();
+    if (r.sim.stats.breachBy !== null) this.zombies.lift(r.sim.stats.breachBy, WhyShow.TOP + 10);
     session.showingWhy.set(true);
     const f = this.whyShow.frame;
     const v = this.frameView(f);
     this.camera.easeTo({ ...v, zoom: v.zoom * 0.86 }, this.game.loop.time, 700);
     sfx.play('whoosh');
+  }
+
+  /** The replay, (re)started: run on quietly to where it's shown from, then at the show's speed. */
+  private replayWhy(): void {
+    if (!this.why || !this.raidArgs) return;
+    const [day, c, opts] = this.raidArgs;
+    const rr = new RaidRunner(day, c, opts, this.why.real.inputs);
+    while (rr.sim.tick < this.why.from && !rr.done) rr.update(STEP_MS);
+    rr.speed = (WHY_STEPS / 10) as 2;
+    this.raid = rr;
+    this.why.again = null;
   }
 
   private showResult(): void {

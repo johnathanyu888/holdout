@@ -2,6 +2,7 @@ import { session } from '../core/session';
 import { PRACTICE_SCORE_TIME } from '../core/practice';
 import { TILE, tileToWorld } from '@shared/grid';
 import { worldToScreen } from '../core/viewMath';
+import { sfx } from '../core/audio';
 
 type Point = { x: number; y: number };
 type Piece = Point & { art: string };
@@ -147,14 +148,15 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   }
   function parts(t: number) {
     const label=O(t/.3)*(1-E((t-4.45)/.5));
-    text(initial.total + ' parts',W/2,H*.91,Math.min(43,W*.112,H*.095),label,'#fff2d7',3);
+    let got=0;for(let i=0;i<pickups.length;i++){const q=pickup(i,t).p;if(q>=.84){got++;cue('p'+i,(q-.84)*.75,()=>sfx.play('collect',{pitch:1+i*.025}));}}
+    const bump=got&&got<pickups.length?Math.max(0,1-((t-.65-(got-1)*.11-.63)/.12))*.12:0;
+    text(Math.max(1,got) + (got===1?' part':' parts'),W/2,H*.91,Math.min(43,W*.112,H*.095)*(1+bump),label,'#fff2d7',3);
     for(let i=0;i<pickups.length;i++) {
       const p=pickup(i,t);if(p.p<=0||p.p>=1)continue;
       const alpha=1-E((p.p-.94)/.06),launch=O(p.p/.1);
       for(let j=3;j>0;j--){const q=pickup(i,t-j*.027);if(q.p>0)image(pickups[i]!.art,q.x,q.y,q.size,tune.trails*.035*(4-j)*launch);}
+      light(p.x,p.y,p.size*.8,'#ffd34d',.35*launch*alpha);
       image(pickups[i]!.art,p.x,p.y,p.size,alpha*launch);
-      const plus=Math.max(12,Math.min(16,W*.037));
-      text('+1',p.x+p.size*.55+5,p.y-p.size*.18,plus,alpha*launch,'#fff3b0',3);
     }
   }
   function flame(x: number,y: number,size: number,t: number,alpha=1) {
@@ -204,6 +206,13 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   }
 
 
+  const fired = new Set<string>();
+  function cue(key: string, late: number, play: () => void) {
+    if (fired.has(key) || late < 0) return;
+    fired.add(key);
+    if (late < .5) play();
+  }
+
   let lastEntrance = -1;
   let lastFrame = -1;
   function render(elapsed: number): void {
@@ -221,6 +230,10 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
     g.save(); g.globalAlpha = entrance;
     if (t < 5.3) parts(local);
     else if (t < 12.9) award(local, phase);
+    const filled = phase === 0 ? 1.4 + Math.max(0, pickups.length - 1) * .11 : phase === 1 ? 2.35 : 3;
+    cue('star'+phase, local - filled, () => sfx.play('starFill', { pitch: 1 + phase * .12 }));
+    if (phase === 1) cue('clock', local - .3, () => sfx.play('whoosh'));
+    if (phase === 2) { cue('burn', local - .1, () => sfx.play('ignite')); cue('flame', local - 1.2, () => sfx.play('whoosh')); }
     for (let i = 0; i < 3; i++) star(i, local, phase, handoff);
     g.restore();
   }

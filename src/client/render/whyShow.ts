@@ -1,22 +1,21 @@
-// "What went wrong?", shown on the lawn itself: the night dims, and the raid runs again in a few
-// seconds. The one that got in walks its way to the house, footprints behind it; abilities go off
-// where and when they did; and whatever broke (traps, wire, walls) is whole until it breaks.
+// "What went wrong?", shown on the lawn itself: the raid runs again for real (the scene replays it),
+// greyed out, all but the one that got in, which walks above the grey to the house with red
+// footprints behind it and a red glow on it. Its own abilities, what broke, and the traps that hit
+// it (or wore out) are marked over the grey too.
 
 import Phaser from 'phaser';
 import { FOREST_MAX, FOREST_MIN, TILE, tileToWorld } from '@shared/grid';
 import type { Contraption } from '@shared/types/build';
 import type { Mark, Wrong } from '@shared/why';
-import { PART_SCALE, TEX, ZOMBIE_SCALE, scaleFor } from '../core/assets';
+import { PART_SCALE, TEX, scaleFor } from '../core/assets';
 import { partView } from '../views/registry';
 import { NO_SIGNAL_KEY } from './fx';
 import { DEPTH, tileUnitToWorld } from './layers';
 
 const RED = 0xff3b30;
 const TOP = DEPTH.fx + 9_200;
-/** The raid takes this long to run by (s), and how long it stays as it ended. */
-const LEAST = 4;
-const MOST = 8;
-const REST = 1.5;
+/** The replay's speed (steps a second). */
+export const WHY_STEPS = 20;
 /** How long an ability shows (s). */
 const SHOWS = 1.1;
 /** Further than this between two of its steps (world px) and it jumped there. */
@@ -29,19 +28,18 @@ const POP: Phaser.Types.GameObjects.Text.TextStyle = { fontFamily: 'system-ui, s
 type At = { x: number; y: number };
 
 export class WhyShow {
+  /** Where the one that got in is drawn from (it's lifted above the grey). */
+  static readonly TOP = TOP;
   private readonly all: Phaser.GameObjects.GameObject[] = [];
   private readonly under: Phaser.GameObjects.Graphics;
   private readonly over: Phaser.GameObjects.Graphics;
   private readonly traps: { tx: number; ty: number; img: Phaser.GameObjects.Image; x: number; y: number; scale: number; badge: Phaser.GameObjects.Image | null; broke: number | null; meant: boolean; worn: Phaser.GameObjects.Text | null }[] = [];
   /** What took how much off it, as it's shown. */
   private readonly pops: Phaser.GameObjects.Text[] = [];
-  private walker: Phaser.GameObjects.Image | null = null;
   private home: Phaser.GameObjects.Image | null = null;
   private readonly pts: (At & { t: number })[];
   private readonly t1: number;
   private readonly span: number;
-  private readonly lasts: number;
-  private t0 = -1;
   /** What it's all about (world px): the camera holds it. */
   readonly frame: { x: number; y: number; w: number; h: number };
 
@@ -53,7 +51,8 @@ export class WhyShow {
   ) {
     const keep = <T extends Phaser.GameObjects.GameObject>(o: T): T => (this.all.push(o), o);
     const size = FOREST_MAX - FOREST_MIN;
-    keep(scene.add.rectangle(FOREST_MIN + size / 2, FOREST_MIN + size / 2, size, size, 0x04060a, 0.74).setDepth(TOP - 10));
+    // (a grey wash: the raid shows through it, and the one that got in is drawn above it)
+    keep(scene.add.rectangle(FOREST_MIN + size / 2, FOREST_MIN + size / 2, size, size, 0x2a2e35, 0.66).setDepth(TOP - 10));
     this.under = keep(scene.add.graphics().setDepth(TOP));
     this.over = keep(scene.add.graphics().setDepth(TOP + 30));
 
@@ -62,7 +61,6 @@ export class WhyShow {
     const from = w.path.length && w.marks.length ? Math.min(...ends) : ends.length ? Math.min(...ends) : 0;
     this.t1 = from;
     this.span = Math.max(1, (ends.length ? Math.max(...ends) : 1) - from);
-    this.lasts = Math.max(LEAST, Math.min(MOST, this.span / 45));
 
     const broke = w.marks.filter((m) => m.kind === 'part');
     const tiles = [...w.traps];
@@ -74,7 +72,8 @@ export class WhyShow {
       const frame = partView(p.type).frame ?? p.type;
       const at = tileToWorld(p.x, p.y);
       const scale = scaleFor(frame);
-      const img = keep(scene.add.image(at.x, at.y, TEX.parts, frame).setScale(scale).setAngle(p.rot * 90).setDepth(TOP + 5));
+      // (the trap itself runs under the grey; this is only what's marked on it)
+      const img = keep(scene.add.image(at.x, at.y, TEX.parts, frame).setScale(scale).setAngle(p.rot * 90).setDepth(TOP + 5).setVisible(false));
       const inWrong = w.traps.some((q) => q.x === t.x && q.y === t.y);
       const badge = inWrong && (w.kind === 'power' || w.kind === 'cut') ? keep(scene.add.image(at.x, at.y - TILE * 0.62, NO_SIGNAL_KEY).setScale(0.75).setDepth(TOP + 25)) : null;
       const m = broke.find((q) => Math.floor(q.x) === t.x && Math.floor(q.y) === t.y);
@@ -86,9 +85,8 @@ export class WhyShow {
     const house = c.house ? tileToWorld(c.house.x, c.house.y) : null;
     if (house && raw.length) raw.push({ ...house, t: this.t1 + this.span });
     this.pts = raw;
-    if (house) this.home = keep(scene.add.image(house.x, house.y, TEX.structures, 'home').setScale(PART_SCALE).setDepth(TOP + 6));
+    if (house) this.home = keep(scene.add.image(house.x, house.y, TEX.structures, 'home').setScale(PART_SCALE).setDepth(TOP + 6).setAlpha(0));
     for (const h of w.hits) this.pops.push(keep(scene.add.text(0, 0, `-${h.n}`, POP).setOrigin(0.5).setDepth(TOP + 27).setVisible(false)));
-    if (w.type && raw.length > 1) this.walker = keep(scene.add.image(0, 0, TEX.parts, scene.textures.get(TEX.parts).has(w.type) ? w.type : 'shambler').setScale(ZOMBIE_SCALE).setDepth(TOP + 15));
 
     // everything it touches, with some room round it
     const world = (q: At) => ({ x: tileUnitToWorld(q.x), y: tileUnitToWorld(q.y) });
@@ -241,18 +239,14 @@ export class WhyShow {
     }
   }
 
-  /** `t`: seconds. */
-  update(t: number): void {
-    if (this.t0 < 0) this.t0 = t;
-    const s = t - this.t0;
+  /** `s`: seconds; `step`: the replay's step now (with the fraction to the next). */
+  update(s: number, step: number): void {
     const g = this.under.clear();
     const o = this.over.clear();
     const beat = 0.5 + 0.5 * Math.sin(s * 6);
-    const into = s % (this.lasts + REST);
-    const u = Math.min(1, into / this.lasts);
-    /** The raid's step now, and how long ago (s, as it's shown) a step was. */
-    const step = this.t1 + this.span * u;
-    const since = (at: number) => into - ((at - this.t1) / this.span) * this.lasts;
+    const u = Math.max(0, Math.min(1, (step - this.t1) / this.span));
+    /** How long ago (s, as it's shown) a step was. */
+    const since = (at: number) => (step - at) / WHY_STEPS;
 
     for (const p of this.traps) {
       const gone = p.broke !== null && step >= p.broke;
@@ -293,7 +287,7 @@ export class WhyShow {
         if (m.kind === 'wire') this.snap(x, y, beat);
         else this.rubble(x, y);
         this.burst(x, y, ago / 0.8, m.kind === 'wire' ? [0xffe27a, 0xff7a5a] : [0xb98a55, 0x8a8178, 0xd9d4c8], TILE, 12);
-      } else if (m.kind !== 'part' && ago < SHOWS) {
+      } else if (m.kind !== 'part' && m.self && ago < SHOWS) {
         this.ability(m, ago / SHOWS);
       }
     }
@@ -340,7 +334,6 @@ export class WhyShow {
       const here = (this.pts[0] as { t: number }).t <= step;
       const now = this.walkAt(step);
       if (here) for (let i = 0; i < 6; i++) g.fillStyle(RED, 0.13).fillCircle(now.x, now.y, TILE * 0.85 * (1 - i * 0.1));
-      this.walker?.setPosition(now.x, now.y).setRotation(now.a + Math.sin(s * 8) * 0.08).setVisible(here && u < 1);
       const in_ = u >= 1;
       this.home?.setTint(in_ ? (Math.floor(s * 8) % 2 ? 0xff6a5a : 0xffffff) : 0xffffff).setScale(PART_SCALE * (in_ ? 1 + 0.06 * beat : 1));
       if (in_ && this.home) for (let i = 0; i < 7; i++) g.fillStyle(RED, 0.12 * beat).fillCircle(this.home.x, this.home.y, TILE * 1.2 * (1 - i * 0.1));

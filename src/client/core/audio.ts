@@ -72,7 +72,9 @@ export type SoundId =
   | 'splat'
   | 'digIn'
   | 'rearUp'
-  | 'crushDrop';
+  | 'crushDrop'
+  | 'collect'
+  | 'starFill';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -472,6 +474,17 @@ class Sound {
         this.tone(220 * p, 0.45, { wave: 'sawtooth', vol: 0.07 * v, to: 55, lp: 1600 });
         this.noise(0.3, { vol: 0.12 * v, type: 'bandpass', freq: 1800, to: 300, q: 3, crackle: true });
         this.tone(660 * p, 0.08, { wave: 'square', vol: 0.04 * v, delay: 0.32, lp: 2000 });
+        break;
+      case 'collect':
+        // a part landing in the star: a tiny bright pluck (pitched up as they pile in)
+        this.tone(880 * p, 0.07, { wave: 'triangle', vol: 0.07 * v });
+        this.tone(1760 * p, 0.05, { wave: 'sine', vol: 0.035 * v, delay: 0.015 });
+        break;
+      case 'starFill':
+        // a star filling up: a soft thump under a quick rising chime and a sparkle
+        this.tone(140 * p, 0.25, { wave: 'sine', vol: 0.3 * v, to: 70 });
+        [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f * p, 0.35, { wave: 'triangle', vol: 0.1 * v, delay: i * 0.045 }));
+        this.noise(0.4, { vol: 0.05 * v, type: 'highpass', freq: 5000, attack: 0.02, delay: 0.12 });
         break;
       case 'combo':
         // a bright two-note ding

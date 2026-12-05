@@ -187,14 +187,14 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.practice.value).toBe('score-parts');
   expect(session.practiceScore.value).toMatchObject({ stage: 'parts', count: 1, total: 30, benchmark: 33 });
   expect(session.practiceScore.value?.view).toMatchObject(world.camera.current);
-  world.time.now += 6000; world.tickPractice();
+  world.time.now += 2600; world.tickPractice();
   expect(session.practiceScore.value?.count).toBe(30);
-  world.time.now += 1000; world.tickPractice();
+  world.time.now += 700; world.tickPractice();
   expect(session.practice.value).toBe('score-time');
   expect(session.practiceScore.value?.seconds).toBe(world.raid.sim.tick / 10);
-  world.time.now += 2700; world.tickPractice();
+  world.time.now += 1300; world.tickPractice();
   expect(session.practice.value).toBe('score-veteran');
-  world.time.now += 4200; world.tickPractice();
+  world.time.now += 1900; world.tickPractice();
   expect(session.phase.value).toBe('result');
   expect(session.practiceScore.value).not.toBeNull();
   world.endPractice();

@@ -66,7 +66,7 @@ import {
   IconSkull,
   IconClockFace,
 } from './icons';
-import { hotbarGroups, hotbarTools, slotGroup as slotGroupOf, slotKey } from './slots';
+import { hotbarGroups, hotbarTools, slotKey } from './slots';
 
 export function App() {
   const phase = useObs(session.phase);
@@ -854,24 +854,10 @@ function Tray() {
     return () => window.removeEventListener('resize', place);
   }, [tipId, tip?.title]);
 
-  // The item bar's views: All (every item, by category) or one category.
+  // One strip of every item, in category order (few enough items not to need tabs).
   const groups = hotbarGroups(day, session.mode);
   const itemGroups = groups.filter((g) => g.name !== 'Tools');
-  const [view, setView] = useState<string>(itemGroups[0]?.name ?? 'Power');
-  const [tabErr, setTabErr] = useState<{ tab: string; n: number } | null>(null);
   const wide = useWide();
-  const guidedGroup = coach?.step.slot ? slotGroupOf(coach.step.slot) : null;
-  const pickTab = (v: string) => {
-    // the guide wants something in another category: say so, don't switch
-    if (guidedGroup && guidedGroup !== 'Tools' && v !== guidedGroup) {
-      setTabErr((e) => ({ tab: v, n: (e?.n ?? 0) + 1 }));
-      window.setTimeout(() => setTabErr(null), 700); // the red flash and shake, then back to normal
-      toast(`Pick the ${slot(coach!.step.slot!).title ?? slot(coach!.step.slot!).label} first`);
-      sfx.play('error');
-      return;
-    }
-    setView(v);
-  };
   const order = hotbarTools(day, session.mode);
   const stripRef = useRef<HTMLDivElement>(null);
   // a mouse wheel scrolls the strip sideways
@@ -884,13 +870,10 @@ function Tray() {
   // switching views (or a guide pointing at a slot) brings that slot into sight
   useEffect(() => {
     // only the guide changes the view (to the tab of the slot it points at); your own tab choice stays
-    const guided = coach?.step.slot;
-    const want = guided ? slotGroupOf(guided) : null;
-    if (!session.practice.value && want && want !== 'Tools' && view !== want) setView(want);
-    const id = guided ?? tool;
+    const id = coach?.step.slot ?? tool;
     const el = id ? stripRef.current?.querySelector<HTMLElement>(`[data-slot="${id}"]`) : null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-  }, [coach?.step.slot, tool, view]);
+  }, [coach?.step.slot, tool]);
   const btn = (id: string) => {
     const sl = slot(id);
     return (
@@ -923,30 +906,10 @@ function Tray() {
           )}
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
-            <div class="tray-tabs" hidden={wide} role="tablist" aria-label="Show items">
-              {itemGroups.map((g) => g.name).map((v) => (
-                <button
-                  key={`${v}${tabErr?.tab === v ? tabErr.n : ''}`}
-                  role="tab"
-                  data-tool-group={v}
-                  aria-selected={view === v}
-                  class={`tray-tab t-${v.toLowerCase()} ${view === v ? 'on' : ''} ${tabErr?.tab === v ? 'err' : ''}`}
-                  onClick={() => pickTab(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            {/* keyed by the view, so switching tabs plays the slide-in */}
-            <div class="tray-strip" key={wide ? 'all' : view} ref={stripRef} onWheel={onStripWheel}>
-              {itemGroups
-                .filter((g) => wide || g.name === view)
-                .map((g) => (
-                  <div class={`strip-group g-${g.name.toLowerCase()}`} key={g.name}>
-                    {wide && <b class="strip-name">{g.name}</b>}
-                    <div class="strip-slots">{g.ids.map(btn)}</div>
-                  </div>
-                ))}
+            <div class="tray-strip" ref={stripRef} onWheel={onStripWheel}>
+              <div class="strip-group">
+                <div class="strip-slots">{itemGroups.flatMap((g) => g.ids).map(btn)}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -1668,8 +1631,7 @@ function coachTarget(step?: CoachStep): HTMLElement | null {
   if (step?.target) return document.querySelector<HTMLElement>(step.target);
   if (!step?.slot) return null;
   const item = document.querySelector<HTMLElement>(`[data-slot="${step.slot}"]`);
-  if (item?.getClientRects().length) return item;
-  return document.querySelector<HTMLElement>(`[data-tool-group="${slotGroupOf(step.slot)}"]`);
+  return item?.getClientRects().length ? item : null;
 }
 
 function TutorialFocus() {
@@ -2020,10 +1982,10 @@ function Inspector() {
         {latchOn !== null && selPart && (
           <div class="insp-controls">
             <div class="insp-seg" role="group" aria-label="Switch">
-              <button class={!latchOn ? 'on' : ''} onClick={() => setCfg({ on: 0 })}>
+              <button class={!latchOn ? 'on' : ''} onClick={() => { if (latchOn) sfx.play('circuitBreak', { vol: 0.6 }); setCfg({ on: 0 }); }}>
                 Off
               </button>
-              <button class={latchOn ? 'on blink' : ''} data-coach="lever-on" onClick={() => { setCfg({ on: 1 }); session.selected.set(null); }}>
+              <button class={latchOn ? 'on blink' : ''} data-coach="lever-on" onClick={() => { if (!latchOn) sfx.play('powerOn'); setCfg({ on: 1 }); session.selected.set(null); }}>
                 On
               </button>
             </div>
