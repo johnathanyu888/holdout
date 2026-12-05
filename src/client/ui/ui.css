@@ -12193,7 +12193,7 @@ body {
 #ui .parts-grid > button.locked { box-shadow: none !important; background: rgba(14, 42, 82, 0.55) !important; }
 #ui .parts-grid > button.locked img { filter: brightness(0) invert(1) !important; opacity: 0.18; }
 #ui .parts-grid > button.locked span { color: var(--chalk-dim) !important; opacity: 0.55; }
-#ui .parts-sheet .parts-foot { border: 0 !important; border-radius: 18px !important; background: var(--bp-deep) !important; }
+#ui .parts-sheet .parts-foot { border: 0 !important; border-radius: 0 0 22px 22px !important; background: var(--bp-deep) !important; }
 #ui .parts-sheet .parts-foot canvas.mini-lawn { border: 0 !important; border-radius: 14px !important; }
 #ui .parts-sheet .stat-tiles > div { border: 0 !important; border-radius: 12px !important; background: rgba(14, 42, 82, 0.6) !important; }
 
@@ -12255,5 +12255,3 @@ body {
 @media (min-width: 900px) { #ui .tray-wrap:not(.tutorial-fight) .hotbar-tip { bottom: calc(100% + 58px) !important; } }
 #ui .ra-row > .ra2 { flex: 1 1 auto; }
 
-/* the parts foot spans the sheet: square top, bottom follows the sheet */
-#ui .parts-sheet .parts-foot { border-radius: 0 0 22px 22px; }
