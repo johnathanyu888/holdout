@@ -12255,3 +12255,26 @@ body {
 @media (min-width: 900px) { #ui .tray-wrap:not(.tutorial-fight) .hotbar-tip { bottom: calc(100% + 58px) !important; } }
 #ui .ra-row > .ra2 { flex: 1 1 auto; }
 
+
+/* ---- the vote in the blueprint look: flat tiles, the hovered one lifts with a chalk ring ------------------- */
+#ui .vote-card .vote-row button {
+  border: 0;
+  border-radius: 16px;
+  background: var(--bp-deep);
+  box-shadow: inset 0 0 0 1px rgba(207, 226, 255, 0.12);
+  opacity: 1;
+}
+@media (hover: hover) {
+  #ui .vote-card .vote-row:hover button:not(:hover):not(.mine) { opacity: 0.8; }
+  #ui .vote-card .vote:not(.done) .vote-row button:hover {
+    transform: translateY(-4px);
+    background: #24599c;
+    box-shadow: inset 0 0 0 2px var(--chalk), 0 10px 20px rgba(6, 18, 38, 0.45), 0 0 16px rgba(207, 226, 255, 0.25);
+  }
+  .vote-card .vote:not(.done) .vote-row button:hover img { transform: scale(1.18); animation: vote-lurch 0.8s ease-in-out infinite; }
+}
+@keyframes vote-lurch { 50% { transform: scale(1.18) rotate(6deg); } }
+#ui .vote-card .vote.done .vote-row button:hover { transform: none; background: var(--bp-deep); box-shadow: inset 0 0 0 1px rgba(207, 226, 255, 0.12); }
+#ui .vote-card .vote.done .vote-row button.mine,
+#ui .vote-card .vote.done .vote-row button.mine:hover { background: #24599c; box-shadow: inset 0 0 0 2px var(--chalk); opacity: 1; }
+#ui .vote-card .vote-row i { color: var(--chalk-dim); }
