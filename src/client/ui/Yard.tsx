@@ -2,6 +2,7 @@
 // it, and how far they've got.
 
 import { useEffect, useState } from 'preact/hooks';
+import { outro } from './outro';
 import { BADGES, badgeEarned } from '@shared/badges';
 import { bossName } from '@shared/boss';
 import type { Profile } from '@shared/types/api';
@@ -27,7 +28,7 @@ export function Yard() {
   const revision = useObs(session.me)?.adminRevision;
   const [p, setP] = useState<Profile | null | 'no'>(null);
   const [at, setAt] = useState<string | null>(null);
-  const close = () => session.yard.set(null);
+  const close = () => outro(() => session.yard.set(null));
   useEffect(() => {
     setP(null);
     setAt(null);

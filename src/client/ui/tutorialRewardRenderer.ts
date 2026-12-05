@@ -19,7 +19,7 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   const L = (a: number, b: number, p: number) => a + (b - a) * p;
   const hash = (i: number) => { const x = Math.sin(i * 97.3 + 87.9) * 43758.5; return x - Math.floor(x); };
   const TAU = Math.PI * 2;
-  const tune = { trails: .8, growth: 1.7 };
+  const tune = { trails: .8, growth: 1.3 };
   const pieces: Piece[] = initial.pieces.map((p, i) => ({ x: p.x, y: p.y, art: String(i) }));
   const order = [0,9,13,5,17,1,21,10,6,25,2,11,18,7,22,3,14,26,4,15,23,8,19,27,12,16,24,20,28,29];
   const pickups = pieces.length === 30 ? order.map(i => pieces[i]!) : pieces;
@@ -75,7 +75,8 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
   function dot(x: number,y: number,r: number,color: string,alpha=1) {if(r<=0||alpha<=0)return;g.save();g.globalAlpha*=C(alpha);g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,TAU);g.fill();g.restore();}
   let handoffTargets: { x: number; y: number; size: number }[] = [];
   function slot(i: number,handoff=0) {
-    const from = {x:W*(.22+i*.28),y:H*.235,size:Math.min(104,W*.195,H*.21)};
+    const size = Math.min(96, W * .2, H * .16);
+    const from = {x:W/2+(i-1)*size*1.18,y:H*.24,size};
     if (!handoff) return from;
     if (!handoffTargets.length) {
       const box = canvas.getBoundingClientRect();
@@ -85,7 +86,8 @@ export function startTutorialReward(canvas: HTMLCanvasElement, symbols: HTMLElem
       });
     }
     const target = handoffTargets[i];
-    return target ? { x: L(from.x, target.x, handoff), y: L(from.y, target.y, handoff), size: L(from.size, target.size, handoff) } : from;
+    const k = E(handoff);
+    return target ? { x: L(from.x, target.x, k), y: L(from.y, target.y, k) - Math.sin(k * Math.PI) * from.size * .35, size: L(from.size, target.size, k) * (1 + Math.sin(k * Math.PI) * .18) } : from;
   }
   function source(p: Point) {
     const view = session.practiceScore.value?.view ?? initial.view;

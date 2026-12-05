@@ -12175,3 +12175,53 @@ body {
   #ui .tray-wrap .tray-parts { height: 38px !important; padding: 0 16px !important; font-size: 16px !important; gap: 8px; }
   #ui .tray-wrap .tray-parts svg { width: 18px; height: 18px; }
 }
+
+/* ---- the parts gallery in the item bar's look: flat panels, no dashes, chalk silhouettes ------------------- */
+#ui .parts-sheet { border: 0 !important; border-radius: 22px !important; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45) !important; }
+#ui .parts-sheet .parts-head { border: 0 !important; }
+#ui .parts-sheet .parts-head > span { padding: 3px 10px; border-radius: 999px; background: var(--bp-deep); font-weight: 900; }
+#ui .parts-grid { gap: 8px !important; }
+#ui .parts-grid > button {
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: var(--bp-deep) !important;
+  box-shadow: inset 0 0 0 1px rgba(207, 226, 255, 0.12) !important;
+  transition: transform 120ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+#ui .parts-grid > button:hover { background: #1d4880 !important; transform: translateY(-2px); }
+#ui .parts-grid > button.on { background: #24599c !important; box-shadow: inset 0 0 0 2px var(--chalk), 0 0 16px rgba(207, 226, 255, 0.25) !important; }
+#ui .parts-grid > button.locked { box-shadow: none !important; background: rgba(14, 42, 82, 0.55) !important; }
+#ui .parts-grid > button.locked img { filter: brightness(0) invert(1) !important; opacity: 0.18; }
+#ui .parts-grid > button.locked span { color: var(--chalk-dim) !important; opacity: 0.55; }
+#ui .parts-sheet .parts-foot { border: 0 !important; border-radius: 18px !important; background: var(--bp-deep) !important; }
+#ui .parts-sheet .parts-foot canvas.mini-lawn { border: 0 !important; border-radius: 14px !important; }
+#ui .parts-sheet .stat-tiles > div { border: 0 !important; border-radius: 12px !important; background: rgba(14, 42, 82, 0.6) !important; }
+
+/* ---- every popup leaves the way it came: the shade fades, the card drops back ----------------------------- */
+#ui .modal-wrap.leaving { animation: wrap-out 200ms ease-in forwards; pointer-events: none; transition: none; }
+#ui .modal-wrap.leaving > * { animation: card-out 200ms cubic-bezier(0.5, 0, 0.75, 0) forwards; transition: none; }
+@keyframes wrap-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes card-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(18px) scale(0.94); } }
+
+/* ---- the boss coming in: the tap line rises in at the card's foot; tapped, the whole intro lifts away ------ */
+.boss-intro > .bi-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(16px, 4%);
+  z-index: 3;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff2cd;
+  animation: bi-hint-in 520ms cubic-bezier(0.2, 1.3, 0.4, 1) both, boss-continue-pulse 1.35s ease-in-out 520ms infinite;
+}
+@keyframes bi-hint-in { from { opacity: 0; transform: translateY(14px); } }
+.boss-intro.out { animation: bi-out 380ms ease-in forwards; pointer-events: none; }
+.boss-intro.out .bi-banner, .boss-intro.out .bi-words, .boss-intro.out .bi-boss { transition: none; }
+@keyframes bi-out { to { opacity: 0; transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .boss-intro > .bi-hint { animation: none; } .boss-intro.out { animation-duration: 1ms; } }
+
+/* a part card that's closed fades away where it was */
+#ui .inspector.ghost-out { animation: insp-out 160ms ease-in forwards; pointer-events: none; }
+@keyframes insp-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.94; } }

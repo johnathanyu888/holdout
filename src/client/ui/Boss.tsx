@@ -2,6 +2,7 @@
 // its raid, and what it leaves for those who helped.
 
 import type { RefObject } from 'preact';
+import { outro } from './outro';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { foundAt, unlockedParts } from '@shared/unlocks';
 import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossOffers, bossSpot, boostWords } from '@shared/boss';
@@ -191,6 +192,13 @@ const STEPS = [0.3, 0.95, 1.6] as const;
  */
 function BossIntro(p: { name: string; when: string; hp: number; continueButton: RefObject<HTMLButtonElement | null>; shake(x: number, y: number): void; onDone(): void }) {
   const [ready, setReady] = useState(false);
+  // (tapped: it fades off the card, then the card's own contents show)
+  const [out, setOut] = useState(false);
+  const go = () => {
+    if (out) return;
+    setOut(true);
+    setTimeout(p.onDone, 380);
+  };
   const boss = useRef<HTMLImageElement>(null);
   const rings = useRef<(HTMLElement | null)[]>([]);
   const banner = useRef<HTMLDivElement>(null);
@@ -252,7 +260,7 @@ function BossIntro(p: { name: string; when: string; hp: number; continueButton: 
     if (ready) p.continueButton.current?.focus({ preventScroll: true });
   }, [ready]);
   return (
-    <div class="boss-intro">
+    <div class={`boss-intro ${out ? 'out' : ''}`}>
       {STEPS.map((_, i) => (
         <i key={i} class="bi-ring" ref={(el) => {
           rings.current[i] = el;
@@ -270,9 +278,9 @@ function BossIntro(p: { name: string; when: string; hp: number; continueButton: 
           <i ref={fill} />
         </span>
         <small>{p.hp.toLocaleString('en-US')} HP</small>
-        {ready && <small class="bi-hint">Tap anywhere to continue</small>}
       </div>
-      {ready && <button class="bi-continue" type="button" ref={p.continueButton} aria-label="Continue" onClick={p.onDone} />}
+      {ready && <small class="bi-hint">Tap anywhere to continue</small>}
+      {ready && <button class="bi-continue" type="button" ref={p.continueButton} aria-label="Continue" onClick={go} />}
     </div>
   );
 }
@@ -364,7 +372,7 @@ export function BossBuild() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [loaded]);
-  const close = () => session.bossOpen.set(false);
+  const close = () => outro(() => session.bossOpen.set(false));
   useEffect(() => {
     let active = true;
     void loadBoss().then(got => {

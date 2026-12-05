@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { outro } from './outro';
 import type { AdminAction } from '@shared/admin';
 import { emptyContraption } from '@shared/types/build';
 import { bossOutcome, bossSpot, isBossPart } from '@shared/boss';
@@ -76,7 +77,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [open, busy]);
-  const close = () => { if (!busy) session.adminOpen.set(false); };
+  const close = () => { if (!busy) outro(() => session.adminOpen.set(false)); };
   const restart = (tutorial: boolean) => { close(); session.actions.testRestart(tutorial); };
   const testBoss = async (test: 'preview' | 'reward') => {
     setBusy(true);

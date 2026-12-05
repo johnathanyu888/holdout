@@ -1,6 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
+import { outro } from './outro';
 import { TutorialReward } from './TutorialReward';
 import { AdminPanel } from './AdminPanel';
 import { wearCrack } from '../render/wearCracks';
@@ -1068,7 +1069,7 @@ function NightPicker() {
     session.clock.hold(true);
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation();
-      if (e.key === 'Escape') session.picking.set(false);
+      if (e.key === 'Escape') outro(() => session.picking.set(false));
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
@@ -1092,14 +1093,14 @@ function NightPicker() {
     session.actions.playNight(n, changed ? nightWith(n, counts) : dayForNight(n), true);
   };
   return (
-    <div class="modal-wrap night-pick-wrap" onClick={(e) => e.target === e.currentTarget && session.picking.set(false)}>
+    <div class="modal-wrap night-pick-wrap" onClick={(e) => e.target === e.currentTarget && outro(() => session.picking.set(false))}>
       <div class="card night-pick">
         <div class="np-head">
           <div>
             <span class="np-eyebrow">Testing</span>
             <h1>Try another night</h1>
           </div>
-          <button class="np-close" aria-label="Close" onClick={() => session.picking.set(false)}>
+          <button class="np-close" aria-label="Close" onClick={() => outro(() => session.picking.set(false))}>
             <IconClose />
           </button>
         </div>
@@ -1375,14 +1376,30 @@ function useWide(): boolean {
 }
 
 /** Places a floating card above (or below, near the top) a screen anchor, kept on screen. */
+/** A card that's just gone, back where it was for a moment, fading out. */
+function fadeOut(p: { el: HTMLElement; parent: HTMLElement }) {
+  if (p.el.isConnected || !p.parent.isConnected) return;
+  p.el.classList.add('ghost-out');
+  p.parent.appendChild(p.el);
+  setTimeout(() => p.el.remove(), 170);
+}
+
 function useFloatingCard(anchor: { x: number; y: number; size: number } | null) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 280, h: 120 });
+  // (the card last drawn: when it goes, it's put back for a moment to fade out)
+  const last = useRef<{ el: HTMLElement; parent: HTMLElement } | null>(null);
   useScreen();
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && (el.offsetWidth !== box.w || el.offsetHeight !== box.h)) setBox({ w: el.offsetWidth, h: el.offsetHeight });
+    if (el?.parentElement) last.current = { el, parent: el.parentElement };
+    else if (last.current) {
+      fadeOut(last.current);
+      last.current = null;
+    }
   });
+  useEffect(() => () => void (last.current && fadeOut(last.current)), []);
   if (!anchor) return { ref, side: 'above', style: {} };
   return { ref, ...placeCard(anchor, box.w, box.h) };
 }
@@ -2566,9 +2583,9 @@ function WonActions(p: { r: RaidResult }) {
         </button>
       )}
       {voting && (
-        <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && setVoting(false)}>
+        <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && outro(() => setVoting(false))}>
           <div class="card vote-card" role="dialog" aria-label="Vote for tomorrow">
-            <button class="watch-x" aria-label="Close" onClick={() => setVoting(false)}>
+            <button class="watch-x" aria-label="Close" onClick={() => outro(() => setVoting(false))}>
               <IconClose />
             </button>
             <Vote />
@@ -2659,7 +2676,7 @@ function Parts() {
   // (a part found in a chest that's not been opened isn't given away)
   const locked = me?.parts ? new Set(PART_ORDER.filter(type => (me.parts?.[type] ?? 0) < 100)) : lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
   const [on, setOn] = useState(ALL_PARTS[0] as string);
-  const close = () => session.partsOpen.set(false);
+  const close = () => outro(() => session.partsOpen.set(false));
   useEffect(() => {
     session.clock.hold(true);
     const onKey = (e: KeyboardEvent) => {
@@ -2715,7 +2732,7 @@ function Leaderboard() {
   const revision = useObs(session.me)?.adminRevision;
   const [b, setB] = useState<Board | null>(null);
   const [tab, setTab] = useState<'tonight' | 'stars'>('tonight');
-  const close = () => session.boardOpen.set(false);
+  const close = () => outro(() => session.boardOpen.set(false));
   useEffect(() => {
     let on = true;
     session.clock.hold(true);
@@ -2896,7 +2913,7 @@ function WatchBuilds() {
   const [i, setI] = useState(0);
   const [why, setWhy] = useState<string | null>(null);
   const [improve, setImprove] = useState(true);
-  const close = () => session.watchList.set(false);
+  const close = () => outro(() => session.watchList.set(false));
   const items = list?.items ?? [];
   const at = Math.min(i, Math.max(0, items.length - 1));
   const w = items[at];
@@ -3308,7 +3325,7 @@ function ShareResult() {
   const [posting, setPosting] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const close = () => !posting && session.sharing.set(false);
+  const close = () => !posting && outro(() => session.sharing.set(false));
   // (signed out, or not on Reddit: nobody to post as)
   if (!r?.run || r.outcome !== 'won' || !session.init?.userName) return null;
   const run = r.run;

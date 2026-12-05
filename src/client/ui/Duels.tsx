@@ -1,5 +1,6 @@
 import { dayForNight, nightDate } from '@shared/demo/days';
 import type { PlayerReplays, WatchList } from '@shared/types/api';
+import { outro } from './outro';
 // Challenges between players: the street to send one from, the knock at the door when one comes,
 // and the streak of them won (two saws clash, and the number comes up burning between them).
 
@@ -141,7 +142,7 @@ export function Street() {
   const [busy, setBusy] = useState(false);
   const [improve, setImprove] = useState(true);
   const d = useObs(session.duels);
-  const close = () => session.streetOpen.set(false);
+  const close = () => outro(() => session.streetOpen.set(false));
   useEffect(() => {
     let on = true;
     const t = setTimeout(() => void session.api.street(q).then((s) => on && setList(s)), q ? 280 : 0);
