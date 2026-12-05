@@ -27,8 +27,15 @@ const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
 const db = redis as unknown as Store;
 
+/** The app's own posts skip the mod queue: it approves each as it's made (it's a moderator where it's installed). */
+async function approved<P extends { approve(): Promise<void> }>(made: Promise<P>): Promise<P> {
+  const post = await made;
+  await post.approve().catch((error) => console.error(`Approving a post failed: ${error}`));
+  return post;
+}
+
 function createPost() {
-  return reddit.submitCustomPost({ title: POST_TITLE });
+  return approved(reddit.submitCustomPost({ title: POST_TITLE }));
 }
 
 /** Who's playing, if they're signed in. */
@@ -379,11 +386,13 @@ async function resultsThread(night: number): Promise<T3> {
     if (id) return id as T3;
     if (await takeOnce(db, `${night}:thread`)) {
       try {
-        const post = await reddit.submitPost({
-          subredditName: context.subredditName as string,
-          title: `Night ${night}, ${dayForNight(night).mutationName}: results thread`,
-          text: 'Won tonight? Share your result here from the game.',
-        });
+        const post = await approved(
+          reddit.submitPost({
+            subredditName: context.subredditName as string,
+            title: `Night ${night}, ${dayForNight(night).mutationName}: results thread`,
+            text: 'Won tonight? Share your result here from the game.',
+          }),
+        );
         await setThread(db, night, post.id);
         return post.id;
       } catch (error) {
@@ -444,9 +453,9 @@ api.post('/share', async (c) => {
 
 const asData = (p: PostInfo) => p as unknown as JsonObject;
 const postReport = (r: NightReport) =>
-  reddit.submitCustomPost({ title: reportTitle(r), postData: asData({ kind: 'report', night: r.night, report: r }), textFallback: { text: reportText(r) } });
+  approved(reddit.submitCustomPost({ title: reportTitle(r), postData: asData({ kind: 'report', night: r.night, report: r }), textFallback: { text: reportText(r) } }));
 const postBest = (r: NightReport) =>
-  reddit.submitCustomPost({ title: bestTitle(r), postData: asData({ kind: 'best', night: r.night, report: r }), textFallback: { text: reportText(r) } });
+  approved(reddit.submitCustomPost({ title: bestTitle(r), postData: asData({ kind: 'best', night: r.night, report: r }), textFallback: { text: reportText(r) } }));
 
 /** Posts a night's results and its Build of the Day, each once (unless it's a moderator trying it out). */
 async function postNight(night: number, trying = false): Promise<string[]> {
