@@ -101,7 +101,7 @@ export const LESSONS: Record<string, Lesson> = {
   mortar: lesson({
     part: p(ME, 'mortar', 8, 6, { ammo: 4 }),
     others: [p(2, 'latch', 9, 6, on)],
-    zombies: walk(2, 2, 6),
+    zombies: walk(2, 9, 16),
     say: 'Put it by the lever. It shells from far away',
   }),
   delay: lesson({

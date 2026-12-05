@@ -6,7 +6,8 @@ import { LESSONS, type Lesson, lessonBuild, lessonDay, lessonFree, lessonSim, le
 import { GRID, key } from '@shared/grid';
 import { type SimEvent, type SimState, hasPartDef, partDef, powerPreview } from '@shared/sim';
 import { CRUSHER_COOLDOWN, CRUSHER_DOWN, CRUSHER_FALL } from '@shared/sim/parts/crusher';
-import { MORTAR_FLIGHT_STEPS } from '@shared/sim/parts/mortar';
+import { MORTAR_BLAST, MORTAR_FLIGHT_STEPS } from '@shared/sim/parts/mortar';
+import { TESLA_RANGE } from '@shared/sim/parts/tesla_coil';
 import { BALL_SWING } from '@shared/sim/parts/wrecking_ball';
 import { sfx } from '../core/audio';
 import { icon } from './icons';
@@ -194,7 +195,7 @@ function draw(g: Ctx, W: number, H: number, s: Show): void {
         put(g, p.type, x, y - T * 0.4 * up, S * (0.94 + 0.06 * up));
       });
     } else if (p.type === 'piston') {
-      const out = live ? 1 : 0;
+      const out = (sp?.s.show ?? 0) > 0 ? 1 : 0;
       put(g, p.type, x, y, S, { rot });
       g.save();
       g.translate(x, y);
@@ -258,16 +259,31 @@ function draw(g: Ctx, W: number, H: number, s: Show): void {
         g.fill();
       });
     }
+    if (p.type === 'tesla_coil' && live) {
+      g.fillStyle = 'rgba(95,216,255,0.1)';
+      g.strokeStyle = 'rgba(95,216,255,0.6)';
+      g.lineWidth = T * 0.04;
+      g.setLineDash([T * 0.16, T * 0.1]);
+      g.beginPath();
+      g.arc(x, y, T * TESLA_RANGE, 0, 7);
+      g.fill();
+      g.stroke();
+      g.setLineDash([]);
+    }
     if (p.type === 'mortar' && (sp?.s.flight ?? 0) > 0 && sp)
       over.push(() => {
         const k = Math.min(1, (MORTAR_FLIGHT_STEPS - (sp.s.flight ?? 0) + s.alpha) / MORTAR_FLIGHT_STEPS);
         const tx = X(sp.s.tx ?? 0);
         const ty = Y(sp.s.ty ?? 0);
-        g.strokeStyle = 'rgba(224,72,58,0.8)';
+        g.fillStyle = `rgba(224,72,58,${0.12 + 0.12 * k})`;
+        g.strokeStyle = 'rgba(224,72,58,0.85)';
         g.lineWidth = T * 0.05;
+        g.setLineDash([T * 0.16, T * 0.1]);
         g.beginPath();
-        g.arc(tx, ty, T * 0.5 * (1.4 - 0.4 * k), 0, 7);
+        g.arc(tx, ty, T * MORTAR_BLAST, 0, 7);
+        g.fill();
         g.stroke();
+        g.setLineDash([]);
         g.fillStyle = '#25282c';
         g.beginPath();
         g.arc(x + (tx - x) * k, y + (ty - y) * k - Math.sin(Math.PI * k) * T * 1.6, T * 0.17, 0, 7);
