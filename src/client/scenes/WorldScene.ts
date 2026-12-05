@@ -213,7 +213,10 @@ export class WorldScene extends Phaser.Scene {
     session.actions = {
       skipReplay: () => {
         const b = this.breach;
-        if (b?.stage === 'replay' && b.sim) b.endTick = b.sim.tick + 1;
+        if (b?.stage !== 'replay' || !b.sim) return;
+        // (straight to the end of it, so everyone's where they were when the house went, the one that got in too)
+        while (b.sim.tick < b.endTick - 1 && b.sim.outcome === 'running') step(b.sim);
+        b.acc = 100;
       },
       startBuild: () => this.startBuild(),
       startRaid: () => this.startRaid(),
