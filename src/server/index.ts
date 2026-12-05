@@ -7,6 +7,8 @@ import { buildSize } from '../shared/build/generate';
 
 import { serve } from '@hono/node-server';
 import { context, createServer, getServerPort, reddit, redis } from '@devvit/web/server';
+// shortcut: Devvit's public API has no profile icon, so this asks the internal Users plugin; swap for a public call once there is one
+import { getRedditApiPlugins } from '../../node_modules/@devvit/reddit/plugin.js';
 import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
 import { dayForNight, nightNumber, setVariant, variantOf } from '../shared/demo/days';
@@ -232,13 +234,25 @@ api.post('/mourned', async (c) => {
   }
 });
 
-// Someone's Reddit avatar ('' if they have none), kept for a few days.
+/** The profile picture Reddit shows for them ('' if none, or the lookup fails). */
+async function profileIcon(name: string): Promise<string> {
+  try {
+    const about = await getRedditApiPlugins().Users.UserAbout({ username: name }, context.metadata);
+    const d = about.data;
+    return (d?.iconImg || d?.subreddit?.iconImg || '').replace(/&amp;/g, '&');
+  } catch {
+    return '';
+  }
+}
+
+// Someone's Reddit picture ('' if they have none), kept for a few days: the profile icon Reddit shows,
+// else their Snoovatar.
 async function avatarOf(name: string): Promise<string> {
-  const k = `avatar:${name}`;
+  const k = `avatar2:${name}`;
   try {
     const had = await db.get(k);
     if (had !== undefined) return had;
-    const url = (await reddit.getSnoovatarUrl(name)) ?? '';
+    const url = (await profileIcon(name)) || ((await reddit.getSnoovatarUrl(name)) ?? '');
     await db.set(k, url, { expiration: new Date(Date.now() + 3 * 86_400_000) });
     return url;
   } catch {
