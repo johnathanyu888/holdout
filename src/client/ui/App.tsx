@@ -2790,7 +2790,9 @@ function Leaderboard() {
           {rows.map((r, i) => (
             <li key={i} class={r.me ? 'me' : ''} style={{ animationDelay: `${i * 28}ms` }}>
               <i class={`medal m${i + 1}`}>{i + 1}</i>
-              <b>u/{r.by}</b>
+              <button class="board-who" title={`See u/${r.by}'s yard`} onClick={() => session.yard.set(r.me ? '' : r.by)}>
+                u/{r.by}
+              </button>
               {r.size !== undefined && <small>{r.size} pieces</small>}
               <span>
                 {r.score.toLocaleString('en-US')}
@@ -2801,7 +2803,9 @@ function Leaderboard() {
           {mine && mine.rank > rows.length && (
             <li class="me gap">
               <i class="medal">{mine.rank}</i>
-              <b>u/{session.init?.userName}</b>
+              <button class="board-who" title="Your yard" onClick={() => session.yard.set('')}>
+                u/{session.init?.userName}
+              </button>
               <span>
                 {mine.score.toLocaleString('en-US')}
                 {tab === 'stars' && <StarIcon />}
