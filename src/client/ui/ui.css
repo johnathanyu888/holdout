@@ -11945,7 +11945,6 @@ body {
 #ui .topbar .icon-btn { width: var(--hud-h); height: var(--hud-h); padding: 0; }
 #ui .topbar .btn-row { align-items: center; }
 #ui .topbar > .clock-group { align-items: center; }
-#ui .clock-group > .star-meter { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 4px 10px; gap: 7px; font-size: 13px; white-space: nowrap; }
 @media (max-width: 920px) { #ui .topbar > .clock-group { position: relative; } }
 @media (max-width: 600px) {
   #ui .topbar { --hud-h: 38px; }
@@ -12008,3 +12007,65 @@ body {
   #ui .tray.v2 .strip-slots { gap: 4px; }
   #ui .tray.v2 .strip-group, #ui .tray.v2 .tray-tools { padding: 4px; }
 }
+
+/* the star meter sits over the item bar's right end, across from the Parts button */
+#ui .hotbar > .star-meter { position: absolute; bottom: calc(100% + 6px); right: 8px; height: 30px; box-sizing: border-box; padding: 0 12px; gap: 8px; font-size: 13px; white-space: nowrap; border-radius: 999px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+/* the item bar keeps the same gap from both edges on every screen, and Fight is always under it, as wide */
+#ui .tray-wrap { left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; flex-direction: column !important; align-items: stretch !important; margin-inline: clamp(10px, 5vw, 60px) !important; }
+#ui .tray-wrap .hotbar, #ui .tray-wrap .fight-dock { width: auto !important; max-width: none !important; flex: none !important; margin-inline: 0 !important; }
+/* the admin panel's buttons: chalk on the blueprint, not navy on blue */
+#ui .admin-panel { background: var(--bp-grid), var(--bp) !important; }
+#ui .admin-panel button { border: 1.5px solid rgba(244, 248, 255, 0.55); background: rgba(244, 248, 255, 0.12); color: var(--chalk); }
+#ui .admin-panel button:hover:not(:disabled) { background: rgba(244, 248, 255, 0.22); }
+#ui .admin-panel button[aria-pressed="true"] { background: var(--chalk); border-color: var(--chalk); color: var(--bp-ink); }
+#ui .admin-panel small, #ui .admin-panel legend, #ui .admin-status { color: var(--chalk-dim); }
+#ui .tray-wrap .hotbar > .tray.v2 { width: 100% !important; max-width: none !important; box-sizing: border-box; }
+/* the wave card: the yard demo runs right up to the card's top edge (no strip of blueprint over it) */
+#ui .card.briefing.stage-zombie { padding-top: 0 !important; overflow: hidden; }
+#ui .card.briefing.stage-zombie .yard-hero { border-top-left-radius: inherit; border-top-right-radius: inherit; margin-top: 0 !important; }
+/* the moon line: just text, no band behind it */
+#ui .b4-strip { background: none !important; }
+/* the main button: a softer chalk, not glaring white */
+#ui .big-btn:not(:disabled) { background: #d3e1f3; }
+#ui .big-btn:not(:disabled):hover { background: #e1ebf8; }
+
+/* the raid bar: as wide as the powers above it; the speed buttons sit in a rounded tray, the chosen one in yellow */
+#ui .raidbar { justify-content: space-between; }
+#ui .raidbar .ra-spare { display: inline-flex; gap: 8px; align-items: center; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; }
+#ui .seg { border-radius: 12px; padding: 3px; background: rgba(14, 42, 82, 0.55); }
+#ui .seg-btn.active { background: var(--bp-ink) !important; color: #ffd34d !important; border-color: #ffd34d !important; }
+#ui .raidbar .ra-spare { flex-direction: row; } #ui .raidbar .ra-spare > span { display: inline-flex; align-items: center; gap: 3px; } #ui .raidbar .ra-spare img { width: 18px; height: 18px; }
+/* the part card: even spacing, and its demo without the black frame */
+#ui .inspector { padding: 16px !important; }
+#ui .inspector [data-tutorial='demo'] { margin-top: 10px; }
+#ui .inspector .mini-lawn,
+#ui .parts-foot .mini-lawn { border: 0 !important; border-radius: 10px; box-shadow: 0 0 0 1.5px rgba(207, 226, 255, 0.35); }
+#ui .inspector .insp-controls { margin-top: 10px; }
+/* a broken part's repair button: chalk text like the rest */
+#ui .repair-btn, #ui .repair-btn * { color: var(--chalk) !important; }
+/* the boss's field: a true square, as wide as the buttons under it (it shrinks, still square, on a short screen) */
+#ui .card.boss .boss-field { width: 100% !important; max-width: 100% !important; aspect-ratio: 1; height: auto; align-self: stretch !important; object-fit: contain; flex: 0 1 auto; min-height: 120px; }
+/* ---- the rest in the field manual look: profile, challenge and watch, the knock at the door, the leaderboard, boss offers ---- */
+#ui .yard-card { background: var(--bp-grid), var(--bp) !important; border-color: var(--bp-ink) !important; color: var(--chalk); box-shadow: 0 6px 0 var(--bp-ink), 0 14px 30px rgba(0, 0, 0, 0.45); }
+#ui .yard-card .yard-badge.off { background: rgba(14, 42, 82, 0.55) !important; }
+#ui .face { background: #2d5f9e !important; }
+#ui .street-row,
+#ui .street-foot { background: rgba(14, 42, 82, 0.6) !important; color: var(--chalk); }
+#ui .player-replay { background: var(--bp-deep) !important; color: var(--chalk) !important; border-color: rgba(207, 226, 255, 0.35) !important; }
+#ui .player-replay *:not(img):not(svg):not(path) { color: inherit; }
+#ui .player-replay small, #ui .street-foot small, #ui .street-row small { color: var(--chalk-dim) !important; }
+#ui .street-row *, #ui .street-foot * { color: inherit; }
+#ui .street-row .face + *, #ui .street-row b, #ui .street-row span { color: var(--chalk); }
+/* a challenge at the door: the door on a blueprint sheet */
+#ui .knock { background: var(--bp-grid), rgba(24, 63, 115, 0.97) !important; color: var(--chalk); }
+#ui .knock h1 { color: var(--chalk) !important; }
+#ui .knock p { color: var(--chalk-dim) !important; }
+#ui .how-pill, #ui .how button { background: var(--bp-deep) !important; border-color: rgba(207, 226, 255, 0.4) !important; color: var(--chalk) !important; }
+#ui .how button[aria-pressed='true'], #ui .how button.on { border-color: #ffd34d !important; color: #ffd34d !important; }
+/* the leaderboard: the rows of names on a darker band */
+#ui .board li { background: rgba(14, 42, 82, 0.62) !important; }
+#ui .board li:nth-child(odd) { background: rgba(14, 42, 82, 0.48) !important; }
+#ui .board li.me { background: rgba(255, 211, 77, 0.22) !important; }
+/* the boss's part offers */
+#ui .boss-offers button { background: var(--bp-deep) !important; border-color: rgba(207, 226, 255, 0.35) !important; color: var(--chalk) !important; }
+#ui .boss-offers button.on, #ui .boss-offers button[aria-pressed='true'] { border-color: #ffd34d !important; }

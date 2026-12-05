@@ -8,7 +8,7 @@ import { SPELLS, type SimEvent } from '@shared/sim';
 import { PART_SCALE } from '../core/assets';
 import type { EntityLayer } from './entities';
 import { DEPTH, tileUnitToWorld } from './layers';
-import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
+import { LAWN_END, LAWN_ORIGIN, TILE } from '@shared/grid';
 import { sfx } from '../core/audio';
 import { type ZombieLayer, type ZombieView, destroyView, flashView } from './zombies';
 
@@ -1015,6 +1015,7 @@ export class FxLayer {
         sfx.play('bolt', { pitch: 0.9 + Math.random() * 0.2 });
         break;
       case 'blink': {
+        if (Math.hypot(tx - x, ty - y) < TILE * 0.5) break; // (it didn't really go anywhere: no smoke)
         this.callout('Blink', e.tx ?? e.x, e.ty ?? e.y, '#c9b0ff');
         puff(x, y, 0x8e6be0, 12, 40);
         puff(tx, ty, 0xc9b0ff, 12, 46);

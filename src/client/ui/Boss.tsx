@@ -166,9 +166,11 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
     return () => cancelAnimationFrame(raf);
   }, []);
   const tap = (e: PointerEvent) => {
+    // (the square's drawn to fit the box, centred: object-fit contain)
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) / r.width) * GRID);
-    const y = Math.floor(((e.clientY - r.top) / r.height) * GRID);
+    const side = Math.min(r.width, r.height);
+    const x = Math.floor(((e.clientX - r.left - (r.width - side) / 2) / side) * GRID);
+    const y = Math.floor(((e.clientY - r.top - (r.height - side) / 2) / side) * GRID);
     if (x >= 0 && y >= 0 && x < GRID && y < GRID) p.onTap({ x, y });
   };
   return <canvas class="boss-field" ref={ref} onPointerDown={tap} aria-label="The field everyone's building" />;

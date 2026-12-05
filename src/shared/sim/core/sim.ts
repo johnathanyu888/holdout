@@ -932,6 +932,20 @@ function moveZombies(st: SimState, events: SimEvent[], ctx: SimCtx): void {
       const ax = on ? ex + (on[0] + 0.5 - ex) * 0.45 : ex;
       const ay = on ? ey + (on[1] + 0.5 - ey) * 0.45 : ey;
       const left = dist(ex - z.x, ey - z.y);
+      // (a wall built on its edge tile: it stops at the wall's face and beats on it till it's down)
+      const wk = key(Math.floor(ex), Math.floor(ey));
+      if ((st.wallHp[wk] ?? 0) > 0 && st.wallMat[wk] && left <= 0.5 + z.radius + 0.05) {
+        z.ext.bash = 1;
+        z.ext.bdx = Math.sign(Math.round(ex - z.x));
+        z.ext.bdy = Math.sign(Math.round(ey - z.y));
+        if ((z.ext.punch ?? 0) > 0) z.ext.punch = (z.ext.punch ?? 0) - 1;
+        else {
+          hitWall(st, wk, WALL_BASH * (zombieDef(z.type).wallMul ?? 1), events);
+          z.ext.punch = PUNCH_EVERY;
+          z.ext.hit = 1;
+        }
+        continue;
+      }
       if (left <= 0.55) z.ext.enter = 0;
       steer(z, ax, ay, pace(z), 0.25);
       continue;
@@ -953,6 +967,19 @@ function moveZombies(st: SimState, events: SimEvent[], ctx: SimCtx): void {
         const lead = n2 ? 0.4 : 0;
         tx = nt[0] + 0.5 + (n2 ? (n2[0] - nt[0]) * lead : 0);
         ty = nt[1] + 0.5 + (n2 ? (n2[1] - nt[1]) * lead : 0);
+      } else if ((st.wallHp[key(cx, cy)] ?? 0) > 0 && st.wallMat[key(cx, cy)]) {
+        // Came in where a wall stands (one built on the edge it walks in from): it beats its way through that first.
+        tx = z.x;
+        ty = z.y;
+        z.ext.bash = 1;
+        z.ext.bdx = 0;
+        z.ext.bdy = 0;
+        if ((z.ext.punch ?? 0) > 0) z.ext.punch = (z.ext.punch ?? 0) - 1;
+        else {
+          hitWall(st, key(cx, cy), WALL_BASH * (zombieDef(z.type).wallMul ?? 1), events);
+          z.ext.punch = PUNCH_EVERY;
+          z.ext.hit = 1;
+        }
       } else if ((st.field[key(cx, cy)] ?? FIELD_INF) >= FIELD_INF) {
         // No open route (walled in): follow the bash field to the cheapest wall,
         // press up against it with the others, and beat on it until it breaks.

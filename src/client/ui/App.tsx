@@ -268,6 +268,7 @@ function fmtClock(sec: number): string {
  * moment it's too big), and how many parts the next star allows.
  */
 function StarMeter() {
+  useObs(session.store.historyVersion);
   const size = buildSize(session.store.current);
   const par = parSize(session.night, session.level);
   const stars = starsFor(session.night, 'won', size, session.level);
@@ -311,7 +312,6 @@ function TopBar() {
           <span class="pill-label">BUILD</span>
           {fmtClock(left)}
         </div>
-        {!target && !session.isVeteran && <StarMeter />}
       </div>
     );
   else if (phase === 'raid' && raid && !practiceOn)
@@ -908,6 +908,7 @@ function Tray() {
             Parts
           </button>
         )}
+        {session.mode === 'demo' && !guided && !session.challenge.value && !session.isVeteran && <StarMeter />}
         <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
@@ -2169,12 +2170,6 @@ function RaidActions() {
     <div class="raid-actions">
       {aim && !practice && <div class="aim-hint">{HINT[aim]}</div>}
       <div class="ra-row">
-        {!practice && (r.spare.wood > 0 || r.spare.stone > 0) && (
-          <span class="ra-spare" title="Tap a hit wall to mend it">
-            {r.spare.wood > 0 && <span><img src={icon('wood')} alt="Wood" />{r.spare.wood}</span>}
-            {r.spare.stone > 0 && <span><img src={icon('stone')} alt="Stone" />{r.spare.stone}</span>}
-          </span>
-        )}
         <button data-ability="lightning" class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>
@@ -2210,10 +2205,27 @@ function RaidActions() {
 function RaidBar() {
   const r = useObs(session.raid);
   const replaying = useObs(session.replaying);
+  const practice = useObs(session.practice);
+  // (as wide as the row of powers above it, so the two line up edge to edge)
+  const [w, setW] = useState<number | null>(null);
+  useEffect(() => {
+    const row = document.querySelector<HTMLElement>('#ui .ra-row');
+    if (!row) return setW(null);
+    const ro = new ResizeObserver(() => setW(row.offsetWidth));
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [!!r, replaying]);
   if (!r || replaying) return null;
   return (
-    <div class="raidbar">
+    <div class="raidbar" style={w ? { width: `${w}px`, boxSizing: 'border-box' } : undefined}>
       <div class="raid-stats">
+          {!practice && (r.spare.wood > 0 || r.spare.stone > 0) && (
+            <span class="ra-spare" title="Tap a hit wall to mend it">
+              {r.spare.wood > 0 && <span><img src={icon('wood')} alt="Wood" />{r.spare.wood}</span>}
+              {r.spare.stone > 0 && <span><img src={icon('stone')} alt="Stone" />{r.spare.stone}</span>}
+            </span>
+          )}
+
         <span>
           <b>{r.killed}</b> killed
         </span>
@@ -2602,7 +2614,7 @@ function WonFoot() {
   if (!mine) return null;
   return (
     <p class="bf-foot">
-      {mine && <span>{mine.of === 1 ? 'First to win tonight' : `${nth(mine.rank)} of ${mine.of.toLocaleString('en-US')}`}</span>}
+      {mine && <span>{mine.of === 1 ? 'First to win tonight' : `${nth(mine.rank)} of ${mine.of.toLocaleString('en-US')} winners tonight`}</span>}
     </p>
   );
 }

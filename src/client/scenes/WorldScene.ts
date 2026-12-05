@@ -796,7 +796,10 @@ export class WorldScene extends Phaser.Scene {
     if (!session.store.current.house) return this.askHouse();
     // Nothing on the lawn would do anything: say so once, and let a second press through.
     const now = performance.now();
-    if (session.mode === 'demo' && now > this.unpoweredOk && poweredTraps(session.day, session.store.current).size === 0) {
+    // (a trap on a lever that's off counts: they'll flip it on in the raid)
+    const c = session.store.current;
+    const leversOn = { ...c, parts: c.parts.map((p) => (p.type === 'latch' ? { ...p, config: { ...p.config, on: 1 } } : p)) };
+    if (session.mode === 'demo' && now > this.unpoweredOk && poweredTraps(session.day, leversOn).size === 0) {
       this.unpoweredOk = now + 10_000;
       toast('None of your traps have power yet. Press Fight again to go anyway');
       sfx.play('error');

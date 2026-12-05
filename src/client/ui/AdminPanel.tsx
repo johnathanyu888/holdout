@@ -31,15 +31,19 @@ function AdminLaunch() {
         const d = drag.current;
         if (!d) return;
         const p = fit(e.clientX - d.dx, e.clientY - d.dy);
-        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
+        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 10) return;
         d.moved = true;
         setAt(p);
       }}
       onPointerUp={() => {
-        const d = drag.current;
+        if (drag.current?.moved) local.save('admin-at', at);
+      }}
+      onPointerCancel={() => (drag.current = null)}
+      // (opened on the click, not on pointer up: a tap's click would land on the panel's backdrop and shut it)
+      onClick={() => {
+        const moved = drag.current?.moved;
         drag.current = null;
-        if (d?.moved) local.save('admin-at', at);
-        else session.adminOpen.set(true);
+        if (!moved) session.adminOpen.set(true);
       }}
     >
       Admin

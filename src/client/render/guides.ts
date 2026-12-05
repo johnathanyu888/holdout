@@ -17,7 +17,7 @@ import Phaser from 'phaser';
 import { GRID, TILE, key, tileOrigin, tileToWorld, type Tile } from '@shared/grid';
 import { covers } from '@shared/build/rocks';
 import { FIELD_INF, buildSchedule, hasPartDef, inletMax, partDef, powerMul, type PowerIn } from '@shared/sim';
-import { computeField, nextTile } from '@shared/sim/core/pathing';
+import { computeBashField, computeField, nextTile } from '@shared/sim/core/pathing';
 import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
 import type { DayConfig, SpawnSpec } from '@shared/types/day';
@@ -504,7 +504,7 @@ export class GuideLayer {
 
   /** The way in whose arrow is at this point (world px), if any. */
   gateAt(spawns: SpawnSpec, x: number, y: number): number {
-    return this.gatesFor(spawns).findIndex((g) => Math.hypot(g.x - x, g.y - y) < TILE * 0.75);
+    return this.gatesFor(spawns).findIndex((g) => this.gateArrows(g).some((p) => Math.hypot(p.x - x, p.y - y) < TILE * 0.6));
   }
 
   private drawGates(o: GuideInput, spawns: SpawnSpec): void {
@@ -524,40 +524,66 @@ export class GuideLayer {
     }
     const slide = Math.sin(o.time * 5) * 5;
     const pulse = 0.75 + Math.sin(o.time * 4) * 0.25;
+    const RED = 0xff2a1f;
     gates.forEach((g, i) => {
       const [dx, dy] = INWARD[g.side] as [number, number];
-      // the edge tiles they come out of glow red, strongest at the edge, gone by the middle of the tile
-      for (let t = g.lo; t <= g.hi; t++) {
-        const at = g.side === 0 || g.side === 2 ? { x: t, y: g.tile.y } : { x: g.tile.x, y: t };
-        const c = tileToWorld(at.x, at.y);
-        const ex = c.x - (dx * TILE) / 2;
-        const ey = c.y - (dy * TILE) / 2;
-        for (let b = 0; b < 4; b++) {
-          const d0 = (b * TILE) / 8;
-          const d1 = ((b + 1) * TILE) / 8;
-          const x0 = dx ? ex + dx * d0 : c.x - TILE / 2;
-          const y0 = dy ? ey + dy * d0 : c.y - TILE / 2;
-          const w = dx ? dx * (d1 - d0) : TILE;
-          const h = dy ? dy * (d1 - d0) : TILE;
-          this.under.fillStyle(0xff2a1f, (0.62 - b * 0.14) * pulse).fillRect(Math.min(x0, x0 + w), Math.min(y0, y0 + h), Math.abs(w), Math.abs(h));
+      // the edge tiles they come out of glow red: strongest at the edge, a smooth fade in to the tile's middle,
+      // and a fade at both ends of the stretch
+      const along = g.side === 0 || g.side === 2;
+      const tiles = this.gateTiles(g);
+      const first = tileToWorld(tiles[0]!.x, tiles[0]!.y);
+      const last = tileToWorld(tiles[tiles.length - 1]!.x, tiles[tiles.length - 1]!.y);
+      const a = 0.55 * pulse;
+      const depth = TILE * 0.6;
+      const span = [-0.5, 0, 1, 1.5] as const; // (fade in over half a tile, full along the stretch, fade out)
+      for (let k = 0; k < 3; k++) {
+        const u0 = span[k]!;
+        const u1 = span[k + 1]!;
+        const a0 = k === 0 ? 0 : a;
+        const a1 = k === 2 ? 0 : a;
+        // (u: 0 at the first tile's outer side, 1 at the last's)
+        const lo = along ? first.x - TILE / 2 + (last.x - first.x + TILE) * u0 : first.y - TILE / 2 + (last.y - first.y + TILE) * u0;
+        const hi = along ? first.x - TILE / 2 + (last.x - first.x + TILE) * u1 : first.y - TILE / 2 + (last.y - first.y + TILE) * u1;
+        const edge = along ? first.y - (dy * TILE) / 2 : first.x - (dx * TILE) / 2;
+        const inner = edge + (along ? dy : dx) * depth;
+        if (along) {
+          const [y0, y1] = edge < inner ? [edge, inner] : [inner, edge];
+          const top = edge < inner; // (the edge is the top side)
+          this.under.fillGradientStyle(RED, RED, RED, RED, top ? a0 : 0, top ? a1 : 0, top ? 0 : a0, top ? 0 : a1).fillRect(lo, y0, hi - lo, y1 - y0);
+        } else {
+          const [x0, x1] = edge < inner ? [edge, inner] : [inner, edge];
+          const left = edge < inner;
+          this.under.fillGradientStyle(RED, RED, RED, RED, left ? a0 : 0, left ? 0 : a0, left ? a1 : 0, left ? 0 : a1).fillRect(x0, lo, x1 - x0, hi - lo);
         }
       }
-      const x = g.x + dx * slide;
-      const y = g.y + dy * slide;
-      const s = 17;
-      // a red arrow pointing in, outlined, and how many come that way beside it
-      const tip = { x: x + dx * s, y: y + dy * s };
-      const l = { x: x - dx * s * 0.6 - dy * s, y: y - dy * s * 0.6 + dx * s };
-      const r = { x: x - dx * s * 0.6 + dy * s, y: y - dy * s * 0.6 - dx * s };
-      const lit = tapped?.i === i;
-      this.g.fillStyle(0x0d1116, 1).fillTriangle(tip.x + dx * 4, tip.y + dy * 4, l.x - dy * 4 - dx * 3, l.y + dx * 4 - dy * 3, r.x + dy * 4 - dx * 3, r.y - dx * 4 - dy * 3);
-      this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
-      // how many come this way: a small badge beside it
-      const bx = x - dx * 30;
-      const by = y - dy * 30;
-      this.g.fillStyle(0x0d1116, 1).fillCircle(bx, by, 15);
-      this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillCircle(bx, by, 12);
-      this.labelAt(bx, by + 1, String(g.n), 0xffffff, 16, false);
+      // a red arrow pointing in on every one of those tiles
+      const lit = tapped?.i === i || tapped?.i === -1;
+      for (const p of this.gateArrows(g)) {
+        const x = p.x + dx * slide;
+        const y = p.y + dy * slide;
+        const sz = 14;
+        const tip = { x: x + dx * sz, y: y + dy * sz };
+        const l = { x: x - dx * sz * 0.6 - dy * sz, y: y - dy * sz * 0.6 + dx * sz };
+        const r = { x: x - dx * sz * 0.6 + dy * sz, y: y - dy * sz * 0.6 - dx * sz };
+        this.g.fillStyle(0x0d1116, 1).fillTriangle(tip.x + dx * 4, tip.y + dy * 4, l.x - dy * 4 - dx * 3, l.y + dx * 4 - dy * 3, r.x + dy * 4 - dx * 3, r.y - dx * 4 - dy * 3);
+        this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
+      }
+    });
+  }
+
+  /** The edge tiles a way in covers. */
+  private gateTiles(g: Gate): Tile[] {
+    const out: Tile[] = [];
+    for (let t = g.lo; t <= g.hi; t++) out.push(g.side === 0 || g.side === 2 ? { x: t, y: g.tile.y } : { x: g.tile.x, y: t });
+    return out;
+  }
+
+  /** Where its arrows sit (world px): one off each of its tiles, just outside the lawn. */
+  private gateArrows(g: Gate): { x: number; y: number }[] {
+    const [dx, dy] = INWARD[g.side] as [number, number];
+    return this.gateTiles(g).map((t) => {
+      const w = tileToWorld(t.x, t.y);
+      return { x: w.x - dx * TILE * 0.95, y: w.y - dy * TILE * 0.95 };
     });
   }
 
@@ -595,9 +621,37 @@ export class GuideLayer {
     const starts: Tile[] = from ? [...from] : [];
     if (!from) for (let i = 1; i < GRID - 1; i += 3) starts.push({ x: i, y: 0 }, { x: i, y: GRID - 1 }, { x: 0, y: i }, { x: GRID - 1, y: i });
     const lines: { x: number; y: number }[][] = [];
+    // (walled off: the way they'll beat through, the cheapest walls to break, as the sim works it out)
+    let bash: Int32Array | null = null;
+    const bashFrom = (s: Tile) => {
+      if (!bash) {
+        bash = new Int32Array(GRID * GRID);
+        const wall = new Map(c.walls.map((w) => [key(w.x, w.y), w.material === 'stone' ? 300 : 120]));
+        computeBashField((k) => (wall.has(k) ? 20 + Math.floor((wall.get(k) as number) / 5) : (blocked[k] ?? 0) > 0 ? -1 : 0), house.x, house.y, bash);
+      }
+      const f = bash;
+      const pts = [tileToWorld(s.x, s.y)];
+      let x = s.x;
+      let y = s.y;
+      for (let i = 0; i < 80 && !(x === house.x && y === house.y); i++) {
+        let best: [number, number] | null = null;
+        let bd = f[key(x, y)] ?? FIELD_INF;
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
+          const d = f[key(nx, ny)] ?? FIELD_INF;
+          if (d < bd) [bd, best] = [d, [nx, ny]];
+        }
+        if (!best) break;
+        [x, y] = best;
+        pts.push(tileToWorld(x, y));
+      }
+      return pts;
+    };
     for (const s of starts) {
       if ((field[key(s.x, s.y)] ?? FIELD_INF) >= FIELD_INF || blocked[key(s.x, s.y)]) {
-        if (from) lines.push([]);
+        if (from) lines.push(bashFrom(s));
         continue;
       }
       const pts = [tileToWorld(s.x, s.y)];

@@ -300,7 +300,7 @@ export class ZombieLayer {
     if (def.blink) {
       const k = cd / def.blink.every;
       dial = [k, 0xb79bff];
-      this.under.fillStyle(0x8e6be0, (0.16 + 0.1 * k) * seen).fillEllipse(x, y + 4, 46 + 14 * k, 36 + 10 * k);
+      // (no purple haze while it charges: the smoke is only for an actual blink)
       if (k > 0.85) shake = 1.5;
     }
     if (def.dig) {
