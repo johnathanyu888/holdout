@@ -164,7 +164,32 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
       }
     };
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    // (always a true square: the biggest that fits what's left of the screen, again on every resize)
+    const card = el.closest<HTMLElement>('.card.boss');
+    const body = el.parentElement;
+    const fit = () => {
+      const wrap = card?.parentElement;
+      if (!card || !wrap || !body) return;
+      const ws = getComputedStyle(wrap);
+      const room = wrap.clientHeight - parseFloat(ws.paddingTop) - parseFloat(ws.paddingBottom);
+      const row = getComputedStyle(body).flexDirection === 'row';
+      const tall = room - (card.offsetHeight - (row ? body.offsetHeight : el.offsetHeight));
+      const wide = row ? body.clientWidth * 0.5 : body.clientWidth;
+      const s = Math.max(120, Math.floor(Math.min(wide, row ? room - (card.offsetHeight - body.offsetHeight) : tall)));
+      for (const [k, v] of [['width', `${s}px`], ['height', `${s}px`], ['max-width', '100%'], ['flex', 'none'], ['align-self', 'center']])
+        el.style.setProperty(k as string, v as string, 'important');
+    };
+    // (twice: the first pass may start from a field the card had squeezed)
+    const fitAll = () => (fit(), fit());
+    fitAll();
+    const ro = new ResizeObserver(fitAll);
+    if (card?.parentElement) ro.observe(card.parentElement);
+    window.addEventListener('resize', fitAll);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener('resize', fitAll);
+    };
   }, []);
   const tap = (e: PointerEvent) => {
     // (the square's drawn to fit the box, centred: object-fit contain)
