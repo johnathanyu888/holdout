@@ -271,16 +271,19 @@ function StarMeter() {
   const size = buildSize(session.store.current);
   const par = parSize(session.night, session.level);
   const stars = starsFor(session.night, 'won', size, session.level);
-  const cap = stars >= 2 ? par - 1 : twoStarSize(par);
+  // (the stars it's worth now, and the most parts it can have and keep them)
+  const cap = stars === 3 ? par - 1 : stars === 2 ? twoStarSize(par) : null;
+  const close = cap !== null && cap - size <= 2;
   return (
-    <div class="pill star-meter" title={`${size} parts: ${stars} star${stars === 1 ? '' : 's'} if it holds`}>
-      <span class="sm-bars" aria-hidden="true">
+    <div class={`pill star-meter s${stars} ${close ? 'close' : ''}`} title={`${size} parts: ${stars} star${stars === 1 ? '' : 's'} if it holds`}>
+      <span class="sm-stars" aria-hidden="true" key={stars}>
         {[0, 1, 2].map((i) => (
-          <i key={i} class={i < stars ? 'on' : ''} />
+          <i key={i} class={i < stars ? 'on' : ''}>★</i>
         ))}
       </span>
       <span class="sm-cap">
-        {stars >= 2 ? '★★★' : '★★'} <IconParts /> ≤ {cap}
+        <IconParts /> {size}
+        {cap !== null && <small> ≤ {cap}</small>}
       </span>
     </div>
   );
@@ -357,13 +360,13 @@ function TopBar() {
             <IconHome />
           </IconBtn>
         )}
-        <IconBtn title="Zoom out (-)" onClick={() => session.actions.zoomBy(0.8)}>
+        <IconBtn title="Zoom out (-)" class="zoom-btn" onClick={() => session.actions.zoomBy(0.8)}>
           <IconMinus />
         </IconBtn>
         <IconBtn title="Fit (F)" onClick={() => session.actions.fit()}>
           <IconFit />
         </IconBtn>
-        <IconBtn title="Zoom in (+)" onClick={() => session.actions.zoomBy(1.25)}>
+        <IconBtn title="Zoom in (+)" class="zoom-btn" onClick={() => session.actions.zoomBy(1.25)}>
           <IconPlus />
         </IconBtn>
       </div>
@@ -376,11 +379,12 @@ function IconBtn(p: {
   onClick: () => void;
   disabled?: boolean;
   active?: boolean;
+  class?: string;
   children: preact.ComponentChildren;
 }) {
   return (
     <button
-      class={`icon-btn ${p.active ? 'active' : ''}`}
+      class={`icon-btn ${p.active ? 'active' : ''} ${p.class ?? ''}`}
       title={p.title}
       aria-label={p.title}
       disabled={p.disabled}
@@ -1228,14 +1232,15 @@ function ReplayBars() {
   const on = useObs(session.replaying);
   if (!on) return null;
   return (
-    <div class="replay-btn" aria-live="polite">
+    <button class="replay" aria-label="Skip the replay" onClick={() => session.actions.skipReplay()}>
       <i class="bar top" />
       <i class="bar bottom" />
-      <div class="replay-label">
+      <div class="replay-label" aria-live="polite">
         <span class="rec" />
         Instant replay
+        <b>Tap to skip</b>
       </div>
-    </div>
+    </button>
   );
 }
 

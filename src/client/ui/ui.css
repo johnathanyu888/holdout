@@ -11837,9 +11837,6 @@ body {
 
 /* ---- the star meter, beside the build clock ------------------------------------------------------------- */
 #ui .star-meter { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 900; }
-#ui .sm-bars { display: inline-flex; gap: 3px; }
-#ui .sm-bars i { width: 16px; height: 7px; border-radius: 4px; background: #3a4250; transition: background 0.2s, box-shadow 0.2s; }
-#ui .sm-bars i.on { background: #ffd34d; box-shadow: 0 0 5px rgba(255, 211, 77, 0.6); }
 #ui .sm-cap { display: inline-flex; align-items: center; gap: 3px; color: #ffd34d; white-space: nowrap; }
 #ui .sm-cap svg { width: 14px; height: 14px; }
 
@@ -11912,15 +11909,7 @@ body {
   color: var(--stamp) !important;
   transform: rotate(-3deg);
 }
-#ui .sm-bars i { background: rgba(207, 226, 255, 0.25); }
-#ui .sm-bars i.on { background: var(--chalk); box-shadow: 0 0 5px rgba(244, 248, 255, 0.6); }
 #ui .sm-cap { color: var(--chalk); }
-/* (on a narrow screen the star meter hangs under the clock, so the top bar keeps its width) */
-@media (max-width: 640px) {
-  #ui .clock-group { position: relative; }
-  #ui .clock-group > .star-meter { position: absolute; top: calc(100% + 6px); left: 0; padding: 4px 9px; font-size: 12px; }
-  #ui .clock-group > .star-meter .sm-bars i { width: 11px; height: 6px; }
-}
 /* ---- the Parts button sits above the item bar, not in it --------------------------------------------------- */
 #ui .hotbar { position: relative; }
 #ui .hotbar > .tray-parts {
@@ -11933,7 +11922,10 @@ body {
 }
 #ui .tray.v2 .tray-tools { padding-top: 10px; }
 /* ---- the item bar hugs its slots, and the fight button matches its width ------------------------------------ */
-#ui .tray-wrap { width: fit-content; max-width: calc(100% - 20px); margin-inline: auto; }
+/* (the same gap from both edges on every screen, about three mouse buttons wide on a computer) */
+#ui .tray-wrap { left: 0; right: 0; width: auto; max-width: none; margin-inline: clamp(10px, 5vw, 60px); }
+#ui .tray.v2 .tray-main, #ui .tray.v2 .tray-strip { flex: 1 1 auto; min-width: 0; }
+#ui .tray.v2 .strip-group { margin-inline: auto; }
 #ui .tray.v2 { padding: 6px; }
 #ui .tray.v2 .tray-tools { padding: 6px; margin: 0 4px 0 0; }
 #ui .tray.v2 .strip-group { padding: 6px; }
@@ -11941,3 +11933,78 @@ body {
 #ui .tray-wrap .fight-dock { width: auto; }
 #ui .tray-wrap .fight-steps { width: 100%; }
 #ui .tray-wrap .fight-steps > .fight-saw { flex: 1 1 auto; width: auto; }
+
+/* (the breach replay: a tap anywhere skips it) */
+#ui button.replay { pointer-events: auto; cursor: pointer; border: 0; padding: 0; background: none; font: inherit; color: inherit; }
+
+/* ---- the top bar: one row, everything the same height and centred; the star meter hangs under the clock ---- */
+#ui .topbar { align-items: center; --hud-h: 44px; }
+#ui .topbar > .chip.night { flex: 0 1 auto; min-width: 0; height: var(--hud-h); box-sizing: border-box; justify-content: center; padding-top: 0; padding-bottom: 0; }
+#ui .topbar .chip-title, #ui .topbar .chip-eyebrow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ui .topbar .pill.clock { height: var(--hud-h); box-sizing: border-box; display: flex; align-items: center; }
+#ui .topbar .icon-btn { width: var(--hud-h); height: var(--hud-h); padding: 0; }
+#ui .topbar .btn-row { align-items: center; }
+#ui .topbar > .clock-group { align-items: center; }
+#ui .clock-group > .star-meter { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 4px 10px; gap: 7px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 920px) { #ui .topbar > .clock-group { position: relative; } }
+@media (max-width: 600px) {
+  #ui .topbar { --hud-h: 38px; }
+  #ui .topbar .icon-btn.zoom-btn { display: none; } /* (pinch to zoom on a phone) */
+}
+/* the star meter: the stars it's worth now, then parts used and the most it can have and keep them */
+#ui .sm-stars { display: inline-flex; gap: 1px; font-size: 15px; line-height: 1; animation: sm-drop 420ms ease-out; }
+#ui .sm-stars i { font-style: normal; color: rgba(207, 226, 255, 0.3); }
+#ui .sm-stars i.on { color: #ffd34d; text-shadow: 0 0 6px rgba(255, 211, 77, 0.55); }
+#ui .star-meter .sm-cap { color: var(--chalk); font-variant-numeric: tabular-nums; }
+#ui .star-meter .sm-cap small { font-size: inherit; color: var(--chalk-dim); }
+#ui .star-meter.close .sm-cap small { color: #ffb36b; }
+@keyframes sm-drop { 0% { transform: scale(1.35); } 100% { transform: none; } }
+#ui .admin-launch { touch-action: none; user-select: none; }
+/* ---- the detail cards in the field manual look too: the part card, the Parts page, the little popups ---------- */
+#ui .inspector,
+#ui .parts-sheet,
+#ui .card-hint,
+#ui .coach-say,
+#ui .toast,
+#ui .house-prompt,
+#ui .raidbar,
+#ui .raid-stats,
+#ui .sighting,
+#ui .time-warning,
+#ui .watch-head,
+#ui .tray-parts {
+  border-color: var(--bp-ink) !important;
+  background: var(--bp-grid), var(--bp) !important;
+  color: var(--chalk);
+}
+#ui .inspector,
+#ui .parts-sheet { box-shadow: 0 5px 0 var(--bp-ink), 0 12px 26px rgba(0, 0, 0, 0.45) !important; }
+#ui .insp-sub,
+#ui .insp-note,
+#ui .parts-foot p,
+#ui .parts-head span { color: var(--chalk-dim) !important; }
+/* the boxes inside them: the darker sheet, a chalk outline */
+#ui .insp-seg,
+#ui .insp-controls button,
+#ui .stat-tiles > *,
+#ui .parts-grid button,
+#ui .parts-foot,
+#ui .repair-btn,
+#ui .seg,
+#ui .seg-btn {
+  background: var(--bp-deep) !important;
+  border-color: rgba(207, 226, 255, 0.35) !important;
+  color: var(--chalk);
+}
+#ui .parts-grid button.on,
+#ui .seg-btn[aria-pressed='true'],
+#ui .insp-controls button.on { border-color: var(--chalk) !important; box-shadow: 0 0 0 2px var(--chalk); }
+#ui .parts-head,
+#ui .parts-foot { border-color: rgba(207, 226, 255, 0.45) !important; border-style: dashed !important; }
+/* (a phone: slightly smaller slots so the item bar stays one row) */
+@media (max-width: 420px) {
+  #ui .tray.v2 { padding: 4px; }
+  #ui .tray.v2 .tool { width: 46px; height: 46px; }
+  #ui .tray.v2 .strip-slots { gap: 4px; }
+  #ui .tray.v2 .strip-group, #ui .tray.v2 .tray-tools { padding: 4px; }
+}

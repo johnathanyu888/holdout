@@ -179,6 +179,8 @@ export class WorldScene extends Phaser.Scene {
         if (session.phase.value === 'build') {
           soundForEdit(prevC, c);
           this.surgeNewlyPowered(c);
+          const put = c.parts.filter((p) => p.type !== 'wire').length > prevC.parts.filter((p) => p.type !== 'wire').length || c.walls.length > prevC.walls.length;
+          if (put) this.showAllPaths();
         } else this.poweredBefore = new Set(this.entities.previewData?.loaded ?? []);
         prevC = c;
       }),
@@ -208,6 +210,10 @@ export class WorldScene extends Phaser.Scene {
     this.on(session.handMode.subscribe((h) => (this.router.handMode = h)));
     this.on(session.phase.subscribe(() => this.applyTool()));
     session.actions = {
+      skipReplay: () => {
+        const b = this.breach;
+        if (b?.stage === 'replay' && b.sim) b.endTick = b.sim.tick + 1;
+      },
       startBuild: () => this.startBuild(),
       startRaid: () => this.startRaid(),
       rotate: () => this.rotate(),
@@ -1401,6 +1407,11 @@ export class WorldScene extends Phaser.Scene {
   /** Tonight's wave, while building (for its arrows on the lawn's edges). */
   private gateSpawns() {
     return session.phase.value === 'build' && session.mode === 'demo' && !session.practice.value && !session.placingHouse.value ? session.day.spawns : null;
+  }
+
+  /** Just after a part or wall is put down: every way in shows its path for a moment. */
+  private showAllPaths(): void {
+    if (this.gateSpawns()) this.pathTap = { i: -1, at: this.time.now };
   }
 
   /** A tap on a way in's arrow shows the path from it. */

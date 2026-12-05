@@ -413,19 +413,24 @@ class Sound {
         break;
       }
       case 'wire':
-        this.tone(220 * p, 0.07, { wave: 'square', vol: 0.06 * v, lp: 1400 });
-        this.noise(0.04, { vol: 0.06 * v, type: 'highpass', freq: 4000 });
+        // a pencil line ruled on the plan: a short scratch that rises, and a faint copper tick
+        this.noise(0.09, { vol: 0.13 * v, type: 'bandpass', freq: 2600 * p, to: 4400 * p, q: 1.3, attack: 0.008 });
+        this.tone(660 * p, 0.04, { wave: 'triangle', vol: 0.04 * v, delay: 0.06 });
         break;
       case 'wall':
         this.tone(140 * p, 0.14, { wave: 'triangle', vol: 0.3 * v, to: 80 });
         this.noise(0.09, { vol: 0.16 * v, type: 'lowpass', freq: 900 });
         break;
       case 'erase':
-        this.tone(520 * p, 0.12, { wave: 'triangle', vol: 0.14 * v, to: 220 });
+        // an eraser rubbed out: three soft rubs on paper
+        [0, 0.06, 0.12].forEach((d, i) => this.noise(0.05, { vol: (0.13 - i * 0.03) * v, type: 'bandpass', freq: (1100 + i * 250) * p, q: 0.9, attack: 0.01, delay: d }));
         break;
       case 'error':
-        this.tone(150, 0.16, { wave: 'square', vol: 0.08 * v, lp: 700 });
-        this.tone(118, 0.18, { wave: 'square', vol: 0.07 * v, lp: 700, delay: 0.09 });
+        // a "no" stamp: two dull thuds on the desk
+        this.tone(120, 0.1, { wave: 'sine', vol: 0.3 * v, to: 60 });
+        this.noise(0.05, { vol: 0.14 * v, type: 'lowpass', freq: 900, attack: 0.002 });
+        this.tone(96, 0.12, { wave: 'sine', vol: 0.28 * v, to: 50, delay: 0.12 });
+        this.noise(0.05, { vol: 0.12 * v, type: 'lowpass', freq: 800, attack: 0.002, delay: 0.12 });
         break;
       case 'plate':
         this.tone(900 * p, 0.03, { wave: 'square', vol: 0.12 * v, lp: 3000 });
@@ -668,6 +673,9 @@ class Sound {
         this.noise(0.5, { vol: 0.14 * v, type: 'lowpass', freq: 600, delay: 0.9 });
         break;
       case 'win':
+        // the plan stamped "held", then the fanfare
+        this.tone(150, 0.12, { wave: 'sine', vol: 0.3 * v, to: 70 });
+        this.noise(0.07, { vol: 0.16 * v, type: 'lowpass', freq: 1400, attack: 0.002 });
         [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.5, { wave: 'triangle', vol: 0.16 * v, delay: i * 0.12 }));
         this.tone(1047, 1.0, { wave: 'sine', vol: 0.08 * v, delay: 0.5 });
         break;

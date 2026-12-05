@@ -84,6 +84,8 @@ export interface RaidStatus {
 export type RaidAim = 'lightning' | 'freeze' | 'overcharge' | null;
 
 export interface Actions {
+  /** Cuts the breach replay short. */
+  skipReplay(): void;
   startBuild(): void;
   startRaid(): void;
   /** Rotates the part about to be placed, or the selected placed part. */
@@ -543,6 +545,7 @@ function createSession() {
     beat: new Obs(0),
     result: new Obs<RaidResult | null>(null),
     actions: {
+      skipReplay: noop,
       startBuild: noop,
       startRaid: noop,
       rotate: noop,

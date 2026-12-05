@@ -89,6 +89,9 @@ export interface Gate {
   side: number;
   n: number;
   tile: Tile;
+  /** The stretch of edge they come out of (along it, in tiles). */
+  lo: number;
+  hi: number;
   x: number;
   y: number;
 }
@@ -476,7 +479,7 @@ export class GuideLayer {
     if (this.gates?.of === spawns) return this.gates.list;
     const along = (e: { x: number; y: number }) => (e.y === 0 || e.y === GRID - 1 ? e.x : e.y);
     const sideOf = (e: { x: number; y: number }) => (e.y === 0 ? 0 : e.x === GRID - 1 ? 1 : e.y === GRID - 1 ? 2 : 3);
-    const list: (Gate & { lo: number; hi: number; sum: number })[] = [];
+    const list: (Gate & { sum: number })[] = [];
     const entries = buildSchedule(spawns).map((e) => ({ side: sideOf(e), at: along(e) })).sort((a, b) => a.side - b.side || a.at - b.at);
     for (const e of entries) {
       const g = list[list.length - 1];
@@ -513,15 +516,32 @@ export class GuideLayer {
       if (!this.gatePaths || this.gatePaths.key !== sig) this.gatePaths = { key: sig, lines: this.routes(o.c, gates.map((g) => g.tile)) };
       const lines = this.gatePaths.lines;
       lines.forEach((line, i) => {
-        // (a tapped one shows strongly, fading out at the end; while placing, all of them faintly)
-        const tap = tapped?.i === i ? Math.min(1, (1 - tapped.k) * 4) : 0;
+        // (a tapped one shows strongly, fading out at the end (i -1: all of them, just after a part's put down); while placing, all of them faintly)
+        const tap = tapped && (tapped.i === i || tapped.i < 0) ? Math.min(1, (1 - tapped.k) * 4) * (tapped.i < 0 ? 0.8 : 1) : 0;
         const a = Math.max(tap, this.placingA * 0.6);
         if (a > 0.02) this.dashes(line, o.time, 0xff3b30, a, tap > 0 ? 5 : 4);
       });
     }
     const slide = Math.sin(o.time * 5) * 5;
+    const pulse = 0.75 + Math.sin(o.time * 4) * 0.25;
     gates.forEach((g, i) => {
       const [dx, dy] = INWARD[g.side] as [number, number];
+      // the edge tiles they come out of glow red, strongest at the edge, gone by the middle of the tile
+      for (let t = g.lo; t <= g.hi; t++) {
+        const at = g.side === 0 || g.side === 2 ? { x: t, y: g.tile.y } : { x: g.tile.x, y: t };
+        const c = tileToWorld(at.x, at.y);
+        const ex = c.x - (dx * TILE) / 2;
+        const ey = c.y - (dy * TILE) / 2;
+        for (let b = 0; b < 4; b++) {
+          const d0 = (b * TILE) / 8;
+          const d1 = ((b + 1) * TILE) / 8;
+          const x0 = dx ? ex + dx * d0 : c.x - TILE / 2;
+          const y0 = dy ? ey + dy * d0 : c.y - TILE / 2;
+          const w = dx ? dx * (d1 - d0) : TILE;
+          const h = dy ? dy * (d1 - d0) : TILE;
+          this.under.fillStyle(0xff2a1f, (0.62 - b * 0.14) * pulse).fillRect(Math.min(x0, x0 + w), Math.min(y0, y0 + h), Math.abs(w), Math.abs(h));
+        }
+      }
       const x = g.x + dx * slide;
       const y = g.y + dy * slide;
       const s = 17;
@@ -532,7 +552,12 @@ export class GuideLayer {
       const lit = tapped?.i === i;
       this.g.fillStyle(0x0d1116, 1).fillTriangle(tip.x + dx * 4, tip.y + dy * 4, l.x - dy * 4 - dx * 3, l.y + dx * 4 - dy * 3, r.x + dy * 4 - dx * 3, r.y - dx * 4 - dy * 3);
       this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
-      this.labelAt(x - dy * 26 - dx * 2, y + dx * 26 - dy * 2, String(g.n), 0xffffff, 15);
+      // how many come this way: a small badge beside it
+      const bx = x - dx * 30;
+      const by = y - dy * 30;
+      this.g.fillStyle(0x0d1116, 1).fillCircle(bx, by, 15);
+      this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillCircle(bx, by, 12);
+      this.labelAt(bx, by + 1, String(g.n), 0xffffff, 16, false);
     });
   }
 

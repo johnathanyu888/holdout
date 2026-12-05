@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { AdminAction } from '@shared/admin';
 import { emptyContraption } from '@shared/types/build';
@@ -13,6 +13,40 @@ import { BossFieldEditor } from './Boss';
 import { ProgressEditor } from './ProgressEditor';
 
 /** The server grants this panel only to u/sacred_fight. Mock mode enables local QA. */
+/** The Admin button: drag it anywhere (it stays there); a tap opens the panel. */
+function AdminLaunch() {
+  const [at, setAt] = useState(() => local.load<{ x: number; y: number }>('admin-at'));
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const fit = (x: number, y: number) => ({ x: Math.max(0, Math.min(innerWidth - 70, x)), y: Math.max(0, Math.min(innerHeight - 36, y)) });
+  return (
+    <button
+      class="admin-launch"
+      style={at ? { left: `${fit(at.x, at.y).x}px`, top: `${fit(at.x, at.y).y}px`, right: 'auto' } : undefined}
+      onPointerDown={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const p = fit(e.clientX - d.dx, e.clientY - d.dy);
+        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
+        d.moved = true;
+        setAt(p);
+      }}
+      onPointerUp={() => {
+        const d = drag.current;
+        drag.current = null;
+        if (d?.moved) local.save('admin-at', at);
+        else session.adminOpen.set(true);
+      }}
+    >
+      Admin
+    </button>
+  );
+}
+
 export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }) {
   const open = useObs(session.adminOpen);
   const phase = useObs(session.phase);
@@ -121,7 +155,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
   const canSkip = !session.watching.value && !practice?.startsWith('score-') &&
     (phase === 'raid' && !!raid || (build || practice === 'fight') && !!session.store.current.house);
   return <>
-    <button class="admin-launch" onClick={() => session.adminOpen.set(true)}>Admin</button>
+    <AdminLaunch />
     {open && <div class="modal-wrap admin-wrap" onClick={e => e.target === e.currentTarget && close()}>
       <section class="card admin-panel" role="dialog" aria-modal="true" aria-label="Testing controls" aria-busy={busy}>
         <header><div><small>u/{session.init?.userName}</small><h1>Testing</h1></div><button aria-label="Close testing controls" disabled={busy} onClick={close}><IconClose /></button></header>
