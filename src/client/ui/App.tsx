@@ -34,14 +34,14 @@ import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { RUN_VERSION, type Run, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
 import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
-import { CRATES, MAX_LEVEL, PART_ORDER, draftAt, foundAt, foundOf, lockedFrom } from '@shared/unlocks';
+import { ASKS, CRATES, MAX_LEVEL, PART_ORDER, draftAt, foundAt, foundOf, lockedFrom } from '@shared/unlocks';
 import type { Board, SavedRun, WatchItem, WatchList } from '@shared/types/api';
 import { buildSize, generateDefence } from '@shared/build/generate';
 import { demoDay } from '@shared/demo/demoDay';
 import { BALL_CHAINS, ballChain } from '@shared/sim/parts/wrecking_ball';
 import { sfx } from '../core/audio';
 import { duskAt } from '../render/nightLight';
-import type { DraftOffer, Pick } from '@shared/build/draft';
+import type { Draft, DraftOffer, Pick } from '@shared/build/draft';
 import {
   IconErase,
   IconFit,
@@ -263,6 +263,29 @@ function fmtClock(sec: number): string {
 
 // ---- top bar --------------------------------------------------------------------
 
+/**
+ * While building: the stars the build would get if it holds, as three bars (the third goes out the
+ * moment it's too big), and how many parts the next star allows.
+ */
+function StarMeter() {
+  const size = buildSize(session.store.current);
+  const par = parSize(session.night, session.level);
+  const stars = starsFor(session.night, 'won', size, session.level);
+  const cap = stars >= 2 ? par - 1 : twoStarSize(par);
+  return (
+    <div class="pill star-meter" title={`${size} parts: ${stars} star${stars === 1 ? '' : 's'} if it holds`}>
+      <span class="sm-bars" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <i key={i} class={i < stars ? 'on' : ''} />
+        ))}
+      </span>
+      <span class="sm-cap">
+        {stars >= 2 ? '★★★' : '★★'} <IconParts /> ≤ {cap}
+      </span>
+    </div>
+  );
+}
+
 function TopBar() {
   const phase = useObs(session.phase);
   const left = useObs(session.clock.left);
@@ -285,6 +308,7 @@ function TopBar() {
           <span class="pill-label">BUILD</span>
           {fmtClock(left)}
         </div>
+        {!target && !session.isVeteran && <StarMeter />}
       </div>
     );
   else if (phase === 'raid' && raid && !practiceOn)
@@ -450,21 +474,26 @@ function speedWord(v: number): string {
 
 /**
  * The briefing, one thing at a time:
- *   1. picks: the draft, two cards at a time (nothing else on the card)
- *   2. kit: everything you ended up with, dealt in
- *   3. zombie: tonight's zombie (rank, stats, ability), then Start building
+ *   first nights: kit (what they've got, picked for them), then the wave, then building
+ *   later: the wave, then what to bring (Loadout), then building
  * Each step replaces the last, so there's only ever one thing to read.
  */
 function Briefing() {
   const picks = useObs(session.draftPicks);
   const draft = session.baseDay.draft && draftAt(session.baseDay.draft, session.level, picks, session.got, session.unlocked);
   const drafting = !!draft && session.mode === 'demo' && picks.length < draft.rounds.length;
-  const [step, setStep] = useState<'kit' | 'zombie'>('kit');
-  const stage = drafting ? 'picks' : step;
+  // The first nights have nothing to choose (the kit's picked for them); after that they choose
+  // what to bring, once they've seen the wave.
+  const choosing = drafting && (session.me.value?.wins ?? 0) >= LOADOUT_FROM_WINS;
+  useEffect(() => {
+    if (drafting && !choosing && draft) session.draftPicks.set(draft.rounds.map(() => 0));
+  }, [drafting, choosing]);
+  const [step, setStep] = useState<'kit' | 'zombie' | 'loadout'>(choosing ? 'zombie' : 'kit');
+  const stage = step;
   // The countdown only runs on the last step.
   const [left, setLeft] = useState(BRIEFING_SECONDS);
   useEffect(() => {
-    if (stage !== 'zombie') return;
+    if (stage !== 'zombie' && stage !== 'loadout') return;
     setLeft(BRIEFING_SECONDS);
     const t = setInterval(() => !session.picking.value && setLeft((n) => n - 1), 1000);
     return () => clearInterval(t);
@@ -476,8 +505,13 @@ function Briefing() {
     setLeaving(true);
     setTimeout(() => session.actions.startBuild(), 380);
   };
+  // after the wave: what to bring (once there's a choice), or straight to building
+  const next = () => (choosing ? setStep('loadout') : go());
+  const loadoutGo = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (left <= 0 && stage === 'zombie') go();
+    if (left > 0) return;
+    if (stage === 'zombie') next();
+    else if (stage === 'loadout') loadoutGo.current?.();
   }, [left]);
   const { day } = session;
   const z = day.spawns.zombies.reduce((n, g) => n + g.count, 0);
@@ -508,16 +542,14 @@ function Briefing() {
     <div class={`modal-wrap ${leaving ? 'leaving' : ''}`}>
       <div class={`card briefing place-${day.scene ?? 'meadow'} stage-${stage} ${leaving ? 'leaving' : ''}`}>
         <div class="brief-stage" key={stage}>
-          {stage === 'picks' && draft && (
-            <>
-              <DraftRound
-                round={picks.length}
-                total={draft.rounds.length}
-                ask={draft.asks?.[picks.length] ?? ''}
-                offers={draft.rounds[picks.length] as readonly DraftOffer[]}
-                onPick={(p) => session.draftPicks.set([...picks, p])}
-              />
-            </>
+          {stage === 'loadout' && session.baseDay.draft && (
+            <Loadout
+              onGo={(sel) => {
+                session.draftPicks.set(sel);
+                go();
+              }}
+              goRef={loadoutGo}
+            />
           )}
 
           {stage === 'kit' && (
@@ -589,14 +621,14 @@ function Briefing() {
                   </div>
                 ))}
               </div>
-              <button class="big-btn" onClick={go}>
-                Start building
+              <button class="big-btn" onClick={next}>
+                {choosing ? 'Next' : 'Start building'}
               </button>
               <div class="brief-auto">
                 <div class="brief-bar">
                   <i style={{ width: `${(Math.max(0, left) / BRIEFING_SECONDS) * 100}%` }} />
                 </div>
-                <span>Starts on its own in {Math.max(0, left)}s</span>
+                <span>{choosing ? 'Moves on' : 'Starts'} on its own in {Math.max(0, left)}s</span>
               </div>
             </>
           )}
@@ -604,7 +636,7 @@ function Briefing() {
       </div>
       {!leaving && (
         <div class="brief-side">
-          {stage === 'picks' && <PlayedNote />}
+          {stage === 'kit' && <PlayedNote />}
         <div class="brief-links">
           <LastNight />
           {session.mode === 'demo' && (
@@ -649,81 +681,50 @@ const ZOMBIE_LINE: Record<string, string> = {
   colossus: 'It stops for nothing',
 };
 
+/** From this many nights won, they choose what to bring (before that, it's picked for them). */
+const LOADOUT_FROM_WINS = 3;
+
 /**
- * One pick: two cards, left or right. The cards deal in from their sides; a tap
- * pops the chosen card and drops it away while the other fades, and the next
- * pair deals straight in.
+ * What to bring into the night: every part they can take tonight, one row each for power, a
+ * trap and a backup (no labels: the rows say it). One in each row is lit; tapping another
+ * lights it instead. How many of each comes with the night, not the player.
  */
-/** A round of the draft: the choices as tabs, and the one that's up at work on a lawn, with what it does. */
-function DraftRound(p: { round: number; total: number; ask: string; offers: readonly DraftOffer[]; onPick(pick: Pick): void }) {
-  const [at, setAt] = useState(0);
-  const [taken, setTaken] = useState(-1);
-  const [auto, setAuto] = useState(false);
-  useEffect(() => {
-    sfx.play('deal');
-    setAt(0);
-  }, [p.round]);
-  const on = Math.min(at, p.offers.length - 1);
-  const offer = p.offers[on] as DraftOffer;
-  const type = offer.type ?? '';
-  const walls = type === 'walls';
-  const take = (pick: number) => {
-    if (taken === p.round) return;
-    sfx.play('pick');
-    setTaken(p.round);
-    setTimeout(() => p.onPick(pick), 200);
-  };
-  // "Pick for me": the rest of it's picked, a card at random each round
-  useEffect(() => {
-    if (!auto) return;
-    const t = setTimeout(() => take(Math.floor(Math.random() * p.offers.length)), 380);
-    return () => clearTimeout(t);
-  }, [auto, p.round]);
+function Loadout(p: { onGo(sel: Pick[]): void; goRef: { current: (() => void) | null } }) {
+  const base = session.baseDay.draft as Draft;
+  const [sel, setSel] = useState<Pick[]>([0, 0, 0]);
+  const d = draftAt(base, session.level, sel, session.got, session.unlocked);
+  const rows = d.rounds;
   const name = (o: DraftOffer) => (o.type === 'walls' ? 'Walls' : (SHORT[o.type ?? ''] ?? partLabel(o.type ?? '')));
+  const count = (o: DraftOffer) => (o.type === 'walls' ? '' : `×${o.parts?.[o.type ?? ''] ?? ''}`);
+  const tap = (r: number, k: number) => {
+    sfx.play('pick', { vol: 0.6 });
+    const want = [...sel];
+    want[r] = k;
+    if (r === 1) {
+      // (the backups change with the trap taken: keep the same one if it's still there)
+      const was = rows[2]?.[sel[2] ?? 0]?.type;
+      const now = draftAt(base, session.level, [want[0] ?? 0, k], session.got, session.unlocked).rounds[2] ?? [];
+      want[2] = Math.max(0, now.findIndex((o) => o.type === was));
+    }
+    setSel(want);
+  };
+  p.goRef.current = () => p.onGo(sel);
   return (
-    <div class={`draft2 ${taken === p.round ? 'taken' : ''}`}>
-      <div class="d2-steps" aria-hidden="true">
-        {Array.from({ length: p.total }, (_, k) => (
-          <i key={k} class={k < p.round ? 'done' : k === p.round ? 'now' : ''} />
-        ))}
-      </div>
-      <h1 key={p.round}>{p.ask}</h1>
-      <div class={`d2-tabs ${p.offers.length < 2 ? 'one' : ''}`} role="tablist" key={`t${p.round}`}>
-        {p.offers.map((o, k) => (
-          <button
-            key={o.type}
-            role="tab"
-            aria-selected={k === on}
-            class={k === on ? 'on' : ''}
-            onClick={() => {
-              setAt(k);
-              sfx.play('pick', { vol: 0.5 });
-            }}
-          >
-            {o.type === 'walls' ? <img src={icon('wall_stone_ew_a')} alt="" /> : <img src={icon(o.type ?? '')} alt="" />}
-            <span>{name(o)}</span>
-          </button>
-        ))}
-      </div>
-      <div class="d2-show" key={`${p.round}:${type}`}>
-        {walls ? (
-          <span class="offer-walls" aria-hidden="true">
-            <img src={icon('wall_wood_ew_a')} alt="" />
-            <img src={icon('wall_stone_ew_a')} alt="" />
-          </span>
-        ) : (
-          <PartLive type={type} />
-        )}
-        <div class="d2-words">
-          <b>{name(offer)}</b>
-          <p>{walls ? 'Blocks zombies.' : PART_INFO[type]}</p>
+    <div class="loadout">
+      <h1 class="stage-title">Take into the night</h1>
+      {rows.map((offers, r) => (
+        <div class="lo-row" key={r} role="radiogroup" aria-label={ASKS[r] ?? ''}>
+          {offers.map((o, k) => (
+            <button key={`${o.type}${k}`} role="radio" aria-checked={sel[r] === k} class={`lo-part ${sel[r] === k ? 'on' : ''}`} onClick={() => tap(r, k)}>
+              <img src={icon(o.type === 'walls' ? 'wall_stone_ew_a' : (o.type ?? ''))} alt="" />
+              <span>{name(o)}</span>
+              {count(o) && <b>{count(o)}</b>}
+            </button>
+          ))}
         </div>
-      </div>
-      <button class="big-btn" disabled={taken === p.round || auto} onClick={() => take(on)}>
-        Take it
-      </button>
-      <button class="draft-auto" onClick={() => setAuto(true)} disabled={auto}>
-        {auto ? 'Picking for you...' : 'Pick for me'}
+      ))}
+      <button class="big-btn" onClick={() => p.onGo(sel)}>
+        Start building
       </button>
     </div>
   );
@@ -897,13 +898,13 @@ function Tray() {
 
           </div>
         )}
+        {session.mode === 'demo' && !guided && (
+          <button class={`tray-parts ${partsNudge() ? 'parts-nudge' : ''}`} onClick={openParts}>
+            <IconParts />
+            Parts
+          </button>
+        )}
         <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
-          {session.mode === 'demo' && !guided && (
-            <button class={`tray-parts ${partsNudge() ? 'parts-nudge' : ''}`} onClick={openParts}>
-              <IconParts />
-              Parts
-            </button>
-          )}
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
             <div class="tray-strip" ref={stripRef} onWheel={onStripWheel}>
@@ -2163,6 +2164,12 @@ function RaidActions() {
     <div class="raid-actions">
       {aim && !practice && <div class="aim-hint">{HINT[aim]}</div>}
       <div class="ra-row">
+        {!practice && (r.spare.wood > 0 || r.spare.stone > 0) && (
+          <span class="ra-spare" title="Tap a hit wall to mend it">
+            {r.spare.wood > 0 && <span><img src={icon('wood')} alt="Wood" />{r.spare.wood}</span>}
+            {r.spare.stone > 0 && <span><img src={icon('stone')} alt="Stone" />{r.spare.stone}</span>}
+          </span>
+        )}
         <button data-ability="lightning" class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
           <span class="ra-ico">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 13 H11 L9 22 L19 9 H13 Z" fill="currentColor" /></svg>

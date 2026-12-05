@@ -217,6 +217,8 @@ export class EntityLayer {
   private sparks: { x: number; y: number; until: number; seed: number }[] = [];
   /** Cracks drawn over parts as they wear out (raid only), by part id. */
   private readonly cracks = new Map<number, Phaser.GameObjects.Graphics>();
+  /** Cracks on walls that have been hit, and the outline of ones knocked down that could be mended. */
+  private wallCracks: Phaser.GameObjects.Graphics | null = null;
   /** Blinking delays in the build preview, and a scratch tick layer to combine them into. */
   private blinkers: ReturnType<typeof blinkerFloods> = [];
   private readonly livePowerT = new Uint8Array(TILE_COUNT);
@@ -428,6 +430,33 @@ export class EntityLayer {
     for (const w of standing) this.walls.get(key(w.x, w.y))?.setFrame(wallSprite(w.material, maskOf(w.x, w.y, has), w.x, w.y));
   }
 
+  /** In the raid: cracks across each wall that's been hit (more, the more it's lost), and a dashed outline where one was knocked down and a spare could put it back. */
+  private drawWallCracks(sim: SimState | null, time: number): void {
+    const g = (this.wallCracks ??= this.scene.add.graphics().setDepth(DEPTH.walls + 900));
+    g.clear();
+    if (!sim || !this.c) return;
+    for (const w of this.c.walls) {
+      const k = key(w.x, w.y);
+      const hp = sim.wallHp[k] ?? 0;
+      const at = tileToWorld(w.x, w.y);
+      if (hp <= 0) {
+        if (sim.spare[w.material] <= 0) continue;
+        const a = 0.35 + 0.25 * Math.sin(time * 4);
+        g.lineStyle(2.5, 0xffffff, a);
+        const h = TILE * 0.38;
+        for (const [x1, y1, x2, y2] of [[-h, -h, h, -h], [h, -h, h, h], [h, h, -h, h], [-h, h, -h, -h]] as const)
+          for (let d = 0; d < 1; d += 0.25) g.lineBetween(at.x + x1 + (x2 - x1) * d, at.y + y1 + (y2 - y1) * d, at.x + x1 + (x2 - x1) * (d + 0.14), at.y + y1 + (y2 - y1) * (d + 0.14));
+        continue;
+      }
+      const n = Math.min(5, Math.ceil((1 - hp / WALL_HP[w.material]) * 6) - 1);
+      for (let i = 0; i < n; i++) {
+        const [x, y, mx, my, ex, ey] = wearCrack(i, k, TILE * 0.36);
+        g.lineStyle(2.4, 0x1a1210, 0.9).lineBetween(at.x + x, at.y + y, at.x + mx, at.y + my);
+        g.lineBetween(at.x + mx, at.y + my, at.x + ex, at.y + ey);
+      }
+    }
+  }
+
   /** Creates / removes rock sprites to match the day's rocks (cleared ones go). */
   private syncRocks(): void {
     const want = new Set<number>();
@@ -624,6 +653,7 @@ export class EntityLayer {
         s.setVisible(true).setTint(lerpColour(0xffffff, 0x5a4636, lost * 0.85));
       }
     }
+    this.drawWallCracks(sim, time);
     for (const st of this.stubs.values()) wireLook(st.sprite, st.from);
     this.updateBroken(time);
     this.drawCurrent(time, powerC, powerT);

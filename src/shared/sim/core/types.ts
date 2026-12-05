@@ -124,6 +124,10 @@ export interface SimState {
   /** The bash-through field (walls passable at a cost), for zombies with no open route. */
   bashField: Int32Array;
   wallMat: (WallMaterial | null)[];
+  /** What each wall was built of (kept once it's knocked down, so it can be mended). */
+  wallWas: (WallMaterial | null)[];
+  /** Wood and stone left over from building: each mends one wall of its kind in the raid. */
+  spare: { wood: number; stone: number };
   /** Latest flood: strength per tile, per layer (inlet and sensor power combined). */
   powerC: Uint8Array;
   powerT: Uint8Array;
@@ -166,7 +170,7 @@ export interface SimState {
 }
 
 /** Something the player does during the raid, applied by the sim on its next step. */
-export type RaidCommand = { kind: 'lightning' | 'freeze'; x: number; y: number } | { kind: 'overcharge'; partId: number };
+export type RaidCommand = { kind: 'lightning' | 'freeze'; x: number; y: number } | { kind: 'overcharge'; partId: number } | { kind: 'mend'; x: number; y: number };
 
 /** Spells and Overcharge: the numbers. */
 export const SPELLS = {

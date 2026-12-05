@@ -1,3 +1,4 @@
+import type { WallMaterial } from '../../types/build';
 // Events the sim emits each step. The renderer turns them into effects; the
 // result/replay screens read them too. Add a variant by appending one line.
 
@@ -9,6 +10,7 @@ export type SimEvent =
   | { type: 'zap'; partId: number; x: number; y: number; to: { x: number; y: number }[] }
   | { type: 'worn'; partId: number }
   | { type: 'wallBroken'; x: number; y: number }
+  | { type: 'wallMended'; x: number; y: number; material: WallMaterial }
   /** live: the wire was carrying power when it snapped (a working circuit just broke). */
   | { type: 'wireBroken'; x: number; y: number; live: boolean }
   | { type: 'push'; id: number; partId: number; fromX: number; fromY: number; x: number; y: number }

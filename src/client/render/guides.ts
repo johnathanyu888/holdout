@@ -16,11 +16,11 @@
 import Phaser from 'phaser';
 import { GRID, TILE, key, tileOrigin, tileToWorld, type Tile } from '@shared/grid';
 import { covers } from '@shared/build/rocks';
-import { FIELD_INF, hasPartDef, inletMax, partDef, powerMul, type PowerIn } from '@shared/sim';
+import { FIELD_INF, buildSchedule, hasPartDef, inletMax, partDef, powerMul, type PowerIn } from '@shared/sim';
 import { computeField, nextTile } from '@shared/sim/core/pathing';
 import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
-import type { DayConfig } from '@shared/types/day';
+import type { DayConfig, SpawnSpec } from '@shared/types/day';
 import { DEPTH } from './layers';
 import { LinkLayer } from './links';
 import { drawReach, reachColour, reaches } from './reach';
@@ -65,6 +65,12 @@ export interface GuideInput {
   hover: Tile | null;
   rot: number;
   showPaths: boolean;
+  /** Tonight's wave (its arrows on the lawn's edges), or null for none. */
+  spawns?: SpawnSpec | null;
+  /** One way in's path, tapped (its index, and how far through showing it, 0 to 1). */
+  pathFor?: { i: number; k: number } | null;
+  /** Something's being placed: every path shows, faintly. */
+  placing?: boolean;
   /** The house is being placed. */
   housing?: boolean;
   /** A trap is placed but nothing powers it: point at the inlet, where the wire should start. */
@@ -78,6 +84,17 @@ export interface GuideInput {
   funnelRun?: Tile[] | null;
 }
 
+/** Where a group comes in: its side (0 north, 1 east, 2 south, 3 west), how many, its edge tile, and its arrow (world px). */
+export interface Gate {
+  side: number;
+  n: number;
+  tile: Tile;
+  x: number;
+  y: number;
+}
+/** Which way is into the lawn, from each side. */
+const INWARD = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const;
+
 export class GuideLayer {
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly under: Phaser.GameObjects.Graphics;
@@ -88,6 +105,11 @@ export class GuideLayer {
   private readonly links: LinkLayer;
   private readonly bulbs: Phaser.GameObjects.Image[];
   private paths: { key: string; lines: { x: number; y: number }[][] } | null = null;
+  /** Where tonight's zombies come in (for the spawns they were worked out from), and the paths from each. */
+  private gates: { of: SpawnSpec; list: Gate[] } | null = null;
+  private gatePaths: { key: string; lines: { x: number; y: number }[][] } | null = null;
+  /** How much the paths show while placing (eases in and out). */
+  private placingA = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -116,6 +138,7 @@ export class GuideLayer {
     this.used = 0;
     if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
+    if (o.building && o.spawns) this.drawGates(o, o.spawns);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
     if (o.funnelRun?.length && o.coachTile) {
       for (const tile of o.funnelRun) {
@@ -446,7 +469,95 @@ export class GuideLayer {
     }
   }
 
-  private routes(c: Contraption): { x: number; y: number }[][] {
+  // ---- where they come in: arrows on the edges, and the way they'll walk ------------------
+
+  /** The ways in tonight: each stretch of edge a group comes out of (groups close together are one). */
+  gatesFor(spawns: SpawnSpec): Gate[] {
+    if (this.gates?.of === spawns) return this.gates.list;
+    const along = (e: { x: number; y: number }) => (e.y === 0 || e.y === GRID - 1 ? e.x : e.y);
+    const sideOf = (e: { x: number; y: number }) => (e.y === 0 ? 0 : e.x === GRID - 1 ? 1 : e.y === GRID - 1 ? 2 : 3);
+    const list: (Gate & { lo: number; hi: number; sum: number })[] = [];
+    const entries = buildSchedule(spawns).map((e) => ({ side: sideOf(e), at: along(e) })).sort((a, b) => a.side - b.side || a.at - b.at);
+    for (const e of entries) {
+      const g = list[list.length - 1];
+      if (g && g.side === e.side && e.at - g.hi <= 3) {
+        g.hi = e.at;
+        g.n++;
+        g.sum += e.at;
+      } else list.push({ side: e.side, n: 1, lo: e.at, hi: e.at, sum: e.at, tile: { x: 0, y: 0 }, x: 0, y: 0 });
+    }
+    const last = GRID - 1;
+    for (const g of list) {
+      const a = Math.round(g.sum / g.n);
+      g.tile = g.side === 0 ? { x: a, y: 0 } : g.side === 1 ? { x: last, y: a } : g.side === 2 ? { x: a, y: last } : { x: 0, y: a };
+      const w = tileToWorld(g.tile.x, g.tile.y);
+      const [dx, dy] = INWARD[g.side] as [number, number];
+      g.x = w.x - dx * TILE * 0.95;
+      g.y = w.y - dy * TILE * 0.95;
+    }
+    this.gates = { of: spawns, list };
+    return list;
+  }
+
+  /** The way in whose arrow is at this point (world px), if any. */
+  gateAt(spawns: SpawnSpec, x: number, y: number): number {
+    return this.gatesFor(spawns).findIndex((g) => Math.hypot(g.x - x, g.y - y) < TILE * 0.75);
+  }
+
+  private drawGates(o: GuideInput, spawns: SpawnSpec): void {
+    const gates = this.gatesFor(spawns);
+    this.placingA += ((o.placing ? 1 : 0) - this.placingA) * 0.12;
+    const tapped = o.pathFor && o.pathFor.k < 1 ? o.pathFor : null;
+    if ((this.placingA > 0.02 || tapped) && o.c.house) {
+      const sig = `${this.blockSig(o.c)}|${gates.length}`;
+      if (!this.gatePaths || this.gatePaths.key !== sig) this.gatePaths = { key: sig, lines: this.routes(o.c, gates.map((g) => g.tile)) };
+      const lines = this.gatePaths.lines;
+      lines.forEach((line, i) => {
+        // (a tapped one shows strongly, fading out at the end; while placing, all of them faintly)
+        const tap = tapped?.i === i ? Math.min(1, (1 - tapped.k) * 4) : 0;
+        const a = Math.max(tap, this.placingA * 0.6);
+        if (a > 0.02) this.dashes(line, o.time, 0xff3b30, a, tap > 0 ? 5 : 4);
+      });
+    }
+    const slide = Math.sin(o.time * 5) * 5;
+    gates.forEach((g, i) => {
+      const [dx, dy] = INWARD[g.side] as [number, number];
+      const x = g.x + dx * slide;
+      const y = g.y + dy * slide;
+      const s = 17;
+      // a red arrow pointing in, outlined, and how many come that way beside it
+      const tip = { x: x + dx * s, y: y + dy * s };
+      const l = { x: x - dx * s * 0.6 - dy * s, y: y - dy * s * 0.6 + dx * s };
+      const r = { x: x - dx * s * 0.6 + dy * s, y: y - dy * s * 0.6 - dx * s };
+      const lit = tapped?.i === i;
+      this.g.fillStyle(0x0d1116, 1).fillTriangle(tip.x + dx * 4, tip.y + dy * 4, l.x - dy * 4 - dx * 3, l.y + dx * 4 - dy * 3, r.x + dy * 4 - dx * 3, r.y - dx * 4 - dy * 3);
+      this.g.fillStyle(lit ? 0xff7a6a : 0xff3b30, 1).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
+      this.labelAt(x - dy * 26 - dx * 2, y + dx * 26 - dy * 2, String(g.n), 0xffffff, 15);
+    });
+  }
+
+  /** What zombies walk round (for knowing when the paths need working out again). */
+  private blockSig(c: Contraption): string {
+    const solids = c.parts.filter((p) => hasPartDef(p.type) && partDef(p.type).solid).map((p) => `${p.x},${p.y}`);
+    return `${c.house?.x},${c.house?.y}|${c.walls.map((w) => `${w.x},${w.y}`).join(';')}|${solids.join(';')}`;
+  }
+
+  /** A path as marching dashes. */
+  private dashes(line: readonly { x: number; y: number }[], time: number, col: number, a: number, w: number): void {
+    const dash = (time * 40) % 24;
+    for (let i = 0; i < line.length - 1; i++) {
+      const p = line[i] as { x: number; y: number };
+      const q = line[i + 1] as { x: number; y: number };
+      const len = Math.hypot(q.x - p.x, q.y - p.y);
+      for (let d = -dash; d < len; d += 24) {
+        const t0 = Math.max(0, d) / len;
+        const t1 = Math.min(len, d + 12) / len;
+        if (t1 > t0) this.under.lineStyle(w, col, a).lineBetween(p.x + (q.x - p.x) * t0, p.y + (q.y - p.y) * t0, p.x + (q.x - p.x) * t1, p.y + (q.y - p.y) * t1);
+      }
+    }
+  }
+
+  private routes(c: Contraption, from?: readonly Tile[]): { x: number; y: number }[][] {
     const house = c.house;
     if (!house) return [];
     const blocked = new Int16Array(GRID * GRID);
@@ -456,11 +567,14 @@ export class GuideLayer {
     for (const f of this.day.fixtures ?? []) if (f.broken || (hasPartDef(f.type) && partDef(f.type).solid)) blocked[key(f.x, f.y)] = ROCK_HP;
     const field = new Int32Array(GRID * GRID);
     computeField(blocked, house.x, house.y, field);
-    const starts: Tile[] = [];
-    for (let i = 1; i < GRID - 1; i += 3) starts.push({ x: i, y: 0 }, { x: i, y: GRID - 1 }, { x: 0, y: i }, { x: GRID - 1, y: i });
+    const starts: Tile[] = from ? [...from] : [];
+    if (!from) for (let i = 1; i < GRID - 1; i += 3) starts.push({ x: i, y: 0 }, { x: i, y: GRID - 1 }, { x: 0, y: i }, { x: GRID - 1, y: i });
     const lines: { x: number; y: number }[][] = [];
     for (const s of starts) {
-      if ((field[key(s.x, s.y)] ?? FIELD_INF) >= FIELD_INF || blocked[key(s.x, s.y)]) continue;
+      if ((field[key(s.x, s.y)] ?? FIELD_INF) >= FIELD_INF || blocked[key(s.x, s.y)]) {
+        if (from) lines.push([]);
+        continue;
+      }
       const pts = [tileToWorld(s.x, s.y)];
       let x = s.x;
       let y = s.y;

@@ -378,20 +378,27 @@ class Sound {
     const v = opts.vol ?? 1;
     const p = opts.pitch ?? 1;
     switch (id) {
+      // (the field manual: the UI sounds like pencil, paper and a rubber stamp)
       case 'click':
-        this.tone(1400 * p, 0.04, { wave: 'triangle', vol: 0.12 * v });
+        // a pencil tick: a dry scratch on paper
+        this.noise(0.03, { vol: 0.16 * v, type: 'bandpass', freq: 4200 * p, q: 1.4, attack: 0.002 });
+        this.tone(220 * p, 0.03, { wave: 'sine', vol: 0.05 * v });
         break;
       case 'select':
-        this.tone(880 * p, 0.06, { wave: 'triangle', vol: 0.12 * v });
-        this.tone(1320 * p, 0.07, { wave: 'triangle', vol: 0.09 * v, delay: 0.04 });
+        // two quick pencil ticks, a check mark
+        this.noise(0.025, { vol: 0.14 * v, type: 'bandpass', freq: 3600 * p, q: 1.4, attack: 0.002 });
+        this.noise(0.05, { vol: 0.12 * v, type: 'bandpass', freq: 5200 * p, to: 3800 * p, q: 1.2, attack: 0.004, delay: 0.05 });
         break;
       case 'pick':
-        this.tone(523 * p, 0.12, { wave: 'triangle', vol: 0.2 * v });
-        this.tone(784 * p, 0.18, { wave: 'triangle', vol: 0.18 * v, delay: 0.07 });
-        this.noise(0.12, { vol: 0.08 * v, type: 'highpass', freq: 3000 });
+        // a rubber stamp coming down: a soft thud, the paper slapping under it, and a little ring
+        this.tone(150 * p, 0.12, { wave: 'sine', vol: 0.32 * v, to: 70 });
+        this.noise(0.07, { vol: 0.18 * v, type: 'lowpass', freq: 1400, attack: 0.002 });
+        this.tone(880 * p, 0.14, { wave: 'triangle', vol: 0.05 * v, delay: 0.03 });
         break;
       case 'deal':
-        this.noise(0.16, { vol: 0.1 * v, type: 'bandpass', freq: 900, to: 2600, q: 0.8 });
+        // a page turning: a soft sweep of paper
+        this.noise(0.24, { vol: 0.11 * v, type: 'bandpass', freq: 1300, to: 3400, q: 0.9, attack: 0.06 });
+        this.noise(0.05, { vol: 0.06 * v, type: 'highpass', freq: 4000, delay: 0.2 });
         break;
       case 'whoosh':
         this.noise(0.45, { vol: 0.12 * v, type: 'bandpass', freq: 300, to: 1800, q: 0.7, attack: 0.15 });

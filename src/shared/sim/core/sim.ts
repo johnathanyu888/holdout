@@ -121,6 +121,11 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     wireHp,
     wallHp,
     wallMat,
+    wallWas: [...wallMat],
+    spare: {
+      wood: Math.max(0, day.materials.wood - c.walls.filter((w) => w.material === 'wood').length),
+      stone: Math.max(0, day.materials.stone - c.walls.filter((w) => w.material === 'stone').length),
+    },
     bashField: new Int32Array(TILE_COUNT),
     powerC: new Uint8Array(TILE_COUNT),
     powerT: new Uint8Array(TILE_COUNT),
@@ -179,6 +184,21 @@ function hitWall(st: SimState, k: number, amount: number, events: SimEvent[]): v
     st.fieldDirty = true;
     events.push({ type: 'wallBroken', x: k % GRID, y: Math.floor(k / GRID) });
   }
+}
+
+/** Mends the wall on a tile, hit or knocked down, with one of the spare blocks of what it was (not over a zombie). */
+function mendWall(st: SimState, x: number, y: number, events: SimEvent[]): void {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= GRID || y >= GRID) return;
+  const k = key(x, y);
+  const mat = st.wallMat[k] ?? st.wallWas[k];
+  if (!mat || st.spare[mat] <= 0 || (st.wallHp[k] ?? 0) >= WALL_HP[mat]) return;
+  const down = (st.wallHp[k] ?? 0) <= 0;
+  if (down && st.zombies.some((z) => !z.dead && Math.floor(z.x) === x && Math.floor(z.y) === y)) return;
+  st.spare[mat]--;
+  st.wallHp[k] = WALL_HP[mat];
+  st.wallMat[k] = mat;
+  if (down) st.fieldDirty = true;
+  events.push({ type: 'wallMended', x, y, material: mat });
 }
 
 /** A zombie that burst this step: what comes out of it, where (added once the traps have acted). */
@@ -377,6 +397,10 @@ export function step(st: SimState): SimEvent[] {
   if (st.overCool > 0) st.overCool--;
   for (const p of st.parts) if ((p.s.over ?? 0) > 0) p.s.over = (p.s.over ?? 0) - 1;
   for (const cmd of st.commands) {
+    if (cmd.kind === 'mend') {
+      mendWall(st, cmd.x, cmd.y, events);
+      continue;
+    }
     if (cmd.kind === 'overcharge') {
       const p = st.parts.find((q) => q.id === cmd.partId);
       if (!p || st.overCool > 0 || !hasPartDef(p.type) || partDef(p.type).kind !== 'action') continue;

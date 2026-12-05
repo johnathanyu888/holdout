@@ -76,6 +76,8 @@ export interface RaidStatus {
   combos: number;
   /** Stone left in the mortars (null: there are none). */
   stone: number | null;
+  /** Wood and stone left over from building, for mending walls. */
+  spare: { wood: number; stone: number };
 }
 
 /** What the next tap on the lawn does during a raid (a spell or Overcharge being aimed). */

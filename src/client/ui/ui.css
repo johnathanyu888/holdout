@@ -11802,3 +11802,142 @@ body {
   align-self: center;
 }
 #ui .card.boss .boss-side { flex: none; }
+
+/* ---- what to bring into the night: a row each (power, a trap, a backup), one lit in each ------------- */
+#ui .loadout { display: flex; flex-direction: column; gap: clamp(6px, 1.6dvh, 10px); }
+#ui .loadout .stage-title { margin: 0 0 2px; }
+.lo-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.lo-row + .lo-row { padding-top: clamp(6px, 1.6dvh, 10px); border-top: 1px solid rgba(255, 255, 255, 0.1); }
+#ui .lo-part {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: clamp(5px, 1.2dvh, 9px) 4px 6px;
+  border: 3px solid #0d1116;
+  border-radius: 12px;
+  background: #222b35;
+  color: inherit;
+  font: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: transform 0.12s, opacity 0.12s;
+}
+#ui .lo-part img { width: clamp(30px, 6.5dvh, 42px); height: clamp(30px, 6.5dvh, 42px); }
+#ui .lo-part span { font-size: 12.5px; font-weight: 800; }
+#ui .lo-part b { position: absolute; top: 3px; right: 6px; font-size: 11.5px; font-weight: 900; }
+#ui .lo-part.on { border-color: #ffd34d; background: #3a3218; opacity: 1; transform: translateY(-2px); }
+#ui .loadout .big-btn { margin-top: 4px; }
+
+/* ---- spare wood and stone in the raid (tap a hit wall to mend it) -------------------------------------- */
+#ui .ra-spare { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 8px; border: 3px solid #0d1116; border-radius: 12px; background: #151b22; font-size: 13px; font-weight: 900; }
+#ui .ra-spare > span { display: flex; align-items: center; gap: 4px; }
+#ui .ra-spare img { width: 18px; height: 18px; }
+
+/* ---- the star meter, beside the build clock ------------------------------------------------------------- */
+#ui .star-meter { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 900; }
+#ui .sm-bars { display: inline-flex; gap: 3px; }
+#ui .sm-bars i { width: 16px; height: 7px; border-radius: 4px; background: #3a4250; transition: background 0.2s, box-shadow 0.2s; }
+#ui .sm-bars i.on { background: #ffd34d; box-shadow: 0 0 5px rgba(255, 211, 77, 0.6); }
+#ui .sm-cap { display: inline-flex; align-items: center; gap: 3px; color: #ffd34d; white-space: nowrap; }
+#ui .sm-cap svg { width: 14px; height: 14px; }
+
+/* ==== the look: a field manual (blueprint paper, chalk-white lines, red stamps) ===========================
+   Panels are blueprint sheets with a faint grid; dividers are dashed chalk; headings are typed; the main
+   button is a white card stamped in ink. The lawn and anything drawn on it (the demos) stay as they are. */
+#ui {
+  --bp: #1f4e8c;
+  --bp-deep: #183f73;
+  --bp-ink: #0e2a52;
+  --bp-grid: linear-gradient(rgba(207, 226, 255, 0.09) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(90deg, rgba(207, 226, 255, 0.09) 1px, transparent 1px) 0 0 / 14px 14px;
+  --chalk: #f4f8ff;
+  --chalk-dim: #cfe2ff;
+  --stamp: #d8382c;
+}
+#ui .card,
+#ui .chip,
+#ui .pill,
+#ui .icon-btn,
+#ui .tray-wrap .tray.v2,
+#ui .ra2,
+#ui .ra-spare,
+#ui .last-night,
+#ui .hotbar-tip {
+  border-color: var(--bp-ink) !important;
+  background: var(--bp-grid), var(--bp) !important;
+  color: var(--chalk);
+}
+#ui .card { box-shadow: 0 6px 0 var(--bp-ink), 0 14px 30px rgba(0, 0, 0, 0.45); }
+#ui .card h1,
+#ui .stage-title,
+#ui .chip-title,
+#ui .yard-title h1,
+#ui .boss-head h1,
+#ui .bi-banner {
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+#ui .chip-eyebrow,
+#ui .pill-label,
+#ui .yard-title span { color: var(--chalk-dim); letter-spacing: 0.14em; }
+/* dividers: dashed chalk */
+#ui .b4-zombies > div + div,
+#ui .lo-row + .lo-row { border-top: 1.5px dashed rgba(207, 226, 255, 0.45) !important; }
+#ui .b4-strip { background: rgba(14, 42, 82, 0.55) !important; border-block: 1.5px dashed rgba(207, 226, 255, 0.4); }
+/* the main button: a white card, ink on it */
+#ui .big-btn:not(:disabled) {
+  border-color: var(--bp-ink);
+  background: var(--chalk);
+  color: var(--bp-ink);
+  box-shadow: 0 4px 0 var(--bp-ink);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+#ui .big-btn:not(:disabled):hover { background: #ffffff; }
+/* slots and tiles: a darker square, a chalk outline */
+#ui .tray.v2 .tool,
+#ui .lo-part,
+#ui .lawn-cell,
+#ui .b4-zombies img {
+  background: var(--bp-deep) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(207, 226, 255, 0.35);
+}
+#ui .lo-part.on { background: var(--bp-deep) !important; border-color: var(--chalk) !important; box-shadow: 0 0 0 2px var(--chalk), 0 4px 0 var(--bp-ink); }
+/* warnings are red stamps */
+#ui .rank,
+#ui .aim-hint {
+  border: 2.5px solid var(--stamp) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: var(--stamp) !important;
+  transform: rotate(-3deg);
+}
+#ui .sm-bars i { background: rgba(207, 226, 255, 0.25); }
+#ui .sm-bars i.on { background: var(--chalk); box-shadow: 0 0 5px rgba(244, 248, 255, 0.6); }
+#ui .sm-cap { color: var(--chalk); }
+/* (on a narrow screen the star meter hangs under the clock, so the top bar keeps its width) */
+@media (max-width: 640px) {
+  #ui .clock-group { position: relative; }
+  #ui .clock-group > .star-meter { position: absolute; top: calc(100% + 6px); left: 0; padding: 4px 9px; font-size: 12px; }
+  #ui .clock-group > .star-meter .sm-bars i { width: 11px; height: 6px; }
+}
+/* ---- the Parts button sits above the item bar, not in it --------------------------------------------------- */
+#ui .hotbar { position: relative; }
+#ui .hotbar > .tray-parts {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 8px;
+  width: auto;
+  padding: 0 11px 0 8px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+#ui .tray.v2 .tray-tools { padding-top: 10px; }
+/* ---- the item bar hugs its slots, and the fight button matches its width ------------------------------------ */
+#ui .tray-wrap { width: fit-content; max-width: calc(100% - 20px); margin-inline: auto; }
+#ui .tray.v2 { padding: 6px; }
+#ui .tray.v2 .tray-tools { padding: 6px; margin: 0 4px 0 0; }
+#ui .tray.v2 .strip-group { padding: 6px; }
+#ui .tray.v2 .tray-strip { padding: 0; }
+#ui .tray-wrap .fight-dock { width: auto; }
+#ui .tray-wrap .fight-steps { width: 100%; }
+#ui .tray-wrap .fight-steps > .fight-saw { flex: 1 1 auto; width: auto; }

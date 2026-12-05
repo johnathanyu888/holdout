@@ -74,6 +74,10 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
       case 'wallBroken':
         sfx.play('wallBreak');
         break;
+      case 'wallMended':
+        sfx.play('wall');
+        sfx.play('place', { pitch: 0.8 });
+        break;
       case 'wireBroken':
         sfx.play('wireSnap');
         if (e.live) sfx.play('circuitBreak');

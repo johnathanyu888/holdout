@@ -151,6 +151,7 @@ function cleanInput(raw: unknown): RunInput | null {
       return partId === null ? null : { kind: 'overcharge', partId };
     }
     const { x, y } = v;
+    if (v.kind === 'mend') return Number.isInteger(x) && Number.isInteger(y) && (x as number) >= 0 && (y as number) >= 0 && (x as number) < GRID && (y as number) < GRID ? { kind: 'mend', x: x as number, y: y as number } : null;
     if (v.kind !== 'lightning' && v.kind !== 'freeze') return null;
     if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && y >= 0 && x <= GRID && y <= GRID)) return null;
     return { kind: v.kind, x, y };

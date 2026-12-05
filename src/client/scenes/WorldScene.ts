@@ -10,7 +10,7 @@ import { checkHouse, occupantAt, placeWires, rotatePart } from '@shared/build/ru
 import { dayForNight } from '@shared/demo/days';
 import { INTRO_MS } from '../ui/MapIntro';
 import { nearMiss } from '@shared/near';
-import { SPELLS, hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
+import { SPELLS, WALL_HP, hasPartDef, partDef, snapshot, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import type { Contraption, Rot } from '@shared/types/build';
 import { FAR_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, TEX, ZOMBIE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
@@ -69,6 +69,9 @@ const VICTORY_PARTY_MS = 2600;
 /** Zombies closer than this (tiles) to the house start the danger effect. */
 const DANGER_FAR = 2;
 
+/** How long a tapped way in's path shows (ms). */
+const PATH_SHOW_MS = 3500;
+
 export class WorldScene extends Phaser.Scene {
   camera!: CameraController;
   router!: InputRouter;
@@ -111,6 +114,11 @@ export class WorldScene extends Phaser.Scene {
   private why: { real: RaidRunner; after: WorldScene['after']; breach: WorldScene['breach']; from: number; again: number | null } | null = null;
   /** What the raid was made from (for a replay of it). */
   private raidArgs: ConstructorParameters<typeof RaidRunner> | null = null;
+  /** A way in whose arrow was tapped: its path shows for a few seconds. */
+  private pathTap: { i: number; at: number } | null = null;
+  /** The traps that hit something this raid; after a win, the rest get an "idle" badge. */
+  private fired = new Set<number>();
+  private idleTags: Phaser.GameObjects.GameObject[] = [];
   private breach: { stage: 'wait' | 'replay' | 'collapse'; at: number; sim: SimState | null; acc: number; endTick: number; id: number } | null = null;
   private breachG: Phaser.GameObjects.Graphics | null = null;
   /** The guide's "only the lawn" dimming of the forest round it. */
@@ -886,6 +894,7 @@ export class WorldScene extends Phaser.Scene {
       session.watching.value?.run.inputs,
     ];
     this.raid = new RaidRunner(...this.raidArgs);
+    this.fired.clear();
     this.tell('start');
     session.raidSim = this.raid.sim;
     this.wiredAtStart = this.wiredNow();
@@ -1097,6 +1106,8 @@ export class WorldScene extends Phaser.Scene {
 
   private endRaidVisuals(): void {
     this.whyOn(false);
+    for (const o of this.idleTags) o.destroy();
+    this.idleTags = [];
     session.raidAim.set(null);
     session.streakUp.set(null);
     this.breach = null;
@@ -1172,6 +1183,7 @@ export class WorldScene extends Phaser.Scene {
       overCool: r.sim.overCool,
       combos: r.sim.stats.combos,
       stone: this.stoneLeft(),
+      spare: { ...r.sim.spare },
     });
   }
 
@@ -1279,6 +1291,7 @@ export class WorldScene extends Phaser.Scene {
       select: (t) => {
         // aiming a spell or Overcharge: this tap casts it
         if (session.phase.value === 'raid' && session.raidAim.value && t && !session.watching.value) return this.cast(t);
+        if (session.phase.value === 'raid' && t && this.mend(t)) return;
         // the practice: the lever's the only thing to touch
         if (session.practice.value) {
           if (t && t.x === PRACTICE_SAW.x && t.y === PRACTICE_SAW.y) {
@@ -1374,6 +1387,7 @@ export class WorldScene extends Phaser.Scene {
         laying = false;
       },
       onTap: (p) => {
+        if (this.tapGate(p)) return;
         if (this.laySuggested(p)) return;
         // (it comes back if this tap puts a part down, or picks one)
         this.suggestFor = null;
@@ -1382,6 +1396,21 @@ export class WorldScene extends Phaser.Scene {
       ghost: (t) => laying ? wire.ghost(t) : (this.suggest.tap(t).length || (t && id.startsWith('part:') && [...session.store.current.parts, ...session.store.current.wires].some((q) => q.x === t.x && q.y === t.y)) ? null : base.ghost(t)),
     };
     this.router.setTool(this.tool);
+  }
+
+  /** Tonight's wave, while building (for its arrows on the lawn's edges). */
+  private gateSpawns() {
+    return session.phase.value === 'build' && session.mode === 'demo' && !session.practice.value && !session.placingHouse.value ? session.day.spawns : null;
+  }
+
+  /** A tap on a way in's arrow shows the path from it. */
+  private tapGate(p: PointerInfo): boolean {
+    const spawns = this.gateSpawns();
+    const i = spawns ? this.guides.gateAt(spawns, p.world.x, p.world.y) : -1;
+    if (i < 0) return false;
+    this.pathTap = { i, at: this.time.now };
+    sfx.play('select');
+    return true;
   }
 
   private suggestedAt(t: Tile | null): boolean {
@@ -1452,6 +1481,7 @@ export class WorldScene extends Phaser.Scene {
       soundForEvents(events, this.raid.sim);
       if (!this.why && events.some((e) => e.type === 'wireBroken')) this.findCutOff();
       if (!this.why) for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
+      if (!this.why) for (const e of events) if (e.type === 'hit') this.fired.add(e.partId);
       if (this.why && this.raid.done) {
         this.why.again ??= time + 1600;
         if (time >= this.why.again) this.replayWhy();
@@ -1527,6 +1557,9 @@ export class WorldScene extends Phaser.Scene {
       hover: this.hover?.tile ?? null,
       rot: session.rot.value,
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
+      spawns: this.gateSpawns(),
+      pathFor: this.pathTap ? { i: this.pathTap.i, k: (this.time.now - this.pathTap.at) / PATH_SHOW_MS } : null,
+      placing: phase === 'build' && !!this.hover?.tile && /^(part|wall):/.test(session.tool.value),
       housing: phase === 'build' && session.placingHouse.value,
       coachTile: session.practice.value === 'inlet-slot' ? null : session.coach.value?.step.tile ?? null,
       inletLesson: session.practice.value === 'inlet-slot' || session.practice.value === 'limit',
@@ -1686,6 +1719,23 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Casts the aimed raid action at a tile (Overcharge: on the trap there). */
+  /** A tap on a wall that's been hit (or knocked down) in the raid mends it, with a spare block of what it was. */
+  private mend(t: Tile): boolean {
+    const raid = this.raid;
+    if (!raid || raid.done || session.watching.value || session.practice.value || this.why) return false;
+    const st = raid.sim;
+    const k = key(t.x, t.y);
+    const mat = st.wallMat[k] ?? st.wallWas[k];
+    if (!mat || (st.wallHp[k] ?? 0) >= WALL_HP[mat]) return false;
+    if (st.spare[mat] <= 0) {
+      toast(`No ${mat} left`);
+      sfx.play('error');
+      return true;
+    }
+    st.commands.push({ kind: 'mend', x: t.x, y: t.y });
+    return true;
+  }
+
   private cast(t: Tile): void {
     const aim = session.raidAim.value;
     const raid = this.raid;
@@ -1962,11 +2012,28 @@ export class WorldScene extends Phaser.Scene {
       ...(run ? { run, size, veteran, stars: veteran ? 0 : starsForRun(run, { outcome, size }) } : {}),
     });
     this.tell('end');
+    if (!lost && session.mode === 'demo' && !session.watching.value) this.tagIdle();
     session.rookie = false;
     session.phase.set('result');
     session.danger.set(0);
     sfx.setAmbience('none');
     sfx.play(lost ? 'lose' : 'win');
+  }
+
+  /** After a win: every trap that never hit anything gets a little "idle" badge (it could go). */
+  private tagIdle(): void {
+    for (const p of session.store.current.parts) {
+      if (!hasPartDef(p.type) || partDef(p.type).kind !== 'action' || p.type === 'piston' || this.fired.has(p.id)) continue;
+      const at = tileToWorld(p.x, p.y);
+      const tag = this.add
+        .text(at.x, at.y - TILE * 0.58, 'idle', { fontFamily: 'system-ui, sans-serif', fontSize: '20px', fontStyle: '900', color: '#25282c', backgroundColor: '#ffd34d', padding: { x: 7, y: 2 } })
+        .setOrigin(0.5)
+        .setStroke('#0d1116', 0)
+        .setDepth(DEPTH.fx + 120)
+        .setScale(0);
+      this.tweens.add({ targets: tag, scale: 1, duration: 260, delay: 400 + this.idleTags.length * 90, ease: 'Back.easeOut' });
+      this.idleTags.push(tag);
+    }
   }
 
   // ---- keys -------------------------------------------------------------------
