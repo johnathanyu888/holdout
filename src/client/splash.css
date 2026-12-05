@@ -46,11 +46,11 @@ footer {
 }
 header {
   padding: 18px 16px 44px;
-  background: linear-gradient(rgba(6, 10, 20, 0.88), rgba(6, 10, 20, 0.6) 55%, transparent);
+  background: linear-gradient(rgba(6, 10, 20, 0.7), rgba(6, 10, 20, 0.55) 20%, rgba(6, 10, 20, 0.38) 40%, rgba(6, 10, 20, 0.2) 62%, rgba(6, 10, 20, 0.07) 82%, transparent);
 }
 footer {
   padding: 56px 16px 14px;
-  background: linear-gradient(transparent, rgba(6, 10, 20, 0.72) 42%, rgba(6, 10, 20, 0.92));
+  background: linear-gradient(transparent, rgba(6, 10, 20, 0.1) 20%, rgba(6, 10, 20, 0.27) 40%, rgba(6, 10, 20, 0.46) 60%, rgba(6, 10, 20, 0.64) 80%, rgba(6, 10, 20, 0.78));
 }
 .eyebrow {
   margin: 0 0 4px;
@@ -227,7 +227,7 @@ footer {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(#07100b9c, transparent 38%, #0c1411d9);
+  background: linear-gradient(rgba(7, 16, 11, 0.32), rgba(7, 16, 11, 0.14) 20%, transparent 42%, transparent 56%, rgba(12, 20, 17, 0.16) 78%, rgba(12, 20, 17, 0.42));
 }
 .splash header { z-index: 2; padding-bottom: 18px; gap: 11px; }
 .night-title { margin: 0; font-size: clamp(24px, 8vw, 38px); font-weight: 900; line-height: 1; text-shadow: 0 3px #17261e; }
