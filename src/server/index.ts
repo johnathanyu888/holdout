@@ -8,7 +8,11 @@ import { buildSize } from '../shared/build/generate';
 import { serve } from '@hono/node-server';
 import { context, createServer, getServerPort, reddit, redis } from '@devvit/web/server';
 // shortcut: Devvit's public API has no profile icon, so this asks the internal Users plugin; swap for a public call once there is one
-import { getRedditApiPlugins } from '../../node_modules/@devvit/reddit/plugin.js';
+import * as devvitPlugins from '../../node_modules/@devvit/reddit/plugin.js';
+type UserAbout = { data?: { iconImg?: string; subreddit?: { iconImg?: string } } };
+const { getRedditApiPlugins } = devvitPlugins as unknown as {
+  getRedditApiPlugins(): { Users: { UserAbout(req: { username: string }, metadata: unknown): Promise<UserAbout> } };
+};
 import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
 import { dayForNight, nightNumber, setVariant, variantOf } from '../shared/demo/days';
