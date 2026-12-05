@@ -146,7 +146,13 @@ export class FxLayer {
   }
 
   /** A skull rises from where a zombie died, sways, glows faintly and fades. */
+  /** When a skull last rose off each spot (so a kill zone doesn't pile them up into a heap). */
+  private skullAt = new Map<string, number>();
   skull(wx: number, wy: number): void {
+    const spot = `${Math.round(wx / 48)},${Math.round(wy / 48)}`;
+    const now = this.scene.time.now;
+    if (now - (this.skullAt.get(spot) ?? -1e9) < 700) return;
+    this.skullAt.set(spot, now);
     const s = this.scene.add
       .image(wx, wy - 10, SKULL_KEY)
       .setDepth(DEPTH.fx + 50)
@@ -154,7 +160,7 @@ export class FxLayer {
       .setAlpha(0)
       .setTint(0xdfe8ff);
     const sway = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 10);
-    this.scene.tweens.add({ targets: s, alpha: { from: 0, to: 0.95 }, scale: 1.1, duration: 260, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: s, alpha: { from: 0, to: 0.85 }, scale: 0.75, duration: 260, ease: 'Back.easeOut' });
     this.scene.tweens.add({ targets: s, y: wy - 90, duration: 1500, ease: 'Sine.easeOut' });
     this.scene.tweens.add({ targets: s, x: wx + sway, angle: sway * 0.6, duration: 1500, ease: 'Sine.easeInOut' });
     this.scene.tweens.add({ targets: s, alpha: 0, delay: 900, duration: 600, onComplete: () => s.destroy() });
@@ -1169,12 +1175,17 @@ export class FxLayer {
 
   /** A small skull on the ground wherever a zombie died tonight (stays until the next night). */
   markDeaths(): void {
+    // (one small mark a spot, however many died there)
+    const seen = new Set<string>();
     for (const d of this.deaths) {
+      const spot = `${Math.round(d.x / 40)},${Math.round(d.y / 40)}`;
+      if (seen.has(spot)) continue;
+      seen.add(spot);
       const m = this.scene.add
         .image(d.x, d.y, SKULL_KEY)
         .setDepth(DEPTH.fx + d.y)
-        .setScale(1)
-        .setAlpha(0.9)
+        .setScale(0.55)
+        .setAlpha(0.7)
         .setAngle((Math.random() - 0.5) * 24);
       this.marks.push(m);
     }

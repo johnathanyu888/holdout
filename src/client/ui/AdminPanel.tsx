@@ -189,6 +189,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
         <fieldset disabled={busy || !fighting}><legend>Raid</legend><div class="admin-grid">
           <button onClick={() => session.actions.togglePause()}>{raid?.paused ? 'Resume raid' : 'Pause raid'}</button>
           <button onClick={() => { close(); session.actions.backToBuild(); }}>Back to build</button>
+          <button onClick={() => session.actions.adminSpawn('colossus')}>Spawn boss</button>
         </div></fieldset>
         <button disabled={busy || !canSkip} onClick={() => { close(); session.actions.skipTestRaid(); }}>Skip to result</button>
         <fieldset disabled={busy || !!practice}><legend>Test results</legend><div class="admin-grid">

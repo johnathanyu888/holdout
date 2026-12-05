@@ -84,6 +84,8 @@ export interface RaidStatus {
 export type RaidAim = 'lightning' | 'freeze' | 'overcharge' | null;
 
 export interface Actions {
+  /** Testing: a zombie of this kind walks in off a random edge, in the raid that's on. */
+  adminSpawn(type: string): void;
   /** Cuts the breach replay short. */
   skipReplay(): void;
   startBuild(): void;
@@ -545,6 +547,7 @@ function createSession() {
     beat: new Obs(0),
     result: new Obs<RaidResult | null>(null),
     actions: {
+      adminSpawn: noop,
       skipReplay: noop,
       startBuild: noop,
       startRaid: noop,

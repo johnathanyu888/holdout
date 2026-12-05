@@ -179,7 +179,8 @@ export class WorldScene extends Phaser.Scene {
         if (session.phase.value === 'build') {
           soundForEdit(prevC, c);
           this.surgeNewlyPowered(c);
-          const put = c.parts.filter((p) => p.type !== 'wire').length > prevC.parts.filter((p) => p.type !== 'wire').length || c.walls.length > prevC.walls.length;
+          // (put down or taken away: either can change the way they walk)
+          const put = c.parts.filter((p) => p.type !== 'wire').length !== prevC.parts.filter((p) => p.type !== 'wire').length || c.walls.length !== prevC.walls.length;
           if (put) this.showAllPaths();
         } else this.poweredBefore = new Set(this.entities.previewData?.loaded ?? []);
         prevC = c;
@@ -271,6 +272,12 @@ export class WorldScene extends Phaser.Scene {
         this.publishRaid();
       },
       sandboxSpawn: (where) => this.sandboxSpawn(where),
+      adminSpawn: (type) => {
+        if (!this.raid) return toast('Start the raid first');
+        const ring = edgeTiles();
+        const t = ring[Math.floor(Math.random() * ring.length)] ?? { x: 0, y: 0 };
+        spawnZombie(this.raid.sim, type, t.x, t.y, undefined, { walkIn: true });
+      },
       cancelHouse: () => {
         if (session.mustPlace) return;
         session.placingHouse.set(false);
@@ -1782,8 +1789,8 @@ export class WorldScene extends Phaser.Scene {
   private runAfter(time: number, delta: number): void {
     const raid = this.raid;
     if (!raid?.done || session.practice.value) return;
-    const breached = raid.sim.outcome === 'lost' && raid.sim.stats.breachBy !== null;
-    if (breached && this.breach?.stage !== 'collapse') return;
+    // (lost: they stay where they were; played on, they'd all pile onto the house and twitch there)
+    if (raid.sim.outcome === 'lost') return;
     if (!this.after) {
       this.after = { sim: snapshot(raid.sim), acc: 0 };
       // (nobody new comes: they'd only pile up)

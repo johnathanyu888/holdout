@@ -155,7 +155,7 @@ export function App() {
       {(phase === 'build' || phase === 'raid') && <CoachFinger />}
       {phase === 'build' && !practice && <CoachSkip />}
       {phase === 'build' && session.mode === 'demo' && !practice && <TimeWarning />}
-      {phase === 'raid' && !practice && <RaidBar />}
+      {phase === 'raid' && !practice?.startsWith('score-') && <RaidBar />}
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
       {picking && <NightPicker />}
@@ -270,6 +270,19 @@ function fmtClock(sec: number): string {
 function StarMeter() {
   useObs(session.store.historyVersion);
   const size = buildSize(session.store.current);
+  const target = session.challenge.value;
+  // a challenge: no stars, just the most pieces that beat them
+  if (target) {
+    const most = targetOf(target.result.size, session.improving);
+    return (
+      <div class={`pill star-meter ${most - size <= 2 ? 'close' : ''} ${size > most ? 'over' : ''}`} title={`${size} of ${most} pieces`}>
+        <span class="sm-cap">
+          <IconParts /> {size}
+          <small> ≤ {most}</small>
+        </span>
+      </div>
+    );
+  }
   const par = parSize(session.night, session.level);
   const stars = starsFor(session.night, 'won', size, session.level);
   // (the stars it's worth now, and the most parts it can have and keep them)
@@ -329,7 +342,7 @@ function TopBar() {
           {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.calendarTonight ? 'Tonight' : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Tutorial' : target ? (building ? `${buildSize(session.store.current)} of ${targetOf(target.result.size, session.improving)}` : `${targetOf(target.result.size, session.improving)} pieces or fewer`) : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
+          {practiceOn ? 'Tutorial' : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
@@ -908,7 +921,7 @@ function Tray() {
             Parts
           </button>
         )}
-        {session.mode === 'demo' && !guided && !session.challenge.value && !session.isVeteran && <StarMeter />}
+        {session.mode === 'demo' && !guided && !session.isVeteran && <StarMeter />}
         <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
@@ -2165,10 +2178,8 @@ function RaidActions() {
     session.raidAim.set(aim === a ? null : a);
   };
   const coolPct = Math.round((r.overCool / 150) * 100);
-  const HINT = { lightning: 'Tap a tile: lightning strikes there', freeze: 'Tap a tile: frozen solid in the middle, slowed around it', overcharge: 'Tap one of your traps: double damage for 3s' };
   return (
     <div class="raid-actions">
-      {aim && !practice && <div class="aim-hint">{HINT[aim]}</div>}
       <div class="ra-row">
         <button data-ability="lightning" class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
           <span class="ra-ico">
@@ -2240,9 +2251,12 @@ function RaidBar() {
         )}
       </div>
       <div class="seg">
-        <button class={`seg-btn ${r.paused ? 'active' : ''}`} onClick={() => session.actions.togglePause()} aria-label="Pause">
-          {r.paused ? <IconPlay /> : <IconPause />}
-        </button>
+        {/* (the tutorial pauses the raid itself, for its lessons) */}
+        {!practice && (
+          <button class={`seg-btn ${r.paused ? 'active' : ''}`} onClick={() => session.actions.togglePause()} aria-label="Pause">
+            {r.paused ? <IconPlay /> : <IconPause />}
+          </button>
+        )}
         {([1, 2, 4] as const).map((s) => (
           <button key={s} class={`seg-btn ${r.speed === s ? 'active' : ''}`} onClick={() => session.actions.setSpeed(s)}>
             {s}×
@@ -2382,7 +2396,7 @@ function TryLine(p: { r: RaidResult; target: SavedRun }) {
   const b = r.beat;
   const st = b?.stats;
   return (
-    <p class="bf-line">
+    <p class="bf-line try-line">
       {r.outcome === 'won' && (
         <span>
           {r.size} pieces to {whom(target.by)}'s {target.result.size}

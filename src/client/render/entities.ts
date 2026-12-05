@@ -191,6 +191,8 @@ export class EntityLayer {
   private readonly walls = new Map<number, Phaser.GameObjects.Image>();
   private readonly stubs = new Map<string, Stub>();
   private house: Phaser.GameObjects.Image | null = null;
+  /** A red glow under the house, beating: it's what has to be kept safe. */
+  private houseGlow: Phaser.GameObjects.Image | null = null;
   private allParts: PlacedPart[] = [];
   /** Broken map machines: the dark machine, a warning badge, and its sputtering sparks. */
   private readonly broken = new Map<number, { sprite: Phaser.GameObjects.Image; badge: Phaser.GameObjects.Image; nextSpark: number }>();
@@ -298,9 +300,13 @@ export class EntityLayer {
       const p = tileToWorld(c.house.x, c.house.y);
       this.house ??= this.scene.add.image(0, 0, TEX.structures, 'home').setScale(PART_SCALE);
       this.house.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y);
+      this.houseGlow ??= this.scene.add.image(0, 0, glowTexture(this.scene)).setTint(0xe8281c);
+      this.houseGlow.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y - 1);
     } else if (this.house) {
       this.house.destroy();
       this.house = null;
+      this.houseGlow?.destroy();
+      this.houseGlow = null;
     }
 
     // Parts (keyed by id)
@@ -578,6 +584,10 @@ export class EntityLayer {
   /** Per-frame powered look. Pass the sim during a raid, null in build mode. */
   update(time: number, sim: SimState | null, alpha = 1): void {
     if (!this.c) return;
+    if (this.houseGlow) {
+      const beat = 0.5 + 0.5 * Math.sin(time * 3.2);
+      this.houseGlow.setAlpha(0.3 + 0.45 * beat).setScale((TILE * (1.6 + 0.4 * beat)) / 128);
+    }
     const powerC = sim ? sim.powerC : this.preview?.powerC;
     let powerT = sim ? sim.powerT : this.preview?.powerT;
     // Build preview: blinking delays beat on the clock (10 steps a second, like the raid).

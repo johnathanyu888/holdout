@@ -11932,7 +11932,7 @@ body {
 #ui .tray.v2 .tray-strip { padding: 0; }
 #ui .tray-wrap .fight-dock { width: auto; }
 #ui .tray-wrap .fight-steps { width: 100%; }
-#ui .tray-wrap .fight-steps > .fight-saw { flex: 1 1 auto; width: auto; }
+
 
 /* (the breach replay: a tap anywhere skips it) */
 #ui button.replay { pointer-events: auto; cursor: pointer; border: 0; padding: 0; background: none; font: inherit; color: inherit; }
@@ -12093,3 +12093,85 @@ body {
 #ui .yard-card .yard-foot { position: relative; }
 #ui .yard-card .yard-foot::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 22px; background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0)); pointer-events: none; }
 #ui .card.briefing.stage-zombie .yard-hero .ability-demo { height: clamp(76px, calc(100dvh - 390px), 160px); }
+#ui .bf-line.try-line { flex-direction: column; align-items: center; gap: 2px; } #ui .bf-line.try-line span { display: block; }
+/* no house yet: the house button needs the room for its words */
+@media (min-width: 900px) {
+  #ui .tray-wrap:not(.tutorial-fight) .fight-dock:has(.fight-steps.one) { flex-basis: 340px !important; }
+}
+#ui .step-home b { white-space: nowrap; font-size: 18px; }
+
+/* ---- Fight and Place house in the blueprint look: flat panels like the item bar ---------------------------- */
+#ui .tray-wrap .fight-saw,
+#ui .tray-wrap .step-home {
+  border: 0 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3) !important;
+  background-size: 12px 12px, 12px 12px, auto !important;
+}
+#ui .tray-wrap .fight-saw {
+  background-color: #d8382c !important;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px), none !important;
+  color: var(--chalk);
+}
+#ui .tray-wrap .fight-saw .fs-text b { text-shadow: 0 2px 0 rgba(14, 42, 82, 0.45); }
+#ui .tray-wrap .fight-saw .fs-saw { filter: drop-shadow(0 2px 0 rgba(14, 42, 82, 0.45)); }
+#ui .tray-wrap .fight-saw:hover:not(:disabled) { background-color: #e5463a !important; }
+/* the house, while it's the next step: chalk, like the cards' buttons, with a soft pulse */
+#ui .tray-wrap .fight-steps.one .step-home {
+  background-color: #d3e1f3 !important;
+  background-image: linear-gradient(rgba(31, 78, 140, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(31, 78, 140, 0.08) 1px, transparent 1px), none !important;
+  animation: home-pulse 1.8s ease-in-out infinite;
+}
+#ui .tray-wrap .fight-steps.one .step-home:hover { background-color: #e1ebf8 !important; }
+#ui .tray-wrap .step-home b { color: var(--bp-ink) !important; letter-spacing: 0.02em; }
+@keyframes home-pulse {
+  50% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 0 0 5px rgba(244, 248, 255, 0.35); }
+}
+/* the step that waits: a blueprint tile */
+#ui .tray-wrap .fight-steps.one .fight-saw,
+#ui .tray-wrap .fight-steps.two .step-home {
+  background-color: var(--bp) !important;
+  background-image: linear-gradient(var(--bp-grid, rgba(207, 226, 255, 0.09)) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-grid, rgba(207, 226, 255, 0.09)) 1px, transparent 1px), none !important;
+  animation: none;
+}
+#ui .tray-wrap .fight-steps.one .fight-saw .fs-saw { filter: grayscale(1) brightness(1.4) opacity(0.55); }
+#ui .tray-wrap .fight-steps.two .step-home img { filter: none; }
+#ui .star-meter.over { color: #ff8a7a; }
+
+/* ---- a picked superpower: lit in its colour, text stays chalk ---------------------------------------------- */
+#ui .ra2.on {
+  background: var(--bp-deep) !important;
+  color: var(--chalk) !important;
+  box-shadow: 0 0 0 3px var(--ra), 0 0 18px var(--ra), 0 10px 22px rgba(0, 0, 0, 0.45) !important;
+}
+#ui .ra2.on .ra-txt b { color: var(--chalk) !important; }
+#ui .ra2.on .ra-txt small { color: var(--chalk-dim) !important; }
+#ui .ra2.on .ra-ico { background: var(--ra) !important; color: #0d1116 !important; }
+
+/* ---- Fight, revised: a clean red button with a lip, no grid, softer lettering ------------------------------ */
+#ui .tray-wrap .fight-saw {
+  background-color: transparent !important;
+  background-image: linear-gradient(180deg, #ee5243 0%, #d33427 100%) !important;
+  background-size: auto !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16), inset 0 -5px 0 rgba(90, 10, 4, 0.28), 0 6px 18px rgba(0, 0, 0, 0.3) !important;
+  gap: 12px;
+}
+#ui .tray-wrap .fight-saw:hover:not(:disabled) { background-image: linear-gradient(180deg, #f5604f 0%, #dc3b2d 100%) !important; }
+#ui .tray-wrap .fight-saw .fs-saw { width: 40px; height: 40px; filter: drop-shadow(0 2px 2px rgba(60, 6, 2, 0.4)); }
+#ui .tray-wrap .fight-saw .fs-text b {
+  font-size: 26px;
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 0 rgba(90, 10, 4, 0.45);
+  color: #fff;
+}
+#ui .tray-wrap .fight-saw:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(90, 10, 4, 0.28), 0 3px 10px rgba(0, 0, 0, 0.3) !important; }
+/* wide screens: the Parts pill and the parts meter a size up */
+@media (min-width: 900px) {
+  #ui .hotbar > .star-meter { height: 38px; padding: 0 16px; font-size: 16px; gap: 10px; }
+  #ui .hotbar > .star-meter svg { width: 18px; height: 18px; }
+  #ui .tray-wrap .tray-parts { height: 38px !important; padding: 0 16px !important; font-size: 16px !important; gap: 8px; }
+  #ui .tray-wrap .tray-parts svg { width: 18px; height: 18px; }
+}

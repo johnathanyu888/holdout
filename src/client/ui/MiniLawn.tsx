@@ -50,6 +50,8 @@ interface Show {
   /** Where the player's part is (undefined: its own tile). */
   part: At | null | undefined;
   alpha: number;
+  /** Steps since the run ended (a swing that was under way still finishes). */
+  over: number;
   now: number;
   fx: Fx[];
   hover: At | null;
@@ -176,7 +178,7 @@ function draw(g: Ctx, W: number, H: number, s: Show): void {
       const fall = sp?.s.fall ?? 0;
       const cool = sp?.s.cool ?? 0;
       let up = 1;
-      if (fall > 0) up = Math.max(0, 1.4 * (1 - ((CRUSHER_FALL - fall + s.alpha) / CRUSHER_FALL) ** 2));
+      if (fall > 0) up = Math.max(0, 1.4 * (1 - (Math.min(1, (CRUSHER_FALL - fall + s.alpha + s.over) / CRUSHER_FALL)) ** 2));
       else if (cool > 0) {
         const since = CRUSHER_COOLDOWN - cool + s.alpha;
         up = since < CRUSHER_DOWN ? 0 : Math.min(1, (since - CRUSHER_DOWN) / (CRUSHER_COOLDOWN - CRUSHER_DOWN));
@@ -232,7 +234,7 @@ function draw(g: Ctx, W: number, H: number, s: Show): void {
       });
     if (p.type === 'wrecking_ball') {
       const swing = sp?.s.swing ?? 0;
-      const k = swing > 0 ? Math.min(1, (BALL_SWING - swing + s.alpha) / BALL_SWING) : 0;
+      const k = swing > 0 ? Math.min(1, (BALL_SWING - swing + s.alpha + s.over) / BALL_SWING) : 0;
       const out = swing > 0 ? T * (0.4 + 1.7 * Math.sin(Math.PI * k)) : T * 0.42;
       const a = Math.PI * 0.25 + (swing > 0 ? Math.PI * 2 * k * k * (3 - 2 * k) : 0);
       over.push(() => {
@@ -408,7 +410,7 @@ function useCanvas(l: Lesson, s: { current: Show }, frame: (dt: number) => void)
   return ref;
 }
 
-const blank = (lesson: Lesson, ask: boolean): Show => ({ lesson, st: null, part: ask ? null : undefined, alpha: 0, now: 0, fx: [], hover: null, hint: null, ask });
+const blank = (lesson: Lesson, ask: boolean): Show => ({ lesson, st: null, part: ask ? null : undefined, alpha: 0, over: 0, now: 0, fx: [], hover: null, hint: null, ask });
 
 /** A part doing its job, over and over. */
 export function PartLive(p: { type: string }) {
@@ -436,6 +438,7 @@ function Loop(p: { lesson: Lesson }) {
     }
     if (s.st.outcome !== 'running' && !ended.current) ended.current = s.now;
     s.alpha = s.st.outcome === 'running' ? Math.min(1, acc.current) : 1;
+    s.over = ended.current ? ((s.now - ended.current) * PACE) / 1000 : 0;
   });
   return <canvas class="mini-lawn" ref={ref} style={{ aspectRatio: `${l.view.w} / ${l.view.h}` }} aria-hidden="true" />;
 }
@@ -450,6 +453,7 @@ export function PartTry(p: { type: string; onDone(): void }) {
   const over = useRef(false);
   const ref = useCanvas(l, show, (dt) => {
     const s = show.current;
+    if (s.st && over.current) s.over += (dt * PACE) / 1000;
     if (!s.st || state !== 'run' || over.current) return;
     acc.current += (dt * PACE) / 1000;
     while (acc.current >= 1 && s.st.outcome === 'running') {
@@ -491,6 +495,7 @@ export function PartTry(p: { type: string; onDone(): void }) {
     s.st = lessonSim(l, t);
     acc.current = 0;
     over.current = false;
+    s.over = 0;
     sfx.play('deal');
     setState('run');
   };
