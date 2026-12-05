@@ -8,6 +8,7 @@ import { zombiesAt } from '@shared/unlocks';
 import { num } from '@shared/report';
 import type { InitResponse, PostInfo } from '@shared/types/api';
 import { sfx } from './core/audio';
+import { setSceneZombies, startScene } from './splashScene';
 
 const night = nightNumber(Date.now());
 const title = document.getElementById('tonight')!;
@@ -25,15 +26,7 @@ function showWave(number: number, variant = 0, level = 0): void {
   const leaders = [...new Set(groups.map(g => g.type))];
   const lead = leaders[leaders.length - 1];
   if (lead) types.splice(types.lastIndexOf(lead), 1);
-  const sprites = [...types.slice(0, 7), ...(lead ? [lead] : [])];
-  wave.replaceChildren(...sprites.map((type, i) => {
-    const zombie = document.createElement('img');
-    zombie.className = 'wave-zombie';
-    zombie.alt = '';
-    zombie.src = `./assets/icons/${type}.svg`;
-    if (lead && i === sprites.length - 1) zombie.classList.add('wave-lead');
-    return zombie;
-  }));
+  setSceneZombies(types, lead);
   wave.hidden = false;
 }
 showWave(night);
@@ -105,6 +98,9 @@ if (import.meta.env.DEV) {
   const kind = new URLSearchParams(location.search).get('news') as PostInfo['kind'] | null;
   if (kind) showNews({ kind, night: 2, report: { night: 2, name: 'Amber Rush', held: 312, overrun: 1204, killed: 21850, deadliest: { type: 'sprinter', n: 640 }, best: { runId: 'abc123', by: 'some_player_name', score: 1184, size: 31, seconds: 44.2 } } });
 }
+
+// (after the midnight posts have had their say: they hide the lawn)
+requestAnimationFrame(() => startScene(wave, document.getElementById('paper')!));
 
 // (outside Reddit there's no Devvit context, so this is best-effort)
 const hello = document.getElementById('hello') as HTMLParagraphElement;
