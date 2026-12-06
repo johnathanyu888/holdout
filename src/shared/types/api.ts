@@ -4,14 +4,17 @@ import type { Found } from '../unlocks';
 import type { Feats } from '../badges';
 import type { BossPart } from '../boss';
 import type { Run, RunResult } from '../run';
+import type { Contraption } from './build';
 
 export type ApiMode = 'mock' | 'reddit';
 
 /** What the post is, beside tonight's game: last night's results, or its Build of the Day. */
 export interface PostInfo {
-  kind: 'report' | 'best';
+  kind: 'report' | 'best' | 'boss';
   night: number;
-  report: NightReport;
+  report?: NightReport;
+  /** A boss post: who's coming, and what the town built for it. */
+  boss?: { name: string; week: number; players: number; parts: number };
 }
 
 /** How a night went for everyone, by first tries. */
@@ -156,6 +159,8 @@ export interface WatchItem {
   /** A night's Build of the Day. */
   best?: boolean;
   night: number;
+  /** What was built (for its picture in the list). */
+  build?: Contraption;
 }
 
 export interface WatchList {

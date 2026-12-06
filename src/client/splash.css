@@ -323,3 +323,82 @@ footer {
 .news-row small { margin-left: 8px; font-size: 13px; font-weight: 800; color: #cfe2ff; }
 @media (prefers-reduced-motion: reduce) { .news, .bar i, .news-row { animation: none; } }
 @media (max-height: 430px) { .news { padding: 10px 14px; } .fig { padding: 5px 6px; } .fig b { font-size: 21px; } .bar { margin: 8px 0 2px; } .news-row { margin-top: 5px; padding: 3px 9px; } .news-row img { width: 26px; height: 26px; } .news-row span { display: none; } .news-row b { font-size: 14px; } }
+
+/* ---- the community at a glance: the boss coming, tonight's #1, how many held ---- */
+.pulse[hidden] {
+  display: none;
+}
+.pulse {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(400px, calc(100% - 32px));
+  margin-bottom: 10px;
+  animation: pulse-in 500ms 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes pulse-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px 6px 8px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: rgba(9, 13, 20, 0.78);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.chip:active {
+  transform: translateY(2px);
+}
+.chip img,
+.chip .crown {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.chip .face {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: #4d7ea8;
+  object-fit: cover;
+}
+.chip.lead b {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip .what {
+  font-size: 13px;
+}
+.chip .hp {
+  width: 44px;
+  height: 8px;
+  border: 1.5px solid #fff;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.chip .hp i {
+  display: block;
+  width: var(--w);
+  height: 100%;
+  background: #e5513f;
+}
+.chip.boss b {
+  color: #ffd34d;
+}
+.chip.held b {
+  color: #8fe89d;
+}

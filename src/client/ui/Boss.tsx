@@ -2,7 +2,7 @@
 // its raid, and what it leaves for those who helped.
 
 import type { RefObject } from 'preact';
-import { outro } from './outro';
+import { leaveCard, outro } from './outro';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { foundAt, unlockedParts } from '@shared/unlocks';
 import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossOffers, bossSpot, boostWords } from '@shared/boss';
@@ -565,7 +565,7 @@ export function BossDone() {
   if (!on || !r) return null;
   const won = r.outcome === 'won';
   const gets = won && r.mine > 0 && !r.claimed;
-  const done = () => session.bossDone.set(null);
+  const done = () => leaveCard('.boss-done', () => session.bossDone.set(null));
   const use = async () => {
     try {
       await session.api.claimBoss(r.test === 'reward' ? r.week : undefined);

@@ -86,6 +86,15 @@ export class BootScene extends Phaser.Scene {
     // opened to watch a build (a Watch button, or a link to one): that, instead of tonight
     if (!this.opened && session.mode === 'demo') {
       this.opened = true;
+      // (a boss post's Watch: its raid)
+      if (session.init?.post?.kind === 'boss') {
+        const b = await session.api.boss().catch(() => null);
+        if (b?.ok && b.raid) {
+          session.loadBoss(b.raid);
+          this.scene.restart();
+          return;
+        }
+      }
       const id = await session.api.openedTo(session.init).catch(() => null);
       const got = id ? await session.api.getRun(id) : null;
       if (got?.ok) {

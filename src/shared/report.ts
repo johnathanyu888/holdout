@@ -16,6 +16,9 @@ export const deadliestLine = (r: NightReport): string | null =>
 
 export const reportTitle = (r: NightReport): string => `${nightName(r)}: ${tally(r)}${r.deadliest ? `. Deadliest zombie: the ${kind(r.deadliest.type)}` : ''}`;
 
+/** The boss's raid-night post. */
+export const bossTitle = (name: string, parts: number): string => `${name} is here: ${parts} ${parts === 1 ? 'part' : 'parts'} built to stop it. Watch the raid`;
+
 export const bestTitle = (r: NightReport): string =>
   r.best ? `Build of the Day, ${nightName(r)}: u/${r.best.by} held with ${r.best.size} pieces in ${r.best.seconds.toFixed(1)}s` : `Build of the Day, ${nightName(r)}`;
 

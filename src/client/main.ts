@@ -10,12 +10,14 @@ import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { BestViewScene } from './scenes/BestViewScene';
 import { App } from './ui/App';
+import { installRays } from './ui/rays';
 await Promise.all([import('./style.css'), import('./ui/ui.css')]);
 
 const container = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 if (!container || !uiRoot) throw new Error('#game / #ui container missing');
 
+installRays();
 blockPageZoom();
 
 const vp = measure(container);

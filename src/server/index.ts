@@ -15,8 +15,8 @@ const { getRedditApiPlugins } = devvitPlugins as unknown as {
 };
 import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
-import { dayForNight, nightNumber, setVariant, variantOf } from '../shared/demo/days';
-import { bestTitle, reportText, reportTitle } from '../shared/report';
+import { dayForNight, nightNumber, nightStartsAt, setVariant, variantOf } from '../shared/demo/days';
+import { bestTitle, bossTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun, playRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { Board, Boss, BossGive, Profile, InitResponse, NightReport, PostInfo, MakeInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
@@ -413,6 +413,12 @@ const postReport = (r: NightReport) =>
 const postBest = (r: NightReport) =>
   approved(reddit.submitCustomPost({ title: bestTitle(r), postData: asData({ kind: 'best', night: r.night, report: r }), textFallback: { text: reportText(r) } }));
 
+const postBoss = (b: Boss) => {
+  const parts = b.parts.reduce((n, t) => n + t.n, 0);
+  const info: PostInfo = { kind: 'boss', night: b.raidNight, boss: { name: b.name, week: b.week, players: b.players, parts } };
+  return approved(reddit.submitCustomPost({ title: bossTitle(b.name, parts), postData: asData(info), textFallback: { text: `${b.name} is here. ${b.players} players built for it: ${parts} parts.` } }));
+};
+
 /** Posts a night's results and its Build of the Day, each once (unless it's a moderator trying it out). */
 async function postNight(night: number, trying = false): Promise<string[]> {
   const r = await nightReport(db, night, !trying);
@@ -429,6 +435,11 @@ async function postNight(night: number, trying = false): Promise<string[]> {
   // (nobody played, or nobody held: nothing to post)
   if (r.held + r.overrun > 0) await once(`${night}:report`, () => postReport(r));
   if (r.best) await once(`${night}:best`, () => postBest(r));
+  // (the boss's night is the one that's about to begin)
+  if (!trying) {
+    const b = await boss(db, null, nightStartsAt(night + 1) + 60_000).catch(() => null);
+    if (b?.ok && b.raidNight === night + 1 && b.raid) await once(`${night + 1}:boss`, () => postBoss(b));
+  }
   return made;
 }
 

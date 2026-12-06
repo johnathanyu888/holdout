@@ -14,3 +14,12 @@ export function outro(then: () => void): void {
     requestAnimationFrame(() => el.isConnected && el.classList.remove('leaving'));
   }, 200);
 }
+
+/** The same for a full-screen card that isn't a `.modal-wrap`: it gets `leaving` (see ui.css), then `then` takes it away. */
+export function leaveCard(selector: string, then: () => void): void {
+  const el = document.querySelector(selector);
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return then();
+  if (el.classList.contains('leaving')) return;
+  el.classList.add('leaving');
+  setTimeout(then, 280);
+}

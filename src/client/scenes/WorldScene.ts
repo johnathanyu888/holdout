@@ -542,9 +542,10 @@ export class WorldScene extends Phaser.Scene {
     } else if (state === 'funnel') {
       tile = practiceFunnelPlacement(c) ?? undefined;
       tool = 'wall:wood';
-      const run = practiceFunnelRun(c);
-      const end = run?.[run.length - 1];
-      text = !tile || !end ? '' : end.y < tile.y ? 'Drag up.' : end.y > tile.y ? 'Drag down.' : end.x > tile.x ? 'Drag right.' : 'Drag left.';
+      // (to the last tile of the run still to lay: a lone one left is a tap)
+      const left = practiceFunnelRun(c)?.filter(t => !c.walls.some(w => w.x === t.x && w.y === t.y));
+      const end = left?.[left.length - 1];
+      text = !tile || !end || (end.x === tile.x && end.y === tile.y) ? 'Tap.' : end.y < tile.y ? 'Drag up.' : end.y > tile.y ? 'Drag down.' : end.x > tile.x ? 'Drag right.' : 'Drag left.';
     } else if (state === 'house') {
       tile = PRACTICE_HOUSE;
       tool = 'house';
@@ -990,10 +991,22 @@ export class WorldScene extends Phaser.Scene {
 
   /** Back to the player's own night, where they left it. */
   private home(): void {
+    // (the boss's: what came of it, once they're back; the Watch card, if that's where they were)
+    const boss = session.watching.value?.id === 'boss' ? session.bossRaid : null;
+    const list = session.watchReturn;
+    session.watchReturn = false;
     this.leave();
     session.loadNight(session.tonight, dayForNight(session.tonight), false);
     session.returning = true;
     this.scene.start('Boot');
+    if (boss) session.bossDone.set(boss);
+    if (list) {
+      const off = session.phase.subscribe((p) => {
+        if (p === 'boot' || p === 'opening') return;
+        off();
+        window.setTimeout(() => session.watchList.set(true), 500);
+      });
+    }
   }
 
   /** The boss's raid, on the field everyone built. */
@@ -2068,14 +2081,6 @@ export class WorldScene extends Phaser.Scene {
       sfx.play('win');
       return;
     }
-    // (last night's, or anyone's before tonight's been won: back to tonight)
-    if (session.watching.value && (session.watchBack || !session.me.value?.won)) {
-      // (the boss's: what came of it, once they're back)
-      const boss = session.watching.value.id === 'boss' ? session.bossRaid : null;
-      this.home();
-      if (boss) session.bossDone.set(boss);
-      return;
-    }
     const lost = r.sim.outcome === 'lost';
     const kept = !lost ? this.victoryShot : null;
     this.victoryShot = null;
@@ -2083,7 +2088,8 @@ export class WorldScene extends Phaser.Scene {
     const nearest = session.nearest.get(session.night) ?? 0;
     if (near) session.nearest.set(session.night, Math.max(nearest, near.pct));
     const outcome = lost ? 'lost' : 'won';
-    const run = session.mode === 'demo' ? session.runOf(session.watching.value?.run.inputs ?? r.inputs) : null;
+    // (the boss's raid isn't a build of anyone's: no stars or size for it)
+    const run = session.mode === 'demo' && session.watching.value?.id !== 'boss' ? session.runOf(session.watching.value?.run.inputs ?? r.inputs) : null;
     const size = buildSize(session.store.current);
     const veteran = session.isVeteran;
     session.result.set({

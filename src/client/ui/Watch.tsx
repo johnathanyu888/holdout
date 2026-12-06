@@ -2,18 +2,21 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { dayForNight, nightDate } from '@shared/demo/days';
+import type { Contraption } from '@shared/types/build';
 import type { PlayerReplays, WatchList } from '@shared/types/api';
 import { HOUSE } from '@shared/demo/house';
 import { houseRun } from '../core/houseRun';
 import { session, toast } from '../core/session';
+import { LawnPic } from './BuildMap';
 import { outro } from './outro';
 import { IconClose, IconPlay } from './icons';
 
-function ReplayRow(p: { night: number; variant?: number; by?: string; size: number; busy: boolean; onWatch(): void }) {
+function ReplayRow(p: { night: number; variant?: number; by?: string; size: number; build?: Contraption; busy: boolean; onWatch(): void }) {
   const day = dayForNight(p.night, p.variant);
   return <button class="player-replay" type="button" disabled={p.busy}
     aria-label={'Watch ' + (p.by ? (p.by === HOUSE ? 'the house' : 'u/' + p.by) + ' on ' : '') + nightDate(p.night)} onClick={p.onWatch}>
-    <div class="replay-thumb"><img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" /></div>
+    {/* (the build itself, on its night's lawn, when there is one) */}
+    <div class={'replay-thumb' + (p.build ? ' built' : '')}>{p.build ? <LawnPic day={day} c={p.build} /> : <img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" />}</div>
     <span><small>{nightDate(p.night)}</small><strong>{day.mutationName}</strong><small>{p.by ? (p.by === HOUSE ? 'The house' : 'u/' + p.by) + ' / ' : ''}{p.size} parts</small></span>
     <i><IconPlay /></i>
   </button>;
@@ -43,7 +46,10 @@ function ReplayList() {
     const found = await load();
     if (!active.current) return;
     setBusy(false);
-    if (found.ok) session.actions.watch(found.saved, true);
+    if (found.ok) {
+      session.watchReturn = true;
+      session.actions.watch(found.saved, true);
+    }
     else toast(found.reason);
   };
   const example = recommended?.ok && !recommended.items.length ? houseRun(session.calendarTonight) : null;
@@ -69,10 +75,10 @@ function ReplayList() {
     </div>}
     {!result && !busy && <div class="replay-history" aria-label="Recommended builds">
       <b>Recommended builds</b>
-      {recommended?.items.slice(0, 5).map(raid => <ReplayRow key={raid.id} night={raid.night} by={raid.by} size={raid.size} busy={busy}
+      {recommended?.items.slice(0, 5).map(raid => <ReplayRow key={raid.id} night={raid.night} by={raid.by} size={raid.size} build={raid.build} busy={busy}
         onWatch={() => void watch(() => session.api.getRun(raid.id))} />)}
       {example && <ReplayRow {...example.item} variant={example.saved.run.variant} busy={busy}
-        onWatch={() => session.actions.watch(example.saved, true)} />}
+        onWatch={() => { session.watchReturn = true; session.actions.watch(example.saved, true); }} />}
       <small>{!recommended ? 'Loading…' : !recommended.ok ? recommended.reason : !recommended.items.length && !example ? 'No recommendations yet.' : ''}</small>
     </div>}
     <p role="status">{busy ? 'Loading…' : result && !result.ok ? result.reason : result?.ok && !result.raids.length ? 'No available replays.' : ''}</p>

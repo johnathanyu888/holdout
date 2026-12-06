@@ -248,7 +248,7 @@ class RedditApi implements ApiClient {
   }
 
   async openedTo(init: InitResponse | null): Promise<string | null> {
-    if (watching()) return init?.post?.report.best?.runId ?? null;
+    if (watching()) return init?.post?.report?.best?.runId ?? null;
     try {
       const { getShareData } = await import('@devvit/web/client');
       const id = getShareData();
@@ -430,6 +430,7 @@ class MockApi implements ApiClient {
       size: s.result.size,
       seconds: s.result.seconds,
       stars: starsForRun(s.run, s.result),
+      build: s.run.build,
     }));
     return { ok: true, items };
   }

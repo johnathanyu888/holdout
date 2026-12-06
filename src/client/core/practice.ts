@@ -85,7 +85,8 @@ export function practiceFunnelPlacement(c: Contraption): Tile | null {
 /** The next placement, always performed by the player on an initially empty lawn: every wire, then every saw. */
 export function practicePlacement(c: Contraption): { tool: string; tile: Tile; text: string } | null {
   const wire = PRACTICE_WIRES.find(t => !c.wires.some(w => w.x === t.x && w.y === t.y));
-  if (wire) return { tool: 'wire', tile: wire, text: 'Drag left.' };
+  // (one tile left, from a tap instead of a drag: nothing to drag)
+  if (wire) return { tool: 'wire', tile: wire, text: PRACTICE_WIRES.filter(t => !c.wires.some(w => w.x === t.x && w.y === t.y)).length > 1 ? 'Drag left.' : 'Tap.' };
   const saw = PRACTICE_SAWS.find(t => !c.parts.some(p => p.x === t.x && p.y === t.y));
   return saw ? { tool: 'part:saw_blade', tile: saw, text: 'Saw' } : null;
 }

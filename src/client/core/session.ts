@@ -319,6 +319,8 @@ function createSession() {
     watching: new Obs<SavedRun | null>(null),
     /** The raid being watched goes straight back to tonight when it's over. */
     watchBack: false,
+    /** They came from the Watch card, so it's open again when they're back. */
+    watchReturn: false,
     /** Never played before: the practice, a shorter draft and a starter circuit. */
     rookie: false,
     /** The guided first night, including its ability prompts and victory. */

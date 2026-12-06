@@ -1,7 +1,7 @@
 // The DOM UI over the canvas. Reads the session; calls session.actions.
 
 import { AbilityDemo } from './AbilityDemo';
-import { outro } from './outro';
+import { leaveCard, outro } from './outro';
 import { TutorialReward } from './TutorialReward';
 import { AdminPanel } from './AdminPanel';
 import { wearCrack } from '../render/wearCracks';
@@ -2309,9 +2309,9 @@ function Won({ r }: { r: RaidResult }) {
           <HeldOut stars={starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))} size={r.size} night={r.run.night} level={r.run.level} instant={instant} ring={!r.veteran} />
         ) : (<>
         <div class="eyebrow">
-          {practice ? 'FIRST NIGHT SURVIVED' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
+          {practice ? 'FIRST NIGHT SURVIVED' : seen?.id === 'boss' ? 'RAID NIGHT' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
         </div>
-        <h1>{seen ? `${who(seen.by)} won.` : 'You held out.'}</h1>
+        <h1>{seen ? seenLine(seen, true) : 'You held out.'}</h1>
         {practice ? starRow(3) : demo && r.run && r.size !== undefined && starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))}
         </>)}
         {own && <NextStar />}
@@ -2391,9 +2391,9 @@ function Lost({ r }: { r: RaidResult }) {
           <Overrun killed={r.killed} spawned={r.spawned} best={!!n?.best} instant={instant} />
         ) : (<>
         <div class="eyebrow">
-          NIGHT {session.night} {seen ? 'LOST' : 'OVERRUN'}
+          {seen?.id === 'boss' ? 'RAID NIGHT' : `NIGHT ${session.night} ${seen ? 'LOST' : 'OVERRUN'}`}
         </div>
-        <h1>{seen ? `${who(seen.by)} lost.` : r.reason === 'timeout' ? 'Dawn came too late.' : 'They got in.'}</h1>
+        <h1>{seen ? seenLine(seen, false) : r.reason === 'timeout' ? 'Dawn came too late.' : 'They got in.'}</h1>
         {n && (
           <div class="bf-near">
             <b>{n.big}</b> <span>{n.small}</span>
@@ -2577,17 +2577,37 @@ function WonFoot() {
 
 /** Under someone's raid: watch it again, or (once tonight's won) another. */
 function WatchMore(p: { again: SavedRun }) {
+  // (nothing sends them back until they tap: a tap that's not on Watch again, after the card has landed)
+  useEffect(() => {
+    let ready = false;
+    let gone = false;
+    const t = window.setTimeout(() => (ready = true), 900);
+    const go = (e: Event) => {
+      if (!ready || gone || (e.target as Element | null)?.closest?.('.watch-again, .admin-launch')) return;
+      gone = true;
+      session.actions.home();
+    };
+    window.addEventListener('pointerdown', go);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointerdown', go);
+    };
+  }, []);
+  const again = () => (p.again.id === 'boss' && session.bossRaid ? session.actions.watchBoss(session.bossRaid) : session.actions.watch(p.again, session.watchBack));
   return (
-    <div class="link-row">
-      <button class="retry-link" onClick={() => session.actions.home()}>
-        {homeLabel()}
+    <div class="watch-more">
+      <button class="big-btn watch-again" onClick={again}>
+        <IconPlay /> Watch again
       </button>
-      <button class="retry-link" onClick={() => session.actions.watch(p.again)}>
-        {session.watching.value ? 'Watch again' : 'Watch their raid'}
-      </button>
+      <p class="tutorial-victory-continue">Tap anywhere to continue</p>
     </div>
   );
 }
+/** What a watched raid's card calls its side: the boss's raid is the town's. */
+const seenLine = (seen: SavedRun, won: boolean): string => {
+  const boss = seen.id === 'boss' ? session.bossRaid : null;
+  return boss ? (won ? `${boss.name} fell.` : `${boss.name} got through.`) : `${who(seen.by)} ${won ? 'won' : 'lost'}.`;
+};
 
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
@@ -2889,10 +2909,12 @@ function Crates() {
   };
   const next = () => {
     sfx.play('pick');
-    setOpen(null);
-    void session.api.opened(open.at);
-    const cur = session.me.value;
-    if (cur) session.me.set({ ...cur, seen: Math.max(cur.seen, open.at) });
+    leaveCard('.crate-wrap', () => {
+      setOpen(null);
+      void session.api.opened(open.at);
+      const cur = session.me.value;
+      if (cur) session.me.set({ ...cur, seen: Math.max(cur.seen, open.at) });
+    });
   };
   const kind = slotKind(`part:${type}`, true);
   const name = SHORT[type] ?? partLabel(type);

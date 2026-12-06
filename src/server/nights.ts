@@ -407,6 +407,7 @@ const item = (s: SavedRun, best = false): WatchItem => ({
   size: s.result.size,
   seconds: s.result.seconds,
   stars: s.veteran ? 0 : starsForRun(s.run, s.result),
+  build: s.run.build,
   ...(best ? { best: true } : {}),
 });
 
