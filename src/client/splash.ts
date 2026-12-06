@@ -173,27 +173,41 @@ try {
   // no Devvit context
 }
 
-// The community, at a glance: the boss on its way, tonight's #1, and how many held. Each opens the game.
-// (the boss's HP as shared/boss.ts has it; that file's too heavy for the light card)
-const hpOf = (n: number): number => 350 + 27 * Math.min(400, n);
-const MAX_HP = hpOf(400);
+// The community, at a glance, as three rings: the boss on its way (the ring fills toward raid night), tonight's #1, and how many won.
+// Each opens the game.
 const DAY = 86_400_000;
-function chip(cls: string, ...kids: (Node | string)[]): HTMLButtonElement {
+const WEEK = 7 * DAY; // (a boss comes every seven nights: shared/boss.ts has it, but that file's too heavy for the light card)
+function ring(cls: string, label: string, ...disc: (Node | string)[]): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = `chip ${cls}`;
-  b.append(...kids);
+  b.className = `ring ${cls}`;
+  const dial = el('span', 'dial');
+  dial.append(...disc);
+  b.append(dial, ...(label ? [el('span', 'lab', label)] : []));
   b.addEventListener('click', (event) => openGame(event, 'game'));
   return b;
 }
-const icon = (name: string): HTMLImageElement => {
-  const i = document.createElement('img');
-  i.src = `./assets/icons/${name}.svg`;
-  i.alt = '';
-  return i;
-};
+const SVG = 'http://www.w3.org/2000/svg';
+/** The ring round the boss: a track, and an arc of how much of the week has gone. */
+function arc(fraction: number): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 96 96');
+  svg.setAttribute('class', 'arc');
+  const R = 44;
+  const C = 2 * Math.PI * R;
+  for (const [cls, f] of [['tr', 1], ['fg', Math.max(0.04, Math.min(1, fraction))]] as const) {
+    const c = document.createElementNS(SVG, 'circle');
+    c.setAttribute('class', cls);
+    c.setAttribute('cx', '48');
+    c.setAttribute('cy', '48');
+    c.setAttribute('r', String(R));
+    c.setAttribute('stroke-dasharray', `${C * f} ${C}`);
+    svg.append(c);
+  }
+  return svg;
+}
 const crown = (): SVGSVGElement => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('class', 'crown');
   svg.innerHTML = '<path d="M3.5 18.5 L2 7 L8 11.5 L12 4 L16 11.5 L22 7 L20.5 18.5 Z" fill="#ffd34d" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>';
@@ -201,26 +215,27 @@ const crown = (): SVGSVGElement => {
 };
 function showPulse(boss: Boss | null, board: Board | null, avatar: string | undefined): void {
   const box = document.getElementById('pulse') as HTMLElement;
-  const chips: HTMLElement[] = [];
+  const rings: HTMLElement[] = [];
   if (boss?.ok) {
     const left = (boss.raidNight - night) * DAY + (DAY - (Date.now() % DAY));
     const days = Math.floor(left / DAY);
     const hours = Math.floor((left % DAY) / 3_600_000);
     const when = boss.raidNight <= night ? 'tonight' : days > 0 ? `${days}d ${hours}h` : `${hours}h`;
-    const hp = el('i', '');
-    hp.style.setProperty('--w', `${Math.min(100, (100 * hpOf(boss.parts.reduce((a, p) => a + p.n, 0))) / MAX_HP)}%`);
-    const bar = el('span', 'hp');
-    bar.append(hp);
-    chips.push(chip('boss', icon('colossus'), el('span', 'what', boss.name.replace(/^The /, '')), bar, el('b', '', when)));
+    const icon = document.createElement('img');
+    icon.src = './assets/icons/colossus.svg';
+    icon.alt = '';
+    rings.push(ring('boss', when, arc(1 - left / WEEK), icon));
   }
   const top = board?.ok ? board.tonight[0] : undefined;
   if (top) {
     const face = avatar ? Object.assign(document.createElement('img'), { src: avatar, alt: '', className: 'face' }) : el('span', 'face');
-    chips.push(chip('lead', crown(), face, el('b', '', `u/${top.by}`)));
+    const b = ring('lead', top.by, crown(), face);
+    b.append(el('span', 'rank', '#1'));
+    rings.push(b);
   }
-  if (board?.ok && board.tonight.length) chips.push(chip('held', el('b', '', num(board.tonight.length)), el('span', '', 'held tonight')));
-  if (!chips.length) return;
-  box.replaceChildren(...chips);
+  if (board?.ok && board.tonight.length) rings.push(ring('won', 'won', el('b', '', num(board.tonight.length))));
+  if (!rings.length) return;
+  box.replaceChildren(...rings);
   box.hidden = false;
 }
 void (async () => {

@@ -579,6 +579,8 @@ function createSession() {
     /** Where the guide's tile is on screen. It moves every frame while the camera eases, so it's apart from `coach`: only what follows it redraws. */
     /** The tutorial is waiting for a tap, which is also what lets a phone play sound. */
     audioGate: new Obs(false),
+    /** The boss's raid is about to be shown: its name, for the warning card. */
+    bossWarn: new Obs<string | null>(null),
     /** The loading card is coming up before a night is swapped (see WorldScene.cover). */
     veil: new Obs(false),
     coachAt: new Obs<{ x: number; y: number; size?: number } | null>(null),

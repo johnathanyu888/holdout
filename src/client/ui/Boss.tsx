@@ -44,6 +44,39 @@ export const watchedBossKey = (week: number) => 'boss-watched:' + (session.init?
 
 export const hasWatchedBoss = (week: number): boolean => !!local.load(watchedBossKey(week));
 
+/**
+ * Sends the player to the boss's raid, but not mid-way through anything of theirs: it waits until the win's big show, the chests,
+ * the streak and the other cards are done (each is checked live), then warns them (the card fades in and out), then goes.
+ * `stop` says it's no longer needed. Returns a cancel.
+ */
+export function sendToBoss(name: string, go: () => void | Promise<void>, stop: () => boolean = () => false): () => void {
+  const stillGoing = () =>
+    !!document.querySelector('.crate-wrap, .bf:not(.held-in) .held, .bb-wrap, .mk-card, .boss-done') ||
+    [session.streakUp, session.bossDone, session.adminOpen, session.yard, session.boardOpen, session.partsOpen, session.sharing, session.watchList, session.makerOpen, session.bestUp, session.showUp, session.audioGate, session.veil].some((o) => !!o.value) ||
+    (!!session.me.value && !session.me.value.lost && foundAt(session.me.value) > session.me.value.seen);
+  let timer = 0;
+  const check = () => {
+    if (stop()) return;
+    if (stillGoing()) {
+      timer = window.setTimeout(check, 400);
+      return;
+    }
+    session.bossWarn.set(name);
+    sfx.play('whoosh');
+    timer = window.setTimeout(() => {
+      leaveCard('.boss-warn', () => {
+        session.bossWarn.set(null);
+        if (!stop()) void go();
+      });
+    }, 2400);
+  };
+  timer = window.setTimeout(check, 350);
+  return () => {
+    window.clearTimeout(timer);
+    if (session.bossWarn.value) session.bossWarn.set(null);
+  };
+}
+
 export function BossAutoRaid() {
   const phase = useObs(session.phase);
   const result = useObs(session.result);
@@ -84,10 +117,7 @@ export function BossAutoRaid() {
   useEffect(() => {
     if (!ownResult || queued || saving || busy || (bossOpen && !live) || !raid || rewardsDue) return;
     if (local.load(watchedBossKey(raid.week))) return;
-    const timer = window.setTimeout(() => {
-      if (!local.load(watchedBossKey(raid.week))) session.actions.watchBoss(raid);
-    }, 350);
-    return () => window.clearTimeout(timer);
+    return sendToBoss(raid.name, () => { if (!local.load(watchedBossKey(raid.week))) session.actions.watchBoss(raid); }, () => !!local.load(watchedBossKey(raid.week)));
   }, [ownResult, queued, saving, busy, bossOpen, live, raid?.week, rewardsDue, result]);
   return null;
 }

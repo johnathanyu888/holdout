@@ -165,6 +165,7 @@ export function App() {
       <LoadVeil />
       {phase === 'opening' && <MapIntro />}
       <AudioGate />
+      <BossWarn />
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && (!practice || ['place', 'lever', 'funnel'].includes(practice)) && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
@@ -1193,6 +1194,21 @@ function LoadVeil() {
     <div class={`load-veil ${on ? 'in' : 'out'}`} role="status" aria-label="Loading" aria-hidden={!on}>
       <img src="./holdout-logo.png" width="665" height="125" alt="" />
       <i aria-hidden="true" />
+    </div>
+  );
+}
+
+/** A moment before the boss's raid is shown: its name and that it's next, so the screen going dark is no surprise. */
+function BossWarn() {
+  const name = useObs(session.bossWarn);
+  if (!name) return null;
+  return (
+    <div class="boss-warn" role="status">
+      <img src={icon('colossus')} alt="" />
+      <span>
+        <b>{name}</b>
+        <small>Raid starting</small>
+      </span>
     </div>
   );
 }

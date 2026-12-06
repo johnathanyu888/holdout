@@ -10,7 +10,7 @@ import { useObs } from '../core/observable';
 import { tutorialKey } from '../core/practice';
 import { session, toast } from '../core/session';
 import { IconClose } from './icons';
-import { BossFieldEditor } from './Boss';
+import { BossFieldEditor, sendToBoss } from './Boss';
 import { ProgressEditor } from './ProgressEditor';
 
 /** The server grants this panel only to u/sacred_fight. Mock mode enables local QA. */
@@ -115,8 +115,8 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     foundAt(me) <= me.seen && !session.trial && !practice;
   useEffect(() => {
     if (!eligible) return;
-    const launch = window.setTimeout(() => void testBoss('reward'), 550);
-    return () => window.clearTimeout(launch);
+    // (after the win's show and its chests, with a warning first)
+    return sendToBoss(session.boss.value?.name ?? 'The Colossus', () => testBoss('reward'));
   }, [eligible]);
   if (!session.canTest) return null;
   const queueBoss = async () => {
