@@ -17,6 +17,8 @@ export const raidNight = (week: number): number => week * WEEK_NIGHTS;
 export const isRaidNight = (night: number): boolean => night % WEEK_NIGHTS === 0;
 
 export const bossSeenKey = (week: number): string => `boss-intro:${week}`;
+/** They've watched that week's raid (kept on the server, so it holds across devices and reloads). */
+export const bossWatchedKey = (week: number): string => `boss-watched:${week}`;
 
 const NAMES = ['The Colossus', 'The Gravedigger', 'Old Ironhide', 'The Landslide'] as const;
 export const bossName = (week: number): string => NAMES[(week - 1) % NAMES.length] as string;

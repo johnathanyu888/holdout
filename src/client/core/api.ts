@@ -42,7 +42,7 @@ export interface ApiClient {
   boss(): Promise<Boss | null>;
   startBoss(week: number): Promise<BossRaid>;
   editBoss(edit: BossEdit): Promise<BossGive>;
-  markBossSeen(week: number): Promise<void>;
+  markBossSeen(week: number, watched?: boolean): Promise<void>;
   /** Last night's best build has been shown to them. */
   markBestSeen(): Promise<void>;
   giveBoss(x: number, y: number, type: string): Promise<BossGive>;
@@ -102,8 +102,8 @@ class RedditApi implements ApiClient {
     await postJson('/api/best/seen', {}).catch(() => {});
   }
 
-  async markBossSeen(week: number): Promise<void> {
-    const result = await postJson('/api/boss/seen', { week });
+  async markBossSeen(week: number, watched = false): Promise<void> {
+    const result = await postJson('/api/boss/seen', { week, ...(watched ? { watched: true } : {}) });
     if (!result.ok) throw new Error('Could not save the weekly boss view.');
   }
 
@@ -531,8 +531,8 @@ class MockApi implements ApiClient {
     this.keep();
   }
 
-  async markBossSeen(week: number): Promise<void> {
-    local.save(bossSeenKey(week), true);
+  async markBossSeen(week: number, watched = false): Promise<void> {
+    if (!watched) local.save(bossSeenKey(week), true);
   }
 
   async giveBoss(x: number, y: number, type: string): Promise<BossGive> {

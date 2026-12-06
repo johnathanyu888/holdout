@@ -67,7 +67,7 @@ api.post('/best/seen', async (c) => {
 api.post('/boss/seen', async (c) => {
   if (!context.userId) return c.json({ ok: false }, 401);
   const body = await c.req.json().catch(() => null);
-  const ok = await markBossSeen(db, context.userId, Date.now(), body?.week);
+  const ok = await markBossSeen(db, context.userId, Date.now(), body?.week, body?.watched === true);
   return c.json({ ok }, ok ? 200 : 409);
 });
 

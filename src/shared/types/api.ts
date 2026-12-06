@@ -211,6 +211,8 @@ export interface BossRaid {
 export interface Boss {
   variant?: number;
   seen?: boolean;
+  /** They've watched the raid that's showing (`raid`). */
+  watched?: boolean;
   ok: boolean;
   week: number;
   night: number;

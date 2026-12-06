@@ -222,6 +222,14 @@ function createSession() {
     day.kit = k.kit;
     day.materials = k.materials;
     day.spawns = k.spawns;
+    // (a machine they've no part for is a saw: see playerDay)
+    (day.fixtures ?? []).forEach((f, i) => {
+      const t = k.fixtures?.[i];
+      if (t) {
+        f.type = t.type;
+        if (t.config === undefined) delete f.config;
+      }
+    });
   };
   applyKit();
   draftPicks.subscribe(applyKit);

@@ -379,6 +379,11 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect((await put('bob', 4, 4, 'wall', sunday)).ok).toBe(false);
     const raid = (await boss(db, who('bob'), sunday)).raid!;
     expect(raid).toMatchObject({ week: 1, mine: 1, claimed: false, outcome: bossOutcome(1, raid.parts) });
+    // (watching the raid is kept on the server, so a reload or another device doesn't send them again)
+    expect((await boss(db, who('bob'), sunday)).watched).toBeUndefined();
+    expect(await markBossSeen(db, 't2_bob', sunday, 1, true)).toBe(true);
+    expect((await boss(db, who('bob'), sunday)).watched).toBe(true);
+    expect((await boss(db, who('ann'), sunday)).watched).toBeUndefined();
     expect(await claimBoss(db, who('bob'), sunday)).toBe(raid.outcome === 'won');
     // (beaten: those who helped get what it leaves, and nobody else does)
     await db.set('boss:1:out', 'won');

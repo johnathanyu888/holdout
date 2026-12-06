@@ -71,6 +71,13 @@ export function playerDay(base: DayConfig, picks: readonly Pick[], repaired: rea
   day.spawns = { ...day.spawns, zombies: zombiesAt(day.spawns.zombies, level, version === LEGACY_RUN_VERSION) };
   day.obstacles = (day.obstacles ?? []).filter((_, i) => !cleared.includes(i));
   (day.fixtures ?? []).forEach((f, i) => (f.broken = f.broken && !repaired.includes(i)));
+  // a machine they haven't got the part for (or the way to power it) would only be a tease: it's a saw, which everyone has
+  const owned = new Set(unlocked ?? PART_ORDER.slice(0, got ?? level * 2));
+  for (const f of day.fixtures ?? []) {
+    if (!PART_ORDER.includes(f.type) || owned.has(f.type)) continue;
+    f.type = 'saw_blade';
+    delete f.config;
+  }
   return day;
 }
 

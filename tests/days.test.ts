@@ -228,3 +228,14 @@ describe("the test picker's chosen waves", () => {
     expect(nightWith(2, {})).toBe(WEEK[1]);
   });
 });
+
+describe('a map machine', () => {
+  it("is a saw when they haven't the part for it, and itself once they have", () => {
+    const base = { ...dayForNight(1), fixtures: [{ type: 'crusher', x: 5, y: 5, rot: 0 as const, broken: true, repairSeconds: 25 }] };
+    expect(playerDay(base, [], [], [], 0).fixtures![0]!.type).toBe('saw_blade');
+    expect(playerDay(base, [], [], [], 1).fixtures![0]!.type).toBe('saw_blade'); // (a crate's two parts: not it yet)
+    expect(playerDay(base, [], [], [], 3).fixtures![0]!.type).toBe('crusher');
+    expect(playerDay(base, [], [], [], MAX_LEVEL).fixtures![0]!.type).toBe('crusher');
+    expect(playerDay(base, [], [], [], 3, 4).fixtures![0]!.type).toBe('saw_blade'); // (found 4 of 10)
+  });
+});

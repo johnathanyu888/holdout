@@ -1055,6 +1055,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   private watchBoss(r: BossRaid): void {
     if (this.cover(() => this.watchBoss(r))) return;
     local.save(watchedBossKey(r.week), true);
+    void session.api.markBossSeen(r.week, true).catch(() => {});
     this.leave();
     session.loadBoss(r);
     session.watchBack = true;

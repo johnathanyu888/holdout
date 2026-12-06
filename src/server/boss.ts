@@ -1,6 +1,6 @@
 // The week's boss, kept: the field everyone adds to, who has, and what came of it (see shared/boss.ts).
 
-import { type BossPart, WEEK_NIGHTS, bossBoostable, bossEditTile, bossSeenKey, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, raidNight, weekOf } from '../shared/boss';
+import { type BossPart, WEEK_NIGHTS, bossBoostable, bossEditTile, bossSeenKey, bossWatchedKey, bossName, bossOutcome, bossPartOpen, bossSkin, bossSpot, isBossPart, raidNight, weekOf } from '../shared/boss';
 import { nightNumber } from '../shared/demo/days';
 import { unlockedParts } from '../shared/unlocks';
 import { isTestingAdmin } from '../shared/admin';
@@ -130,6 +130,8 @@ export async function boss(db: Store, who: Player | null, now: number): Promise<
   const parts = await field(db, week);
   const gave = who ? await db.hGet(gaveKey(week), `${who.id}:${night}`) : undefined;
   const seen = who ? await db.hGet(userKey(who.id), bossSeenKey(week)) : undefined;
+  const shown = await raid(db, who?.id ?? null, night, clock);
+  const watched = who && shown ? await db.hGet(userKey(who.id), bossWatchedKey(shown.week)) : undefined;
   return {
     ok: true,
     week,
@@ -142,13 +144,16 @@ export async function boss(db: Store, who: Player | null, now: number): Promise<
     mine: who ? Number((await db.zScore(whoKey(week), who.id)) ?? 0) : 0,
     given: gave !== undefined,
     ...(seen === undefined ? {} : { seen: seen === '1' }),
-    raid: await raid(db, who?.id ?? null, night, clock),
+    ...(watched === '1' ? { watched: true } : {}),
+    raid: shown,
   };
 }
 
-export async function markBossSeen(db: Store, userId: string, now: number, week: unknown): Promise<boolean> {
-  if (week !== (await bossClock(db, nightNumber(now))).week) return false;
-  await db.hSet(userKey(userId), { [bossSeenKey(week)]: '1' });
+export async function markBossSeen(db: Store, userId: string, now: number, week: unknown, watched = false): Promise<boolean> {
+  const current = (await bossClock(db, nightNumber(now))).week;
+  // (a raid watched just after the week turned over is still last week's)
+  if (typeof week !== 'number' || !(watched ? Number.isInteger(week) && week >= current - 1 && week <= current : week === current)) return false;
+  await db.hSet(userKey(userId), { [watched ? bossWatchedKey(week) : bossSeenKey(week)]: '1' });
   return true;
 }
 

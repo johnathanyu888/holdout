@@ -42,7 +42,11 @@ export async function loadBoss(): Promise<Boss | null> {
 
 export const watchedBossKey = (week: number) => 'boss-watched:' + (session.init?.userName?.toLowerCase() ?? 'guest') + ':' + week;
 
-export const hasWatchedBoss = (week: number): boolean => !!local.load(watchedBossKey(week));
+/** (on the device, at once; and on the server, which holds across devices and a webview that forgets) */
+export const hasWatchedBoss = (week: number): boolean => {
+  const b = session.boss.value;
+  return !!local.load(watchedBossKey(week)) || (!!b?.watched && b.raid?.week === week);
+};
 
 /**
  * Sends the player to the boss's raid, but not mid-way through anything of theirs: it waits until the win's big show, the chests,
@@ -116,8 +120,8 @@ export function BossAutoRaid() {
   const rewardsDue = me && !me.lost && result?.outcome === 'won' && foundAt(me) > me.seen;
   useEffect(() => {
     if (!ownResult || queued || saving || busy || (bossOpen && !live) || !raid || rewardsDue) return;
-    if (local.load(watchedBossKey(raid.week))) return;
-    return sendToBoss(raid.name, () => { if (!local.load(watchedBossKey(raid.week))) session.actions.watchBoss(raid); }, () => !!local.load(watchedBossKey(raid.week)));
+    if (hasWatchedBoss(raid.week)) return;
+    return sendToBoss(raid.name, () => { if (!hasWatchedBoss(raid.week)) session.actions.watchBoss(raid); }, () => hasWatchedBoss(raid.week));
   }, [ownResult, queued, saving, busy, bossOpen, live, raid?.week, rewardsDue, result]);
   return null;
 }
