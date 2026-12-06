@@ -11941,3 +11941,5 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 .load-veil.out { animation: veil-out 420ms ease-in forwards; pointer-events: none; }
 @keyframes veil-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .load-veil i::before { animation: none; } }
+
+.tutorial-shade i { position: absolute; background: rgba(12, 17, 22, 0.58); }

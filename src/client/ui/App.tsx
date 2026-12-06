@@ -1703,20 +1703,18 @@ function TutorialFocus() {
   if (!rect) return null;
   const pulse = at ? { x: at.x, y: at.y, size: at.size ?? 64 } : null;
   const placing = practice === 'place' || practice === 'lever' || practice === 'funnel' || practice === 'house';
+  const hx = Math.max(0, rect.x - 12);
+  const hy = Math.max(0, rect.y - 12);
+  const hw = rect.w + 24 + Math.min(0, rect.x - 12);
+  const hh = rect.h + 24 + Math.min(0, rect.y - 12);
   return <>
-    <svg class="tutorial-shade" width="100%" height="100%" aria-hidden="true">
-      <defs>
-        <filter id="tutorial-feather" x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="14" />
-          <feComponentTransfer><feFuncA type="linear" slope="2" /></feComponentTransfer>
-        </filter>
-        <mask id="tutorial-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-          <rect width="100%" height="100%" fill="white" />
-          <rect x={rect.x - 12} y={rect.y - 12} width={rect.w + 24} height={rect.h + 24} rx="7" fill="black" filter="url(#tutorial-feather)" />
-        </mask>
-      </defs>
-      <rect width="100%" height="100%" fill="rgba(12,17,22,.58)" mask="url(#tutorial-cutout)" />
-    </svg>
+    {/* (four plain dark panels round the highlight: an SVG mask and blur over the whole screen, redrawn as the camera moves, ran a phone at 30 fps) */}
+    <div class="tutorial-shade" aria-hidden="true">
+      <i style={{ left: 0, top: 0, right: 0, height: `${hy}px` }} />
+      <i style={{ left: 0, top: `${hy + hh}px`, right: 0, bottom: 0 }} />
+      <i style={{ left: 0, top: `${hy}px`, width: `${hx}px`, height: `${hh}px` }} />
+      <i style={{ left: `${hx + hw}px`, top: `${hy}px`, right: 0, height: `${hh}px` }} />
+    </div>
     {coach?.step.slot && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && pulse && <div class="tutorial-pulse" style={{ left: `${pulse.x}px`, top: `${pulse.y}px`, width: `${pulse.size}px`, height: `${pulse.size}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
