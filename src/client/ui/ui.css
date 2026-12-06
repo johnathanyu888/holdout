@@ -5967,7 +5967,7 @@ body {
 .sighting {
   position: absolute;
   left: 50%;
-  top: calc(var(--safe-t, 10px) + 66px);
+  top: calc(var(--safe-t, 10px) + 96px);
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -6162,7 +6162,7 @@ body {
 }
 @media (max-width: 560px) {
   .sighting {
-    top: calc(var(--safe-t) + 58px);
+    top: calc(var(--safe-t) + 88px);
     gap: 9px;
     padding: 6px 13px 6px 7px;
     border-radius: 12px;
@@ -10761,7 +10761,7 @@ body {
 }
 #ui .tutorial-text .tutorial-continue { font: 400 12px/1.4 var(--font); }
 #ui .coach-banner.tutorial-quiet { font-weight: 400; }
-#ui .tutorial-pulse i { border-width: 2px; filter: blur(2px); animation-name: tutorial-soft-ripple; }
+#ui .tutorial-pulse i { border-width: 2px; opacity: 0.8; animation-name: tutorial-soft-ripple; }
 @keyframes tutorial-soft-ripple { from { transform: scale(.9); opacity: .55; } to { transform: scale(2.1); opacity: 0; } }
 #ui .tray-wrap.tutorial-fight { position: absolute; bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); left: 50%; right: auto; transform: translateX(-50%); padding: 0; display: block; animation-name: tutorial-fight-enter; }
 #ui .tutorial-fight .fight-dock, #ui .tutorial-fight .fight-steps { width: 100%; margin: 0; }
@@ -11734,14 +11734,16 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
   background: radial-gradient(circle at 50% 42%, #1b2b4a 0%, #0b1220 62%, #05080e 100%);
   clip-path: circle(0px at var(--x) var(--y));
 }
+.nightfall b, .nightfall i {
+  grid-area: 1 / 1; font: 900 clamp(44px, 14vw, 96px)/1 var(--font); letter-spacing: 0.1em;
+}
 .nightfall b {
-  font: 900 clamp(44px, 14vw, 96px)/1 var(--font); letter-spacing: 0.1em;
   background: linear-gradient(100deg, #f2b544 0%, #ffd34d 38%, #fffbe8 48%, #ffd34d 58%, #f2b544 100%) 0 0 / 300% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  padding: 0.3em 0.5em;
-  filter: drop-shadow(0 4px 0 #000) drop-shadow(0 0 24px rgba(255, 211, 77, 0.5));
   animation: bb-glint 1600ms 800ms ease-in-out infinite;
 }
+/* (the glow and the dark edge are a text-shadow of a copy behind it, so nothing is cut off at a box) */
+.nightfall i { font-style: normal; color: transparent; text-shadow: 0 4px 0 #000, 0 0 24px rgba(255, 211, 77, 0.5), 0 0 48px rgba(255, 211, 77, 0.25); }
 /* the loss card's red button stays red under the pointer (a brighter red, not the light hover) */
 #ui .bf.lost .big-btn:not(:disabled):hover { background: #f05a4b; }
 /* the close button in the corner, not a row of its own */
@@ -11915,3 +11917,7 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 @media (max-height: 700px) and (max-width: 559px) {
   .bf-bottom .week { display: none; }
 }
+#ui .mk-card:has(.mk-mine) { width: min(340px, 100%); }
+/* Watch again: room round the words, and the play mark apart from them */
+#ui .watch-more .big-btn.watch-again { min-width: 230px; padding: 0 34px; gap: 0 12px; font-size: 18px; letter-spacing: 0.03em; white-space: nowrap; }
+#ui .watch-more .big-btn.watch-again svg { width: 20px; height: 20px; }

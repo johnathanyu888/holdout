@@ -1169,7 +1169,7 @@ function NightPicker() {
   );
 }
 
-/** The first of a kind tonight: its face, its name and what it does, under the top bar for a few seconds. */
+/** The first of a kind tonight: its face, its name and what it does, centred a little below the top bar for a few seconds. */
 function Sighting() {
   const s = useObs(session.sighting);
   const [gone, setGone] = useState(0);
@@ -1179,12 +1179,8 @@ function Sighting() {
     return () => clearTimeout(h);
   }, [s]);
   if (!s || gone === s.id) return null;
-  // (straight under the raid clock, wherever the top bar has put it)
-  const clock = document.querySelector('#ui .topbar .clock')?.getBoundingClientRect();
-  const ui = document.getElementById('ui')?.getBoundingClientRect();
-  const at = clock && ui ? { left: `${clock.left + clock.width / 2 - ui.left}px`, top: `${clock.bottom - ui.top + 8}px` } : undefined;
   return (
-    <div class="sighting" key={s.id} role="status" style={at}>
+    <div class="sighting" key={s.id} role="status">
       <img src={icon(s.type)} alt="" />
       <span>
         <b>{zombieDef(s.type).label}</b>

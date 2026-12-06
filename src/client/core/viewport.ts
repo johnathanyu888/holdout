@@ -7,7 +7,8 @@ import type Phaser from 'phaser';
 export const VIEWPORT_EVENT = 'holdout:viewport';
 export const MAX_DPR = 2;
 /** The sharpest the canvas draws right now (lowered on devices that can't keep up: see core/quality.ts). */
-let dprCap = MAX_DPR;
+// (a phone starts a step lower: the flat art barely shows it, and the tutorial's the first thing it has to run)
+let dprCap = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1.5 : MAX_DPR;
 let reapply: () => void = () => {};
 
 export function getDprCap(): number {

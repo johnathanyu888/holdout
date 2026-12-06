@@ -9,7 +9,7 @@ export function nightfall(at: { x: number; y: number } | null, go: () => void): 
   const el = document.createElement('div');
   el.className = 'nightfall';
   el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = '<b>TONIGHT</b>';
+  el.innerHTML = '<i>TONIGHT</i><b>TONIGHT</b>';
   const x = at?.x ?? innerWidth / 2;
   const y = at?.y ?? innerHeight / 2;
   el.style.setProperty('--x', `${x}px`);
@@ -19,7 +19,10 @@ export function nightfall(at: { x: number; y: number } | null, go: () => void): 
   const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   el.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${r}px at ${x}px ${y}px)` }], { duration: 650, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' });
   const word = el.querySelector('b') as HTMLElement;
-  word.animate([{ opacity: 0, transform: 'scale(3)', filter: 'blur(8px)' }, { opacity: 1, transform: 'scale(.95)', filter: 'blur(0)', offset: 0.8 }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 420, easing: 'cubic-bezier(.6,0,.9,.5)', fill: 'backwards' });
+  const glow = el.querySelector('i') as HTMLElement;
+  const punch = { duration: 420, delay: 420, easing: 'cubic-bezier(.6,0,.9,.5)', fill: 'backwards' } as const;
+  word.animate([{ opacity: 0, transform: 'scale(3)' }, { opacity: 1, transform: 'scale(.95)', offset: 0.8 }, { opacity: 1, transform: 'none' }], punch);
+  glow.animate([{ opacity: 0, transform: 'scale(3)' }, { opacity: 1, transform: 'scale(.95)', offset: 0.8 }, { opacity: 1, transform: 'none' }], punch);
   window.setTimeout(() => sfx.play('crushDrop'), 760);
   let lifted = false;
   let off = () => {};

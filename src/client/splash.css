@@ -402,3 +402,16 @@ footer {
 .chip.held b {
   color: #8fe89d;
 }
+
+/* (the midnight posts have their own news and two buttons: the strip would push them off the card) */
+.has-news .pulse {
+  display: none;
+}
+.pulse {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.chip {
+  padding: 4px 9px 4px 6px;
+  font-size: 13px;
+}
