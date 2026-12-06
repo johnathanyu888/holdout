@@ -14,15 +14,8 @@ const SLAM_AT = 850;
 const SLAM_EVERY = 95;
 const SLAM_MS = 240;
 
-export const PLACE_NAME: Record<SceneName, string> = {
-  meadow: 'Green Meadow',
-  orchard: 'Amber Orchard',
-  graveyard: 'Hollow Graveyard',
-  canyon: 'Red Canyon',
-  snow: 'White Snowfield',
-  swamp: 'Drowned Swamp',
-  blight: 'Black Blight',
-};
+import { PLACE_NAME } from '@shared/demo/nightGen';
+export { PLACE_NAME };
 
 interface Bit {
   x: number;
@@ -401,7 +394,7 @@ export function MapIntro() {
     <div class={`map-intro at-${scene}`} role="button" tabIndex={0} aria-label="Skip" style={{ animationDelay: `${INTRO_MS - OUT_MS}ms`, animationDuration: `${OUT_MS}ms` }} onClick={() => session.actions.skipOpening()}>
       <div class="map-intro-words" ref={words}>
         <span>
-          <i>{PLACE_NAME[scene]}</i>
+          <i>{day.maker ? 'Tonight' : PLACE_NAME[scene]}</i>
         </span>
         <b aria-label={day.mutationName}>
           {day.mutationName.split(' ').map((word, w, all) => {
@@ -418,7 +411,7 @@ export function MapIntro() {
           })}
         </b>
         <em>
-          <i>{session.practice.value ? 'Tutorial' : session.watching.value?.id === 'boss' ? 'Weekly boss' : `Night ${session.night}`}</i>
+          <i>{session.practice.value ? 'Tutorial' : session.watching.value?.id === 'boss' ? 'Weekly boss' : day.maker ? `made by u/${day.maker.by}` : `Night ${session.night}`}</i>
           <i>
             <s>{session.practice.value ? zombies : shown}</s> zombies
           </i>

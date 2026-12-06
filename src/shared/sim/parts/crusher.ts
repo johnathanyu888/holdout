@@ -2,7 +2,7 @@
 // zombie is under it, it drops (0.3s, and who's under it can't get away) and slams for
 // 120 damage to every zombie on the tile (scaled by strength), stuns what survives for
 // 0.5s, and takes 2.2s to winch back up. One big hit: best on tough zombies, wasted on a
-// lone crawler. Only a pressure plate's power works it (no inlet, lever or battery).
+// lone crawler. Only a pressure plate's power works it (no lever or battery).
 
 import { registerPart } from '../core/registry';
 

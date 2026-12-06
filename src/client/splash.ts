@@ -3,7 +3,7 @@
 // load once someone chooses to play.
 
 import { context, requestExpandedMode } from '@devvit/web/client';
-import { dayForNight, nightDate, nightNumber } from '@shared/demo/days';
+import { dayForNight, nightDate, nightNumber, setDesign } from '@shared/demo/days';
 import { zombiesAt } from '@shared/unlocks';
 import { num } from '@shared/report';
 import type { InitResponse, PostInfo } from '@shared/types/api';
@@ -21,6 +21,11 @@ function showWave(number: number, variant = 0, level = 0): void {
   const groups = zombiesAt(day.spawns.zombies, level);
   terrain.style.backgroundImage = `url(./assets/${day.scene ?? 'meadow'}/map_1_1.webp)`;
   title.textContent = day.mutationName;
+  // (a night a player made says so)
+  const made = document.getElementById('made') as HTMLElement;
+  const by = document.getElementById('by') as HTMLElement;
+  made.hidden = by.hidden = !day.maker;
+  by.textContent = day.maker ? `made by u/${day.maker.by}` : '';
   roster.textContent = groups.map(g => g.type.charAt(0).toUpperCase() + g.type.slice(1)).join('  /  ');
   const types = groups.flatMap(g => Array.from({ length: Math.min(g.count, 6) }, () => g.type));
   const leaders = [...new Set(groups.map(g => g.type))];
@@ -138,7 +143,8 @@ try {
     hello.textContent = `Ready, u/${context.username}?`;
     void fetch('/api/init')
       .then((r) => r.json())
-      .then(({ me, variant }: InitResponse) => {
+      .then(({ me, variant, designs }: InitResponse) => {
+        for (const [n, m] of Object.entries(designs ?? {})) setDesign(Number(n), m);
         if (!document.body.classList.contains('has-news')) showWave(me?.assignedNight ?? night, variant, me?.level);
         if (me?.streak) hello.textContent = `u/${context.username}: ${me.streak} night streak, ${me.stars} ${me.stars === 1 ? 'star' : 'stars'}`;
       })

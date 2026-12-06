@@ -1,9 +1,9 @@
 // The briefing's preview: a little yard where tonight's zombies show what they do, slowly,
 // one kind after another: the brute smashing a saw still, the phantom blinking past one,
 // the gnawer biting through a wire... Each is a short scripted scene, drawn on a canvas
-// with the game's own pictures, and its name and what's happening say so in the corner.
+// with the game's own pictures, and its name and how many come say so in the corner.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { zombieDef } from '@shared/sim/core/registry';
 import { session } from '../core/session';
 import { icon } from './icons';
@@ -21,6 +21,8 @@ interface Stage {
   w: number;
   cx: number;
   img(name: string): HTMLImageElement;
+  /** One of several lanes. */
+  shared?: boolean;
 }
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -43,6 +45,8 @@ function sprite(s: Stage, name: string, x: number, y: number, size: number, o: {
 }
 
 const WALK = 22;
+/** One tile, in scene units: the house, a lever, a stretch of wire and a saw each take one. */
+const T = 22;
 
 /** A zombie facing `dir` (1 right, -1 left), with a walking sway unless `still`. */
 function zombie(s: Stage, type: string, x: number, y: number, dir: number, o: { still?: boolean; hp?: number; sx?: number; sy?: number; alpha?: number; size?: number; rage?: boolean; shake?: number; face?: number } = {}): void {
@@ -142,22 +146,58 @@ function shout(s: Stage, text: string, x: number, y: number, k: number, colour: 
 }
 
 function saw(s: Stage, x: number, y: number, on: boolean, dim = 0): void {
-  sprite(s, 'saw_blade', x, y, 26, { rot: on ? s.now * 9 : 0.4, alpha: 1 - dim });
+  sprite(s, 'saw_blade', x, y, T, { rot: on ? s.now * 9 : 0.4, alpha: 1 - dim });
 }
 
-function wire(s: Stage, x1: number, x2: number, y: number, live: boolean, gap?: [number, number]): void {
-  const runs = gap ? [[x1, gap[0]], [gap[1], x2]] : [[x1, x2]];
+/** A lever on the tile beside the house, then a wire along the tiles to the saw at x2 (copper; live, the game's cyan glow and its pulses running out from the lever). */
+function wire(s: Stage, _x1: number, x2: number, y: number, live: boolean, gap?: [number, number]): void {
+  const lx = s.cx + T;
+  const from = lx + T / 2;
+  const to = x2 - T / 2;
+  const runs = gap ? [[from, gap[0]], [gap[1], to]] : [[from, to]];
   for (const [a, b] of runs as [number, number][]) {
     if (b <= a) continue;
     line(s, a, y, b, y, '#25282c', 5);
     line(s, a, y, b, y, '#d9823b', 2.6);
-  }
-  if (live)
-    for (let i = 0; i < 4; i++) {
-      const k = (s.now * 0.5 + i / 4) % 1;
-      const x = lerp(x1, x2, k);
-      line(s, x - 3, y, x + 3, y, '#d8fbff', 2);
+    if (!live) continue;
+    line(s, a, y, b, y, '#3fd8ff', 5.6, 0.16);
+    line(s, a, y, b, y, '#d8fbff', 2, 0.35);
+    const step = 2;
+    for (let x = a; x < b; x += step) {
+      const d = (x - from) / T;
+      const wave = 0.5 + 0.5 * Math.sin(Math.PI * 2 * (s.now * 1.4 - d * 0.55));
+      const k = wave ** 6;
+      if (k < 0.03) continue;
+      line(s, x, y, Math.min(b, x + step), y, '#3fd8ff', 3.6, 0.18 * k);
+      line(s, x, y, Math.min(b, x + step), y, '#d8fbff', 1.4, 0.85 * k);
     }
+  }
+  sprite(s, 'latch', lx, y, T);
+}
+
+/** The lawn's tiles, faintly, in rows round the house's (the same grid the game's on). */
+function grid(s: Stage): void {
+  const { g } = s;
+  g.save();
+  g.strokeStyle = 'rgba(255,255,255,0.09)';
+  g.lineWidth = 1;
+  // (several lanes at once: only each lane's own row, so the grids don't cross)
+  const rows = s.shared ? 0.5 : 1.5;
+  const top = 50 - T * rows;
+  const bottom = 50 + T * rows;
+  for (let x = s.cx - T / 2 - Math.ceil(s.cx / T) * T; x <= s.w; x += T) {
+    g.beginPath();
+    g.moveTo(x, top);
+    g.lineTo(x, bottom);
+    g.stroke();
+  }
+  for (let y = top; y <= bottom + 0.1; y += T) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(s.w, y);
+    g.stroke();
+  }
+  g.restore();
 }
 
 /** Slow walkers on the left, so it's never one alone. */
@@ -165,7 +205,9 @@ function walkers(s: Stage): void {
   for (let i = 0; i < 2; i++) zombie(s, 'shambler', lerp(-12 - i * 20, s.cx - 34 - i * 16, clamp(s.t / SCENE)), i ? 34 : 70, 1, {});
 }
 
-const house = (s: Stage, shake = 0) => sprite(s, 'home', s.cx + Math.sin(s.now * 40) * shake, 50, 32);
+const house = (s: Stage, shake = 0) => sprite(s, 'home', s.cx + Math.sin(s.now * 40) * shake, 50, T);
+/** Where a trap stands: on a tile toward the right, at least three tiles from the house (lever, wire, saw). */
+const far = (s: Stage, from: number) => s.cx + T * Math.max(3, Math.round((s.w - from - s.cx) / T));
 
 /** One scene a kind: what's drawn at time t, and the words under its name. */
 const SCENES: Record<string, (s: Stage) => void> = {
@@ -239,14 +281,14 @@ const SCENES: Record<string, (s: Stage) => void> = {
   brute(s) {
     house(s);
     const t = s.t;
-    const sx = s.w - 62;
+    const sx = far(s, 62);
     const x = lerp(s.w + 18, sx + 24, seg(t, 0, 2.2));
     const up = seg(t, 2.4, 3.2);
     const hit = t >= 3.2;
     const jam = hit && t < 6.2;
     wire(s, s.cx + 14, sx, 50, !jam);
     saw(s, sx, 50, !jam, jam ? 0.45 : 0);
-    sprite(s, 'wall_stone_ew_a', sx - 2, 22, 26);
+    sprite(s, 'wall_stone_ew_a', sx, 50 - T, T);
     if (hit) {
       // the wall cracks
       line(s, sx - 6, 15, sx + 1, 22, '#1e1610', 1.6);
@@ -271,7 +313,7 @@ const SCENES: Record<string, (s: Stage) => void> = {
   phantom(s) {
     house(s);
     const t = s.t;
-    const sx = s.w - 58;
+    const sx = far(s, 58);
     wire(s, s.cx + 14, sx, 50, true);
     saw(s, sx, 50, true);
     // it stops just short of the saw and blinks to a clear spot past it (never onto it, on any width)
@@ -294,7 +336,7 @@ const SCENES: Record<string, (s: Stage) => void> = {
   bloater(s) {
     house(s);
     const t = s.t;
-    const sx = s.w - 58;
+    const sx = far(s, 58);
     const x = lerp(s.w + 16, sx, seg(t, 0, 2.2));
     const hurt = seg(t, 2, 3.4);
     const dead = t >= 3.4;
@@ -331,25 +373,28 @@ const SCENES: Record<string, (s: Stage) => void> = {
   brood(s) {
     house(s);
     const t = s.t;
-    const x = lerp(s.w + 16, s.w - 62, seg(t, 0, 2.2));
-    saw(s, s.w - 62, 50, true);
+    const sx = far(s, 62);
+    const x = lerp(s.w + 16, sx, seg(t, 0, 2.2));
+    wire(s, s.cx + 14, sx, 50, true);
+    saw(s, sx, 50, true);
     const dead = t >= 3.2;
     const k = seg(t, 3.2, 3.9);
     if (!dead) zombie(s, 'brood', x, 50, -1, { hp: 1 - seg(t, 2, 3.2), shake: seg(t, 2, 3.2) * 1.2 });
-    burst(s, s.w - 62, 50, k, '#f0b5ae', 30, 14, 3);
+    burst(s, sx, 50, k, '#f0b5ae', 30, 14, 3);
     if (dead)
       for (let i = 0; i < 4; i++) {
         const g = seg(t, 3.3, 3.8);
         const go = seg(t, 4, 6);
-        zombie(s, 'crawler', lerp(s.w - 62 + Math.cos(i * 1.6 + 0.7) * 16 * g, s.cx + 24, go), lerp(50 + Math.sin(i * 1.6 + 0.7) * 16 * g, 50 + (i - 1.5) * 5, go), -1, {});
+        zombie(s, 'crawler', lerp(sx + Math.cos(i * 1.6 + 0.7) * 16 * g, s.cx + 24, go), lerp(50 + Math.sin(i * 1.6 + 0.7) * 16 * g, 50 + (i - 1.5) * 5, go), -1, {});
       }
-    shout(s, 'THEY HATCH!', s.w - 62, 26, seg(t, 3.2, 4.8), '#f0b5ae');
+    shout(s, 'THEY HATCH!', sx, 26, seg(t, 3.2, 4.8), '#f0b5ae');
   },
   riot(s) {
     house(s);
     walkers(s);
     const t = s.t;
-    const sx = s.w - 60;
+    const sx = far(s, 60);
+    wire(s, s.cx + 14, sx, 50, true);
     saw(s, sx, 50, true);
     const x = t < 2 ? lerp(s.w + 14, sx, seg(t, 0, 2)) : sx;
     const off = t >= 3.8;
@@ -364,7 +409,8 @@ const SCENES: Record<string, (s: Stage) => void> = {
   digger(s) {
     house(s);
     const t = s.t;
-    const sx = s.w - 62;
+    const sx = far(s, 62);
+    wire(s, s.cx + 14, sx, 50, true);
     saw(s, sx, 50, true);
     const x = lerp(s.w + 14, s.cx + 26, seg(t, 0, 6));
     const under = t > 1.6 && t < 4;
@@ -408,55 +454,40 @@ const SCENES: Record<string, (s: Stage) => void> = {
   gnawer(s) {
     house(s);
     const t = s.t;
-    const end = s.w - 26;
-    const bx = s.w - 56;
+    const bx = far(s, 56);
+    const end = bx + T;
     const cut = t >= 4.3;
-    wire(s, s.cx + 14, end, 62, !cut, cut && t > 4.8 ? [bx - 6, bx + 6] : undefined);
-    saw(s, end, 62, !cut, cut ? 0.4 : 0);
+    wire(s, s.cx + 14, end, 50 + T, !cut, cut && t > 4.8 ? [bx - 6, bx + 6] : undefined);
+    saw(s, end, 50 + T, !cut, cut ? 0.4 : 0);
     const chewing = t > 2 && !cut;
     if (chewing)
       for (let i = 0; i < 4; i++) {
         const a = s.now * 9 + i * 1.6;
         s.g.fillStyle = i % 2 ? '#ffd34d' : '#fff';
         s.g.beginPath();
-        s.g.arc(bx + Math.cos(a) * 6, 62 + Math.sin(a) * 4, 1.5, 0, 7);
+        s.g.arc(bx + Math.cos(a) * 6, 50 + T + Math.sin(a) * 4, 1.5, 0, 7);
         s.g.fill();
       }
-    if (cut && t < 4.8) line(s, bx - 6, 62, bx + 6, 62, Math.sin(t * 60) > 0 ? '#fff6d8' : '#ff2b22', 5);
+    if (cut && t < 4.8) line(s, bx - 6, 50 + T, bx + 6, 50 + T, Math.sin(t * 60) > 0 ? '#fff6d8' : '#ff2b22', 5);
     const zap = seg(t, 4.3, 4.9);
     if (zap > 0 && zap < 1) {
-      for (let i = 0; i < 3; i++) line(s, bx + (i - 1) * 4, 62, bx + Math.sin(s.now * 50 + i * 2) * 8, 48, '#7fe6f0', 1.6, 1 - zap);
+      for (let i = 0; i < 3; i++) line(s, bx + (i - 1) * 4, 50 + T, bx + Math.sin(s.now * 50 + i * 2) * 8, 50 + T - 14, '#7fe6f0', 1.6, 1 - zap);
     }
     const x = t < 2 ? lerp(s.w + 14, bx, seg(t, 0, 2)) : lerp(bx, s.cx + 26, seg(t, 5.2, 6.5) * 0.5);
     // it turns to the wire, jaws on it, and turns away again
     const turn = seg(t, 1.8, 2.2) * (1 - seg(t, 5, 5.4));
-    zombie(s, 'gnawer', x, 50 + 6 * turn, -1, { face: Math.PI - (Math.PI / 2) * ease(turn), still: t > 2 && t < 5.2, shake: chewing ? 1 : 0, sx: chewing ? 1 + 0.08 * Math.sin(s.now * 34) : 1, hp: t > 4.3 ? 0.55 : undefined });
+    zombie(s, 'gnawer', x, 50 + (T - 8) * turn, -1, { face: Math.PI - (Math.PI / 2) * ease(turn), still: t > 2 && t < 5.2, shake: chewing ? 1 : 0, sx: chewing ? 1 + 0.08 * Math.sin(s.now * 34) : 1, hp: t > 4.3 ? 0.55 : undefined });
     shout(s, 'CHEW', bx, 32, seg(t, 2, 3.6), '#ffd34d');
     shout(s, 'ZAPPED!', bx, 32, seg(t, 4.3, 5.6), '#7fe6f0');
   },
 };
 
-const SHOWS: Record<string, string> = {
-  shambler: 'They come in crowds',
-  sprinter: 'Digs in, then bolts',
-  screamer: 'Screams: the rest charge',
-  mender: 'Heals the others',
-  brute: 'Smash: traps stop, walls crack',
-  phantom: 'Blinks past your traps',
-  bloater: 'Bursts: acid eats traps and wire',
-  crawler: 'Small and very quick',
-  gnawer: 'Bites wire, gets shocked',
-  brood: 'Dies, and four crawlers hatch',
-  riot: 'Half damage till its plates break',
-  digger: 'Digs under your traps',
-};
-
-export function AbilityDemo(p: { types: string[]; place: string }) {
+export function AbilityDemo(p: { groups: { type: string; count: number }[]; place: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  // the ones with something to show first; the plain ones only if that's all there is
-  const special = p.types.filter((t) => t !== 'shambler' && SCENES[t]);
-  const list = special.length ? special : ['shambler'];
-  const [shown, setShown] = useState(list[0] as string);
+  // every kind tonight, all at once, each in its own lane (so nobody tapping on misses one)
+  const list = [...new Set(p.groups.map((g) => g.type).filter((t) => SCENES[t]))];
+  if (!list.length) list.push('shambler');
+  const count = (t: string) => p.groups.filter((g) => g.type === t).reduce((n, g) => n + g.count, 0);
   useEffect(() => {
     const el = ref.current;
     const g = el?.getContext('2d');
@@ -473,7 +504,6 @@ export function AbilityDemo(p: { types: string[]; place: string }) {
     };
     const t0 = performance.now();
     let raf = 0;
-    let cur = list[0] as string;
     const frame = (ms: number) => {
       raf = requestAnimationFrame(frame);
       if (session.picking.value) return; // the night picker's on top
@@ -486,32 +516,43 @@ export function AbilityDemo(p: { types: string[]; place: string }) {
         el.height = Math.round(ch * dpr);
       }
       const now = (ms - t0) / 1000;
-      const i = Math.floor(now / SCENE) % list.length;
-      const type = list[i] as string;
-      if (type !== cur) {
-        cur = type;
-        setShown(type);
-      }
       const t = now % SCENE;
-      // the scene is 100 units high; its ends fade
+      // the whole is 100 units high (a little low: the name tags are along the top); each lane is a scene, shrunk to fit
       const u = (ch * dpr) / 100;
       const w = (cw * dpr) / u;
+      const n = list.length;
+      // (between the name tags along the top and the night's title along the bottom)
+      const top = 14;
+      const span = n > 1 ? 56 : 80;
+      const lane = span / n;
+      const k = Math.min(1, lane / 50);
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, el.width, el.height);
-      g.setTransform(u, 0, 0, u, 0, 6 * u); // (a little low: the name tags are along the top)
-      g.globalAlpha = Math.min(1, t / 0.35, (SCENE - t) / 0.35);
-      (SCENES[type] as (s: Stage) => void)({ g, t, now, w, cx: w / 2, img });
+      const fade = Math.min(1, t / 0.35, (SCENE - t) / 0.35);
+      list.forEach((type, i) => {
+        const mid = top + lane * (i + 0.5);
+        // (scene point (x, 50) lands at (x * k, mid))
+        g.setTransform(u * k, 0, 0, u * k, 0, (mid - 50 * k) * u);
+        g.globalAlpha = fade;
+        const st: Stage = { g, t, now, w: w / k, cx: w / k / 2, img, shared: n > 1 };
+        grid(st);
+        (SCENES[type] as (s: Stage) => void)(st);
+      });
       g.globalAlpha = 1;
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [p.types.join()]);
+  }, [list.join()]);
   return (
     <div class="ability-demo" style={{ '--place': `url(${p.place})` } as Record<string, string>} aria-hidden="true">
       <canvas ref={ref} class="ad-canvas" />
-      <span class="ad-tag" key={shown}>
-        <b>{zombieDef(shown).label}</b>
-        {SHOWS[shown]}
+      <span class="ad-tags">
+        {list.map((t) => (
+          <span class="ad-tag" key={t}>
+            <b>{zombieDef(t).label}</b>
+            {count(t) > 0 && <i>×{count(t)}</i>}
+          </span>
+        ))}
       </span>
     </div>
   );

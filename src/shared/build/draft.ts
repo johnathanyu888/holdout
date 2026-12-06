@@ -19,6 +19,8 @@ export interface Draft {
   asks?: readonly string[];
   /** Which of the sets of offers it has, when there's more than one (the night's number). */
   deal?: number;
+  /** A made night's traps: offered in place of the deal's (those the player has). */
+  kill?: readonly string[];
 }
 
 /** Which card was taken (0 is the first). */

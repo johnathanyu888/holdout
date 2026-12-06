@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SimEvent } from '@shared/sim';
 import { powerPreview } from '@shared/sim';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_WALLS, PRACTICE_WALL_RUNS, PRACTICE_INLET_MS, practicePlacement } from '../src/client/core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_WALLS, PRACTICE_WALL_RUNS, practicePlacement } from '../src/client/core/practice';
 import { placeHouse, placePart, placeWires } from '@shared/build/rules';
 import { dayForNight } from '@shared/demo/days';
 
@@ -9,7 +9,7 @@ vi.mock('phaser', () => ({ default: { Scene: class {} } }));
 vi.mock('../src/client/core/audio', () => ({ sfx: { play: vi.fn(), setAmbience: vi.fn() } }));
 afterEach(() => vi.unstubAllGlobals());
 
-it('introduces an empty tutorial, teaches inlet and lever power, pauses the forest raid for abilities, then returns to tonight once', async () => {
+it('introduces an empty tutorial, teaches wire, saws and lever power, pauses the forest raid for abilities, then returns to tonight once', async () => {
   const values = new Map<string, string>();
   vi.stubGlobal('location', { search: '?api=mock', href: 'http://localhost/?api=mock' });
   vi.stubGlobal('history', { replaceState: vi.fn() });
@@ -40,11 +40,12 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
   world.endOpening();
   expect(session.phase.value).toBe('build');
-  expect(session.practice.value).toBe('inlet');
+  expect(session.practice.value).toBe('place');
   expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 6; i++) {
     const next = practicePlacement(session.store.current)!;
-    expect(session.coach.value?.step.slot).toBe(next.tool);
+    // each tool is picked once: every wire, then every saw
+    if (session.tool.value !== next.tool) expect(session.coach.value?.step.slot).toBe(next.tool);
     session.tool.set(next.tool);
     world.tickPractice();
     expect(session.coach.value?.step.tile).toEqual(next.tile);
@@ -52,27 +53,8 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
     if (!result.ok) throw new Error(result.reason);
     session.store.commit(result.c);
     world.tickPractice();
-    if (session.practice.value === 'inlet-slot') {
-      expect(session.coach.value?.step.tile).toEqual(session.day.inlet);
-      expect(session.coach.value?.step.text).toBe('');
-      world.time.now += PRACTICE_INLET_MS + 1;
-      world.tickPractice();
-    }
   }
-  expect(session.practice.value).toBe('limit');
-  expect(powerPreview(session.day, session.store.current).loaded).not.toContain(4);
-  expect(session.coach.value?.step.text).toBe('Generator full');
-  world.applyTool();
-  world.input.onTap({ tile: { x: 0, y: 0 } });
-  expect(session.practice.value).toBe('limit');
-  world.input.onTap({ tile: PRACTICE_SAW });
-  expect(session.practice.value).toBe('card-power');
-  expect(session.selected.value).toEqual(PRACTICE_SAW);
-  for (const card of ['card-power', 'card-info', 'card-demo'] as const) {
-    session.practice.set(card); world.tickPractice();
-    expect(session.coach.value?.step.target).toBeTruthy();
-  }
-  session.selected.set(null); session.practice.set('lever'); world.tickPractice();
+  expect(session.practice.value).toBe('lever');
   expect(session.coach.value?.step.slot).toBe('part:latch');
   session.tool.set('part:latch');
   const lever = placePart(session.day, session.store.current, 'latch', PRACTICE_LEVER.x, PRACTICE_LEVER.y);
@@ -87,7 +69,7 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   session.store.load({ ...session.store.current, parts: session.store.current.parts.map(p => p.type === 'latch' ? { ...p, config: { on: 1 } } : p) });
   world.camera.set = vi.fn();
   world.tickPractice();
-  expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(4);
+  expect(powerPreview(session.day, session.store.current).leverPowered).toHaveLength(3);
   expect(session.practice.value).toBe('funnel');
   expect(session.coach.value?.step.slot).toBe('wall:wood');
   session.tool.set('wall:wood');
@@ -183,23 +165,10 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(world.raid.sim.outcome).toBe('won');
   expect(lightningKills).toBeGreaterThan(0);
   expect(boostedHits).toBeGreaterThan(0);
-  world.beginPracticeScore(world.time.now);
-  expect(session.practice.value).toBe('score-parts');
-  expect(session.practiceScore.value).toMatchObject({ stage: 'parts', count: 1, total: 30, benchmark: 33 });
-  expect(session.practiceScore.value?.view).toMatchObject(world.camera.current);
-  world.time.now += 2600; world.tickPractice();
-  expect(session.practiceScore.value?.count).toBe(30);
-  world.time.now += 700; world.tickPractice();
-  expect(session.practice.value).toBe('score-time');
-  expect(session.practiceScore.value?.seconds).toBe(world.raid.sim.tick / 10);
-  world.time.now += 1300; world.tickPractice();
-  expect(session.practice.value).toBe('score-veteran');
-  world.time.now += 1900; world.tickPractice();
+  // (straight to the same big win as any night: no scoring scene first)
+  world.showResult();
   expect(session.phase.value).toBe('result');
-  expect(session.practiceScore.value).not.toBeNull();
-  world.endPractice();
   expect(session.practice.value).toBe('won');
-  world.time.now += 1500; world.tickPractice();
   expect(session.practiceScore.value).toBeNull();
   expect(session.phase.value).toBe('result');
   expect(session.practice.value).toBe('won');
@@ -208,7 +177,7 @@ it('introduces an empty tutorial, teaches inlet and lever power, pauses the fore
   expect(session.me.value).toMatchObject({ tutorialDone: true, fresh: true, stars: 0, wins: 0, tried: false, won: false });
   expect(run).not.toHaveBeenCalled();
   world.endRaidVisuals = vi.fn();
-  world.scene = { start: vi.fn() };
+  world.scene = { start: vi.fn(), stop: vi.fn() };
   const playNight = vi.spyOn(world, 'playNight');
   world.endPractice();
   expect(playNight).toHaveBeenCalledWith(session.tonight, dayForNight(session.tonight), false, true);

@@ -1,5 +1,5 @@
-// Where the house stands on a player's first nights: it's put down for them, by the power
-// inlet, and it stays there. (Later, where it goes is theirs to choose.)
+// Where the house stands on a player's first nights: it's put down for them, and it stays
+// there. (Later, where it goes is theirs to choose.)
 
 import { homeOf } from '../demo/days';
 import type { Tile } from '../grid';

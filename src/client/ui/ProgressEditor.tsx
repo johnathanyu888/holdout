@@ -7,17 +7,15 @@ import { session } from '../core/session';
 import { local } from '../core/api';
 import { tutorialKey } from '../core/practice';
 
-const fields: { key: 'stars' | 'wins' | 'streak' | 'duelsWon' | 'duelStreak' | 'duelBest'; label: string; max: number }[] = [
+const fields: { key: 'stars' | 'wins' | 'streak'; label: string; max: number }[] = [
   { key: 'stars', label: 'Stars', max: 1_000_000 },
   { key: 'wins', label: 'Wins', max: 1_000_000 },
   { key: 'streak', label: 'Streak', max: 1_000_000 },
-  { key: 'duelsWon', label: 'Challenges won', max: 1_000_000 },
-  { key: 'duelStreak', label: 'Challenge streak', max: 1_000_000 },
-  { key: 'duelBest', label: 'Best challenge streak', max: 1_000_000 },
 ];
 
 export function ProgressEditor({ disabled }: { disabled: boolean }) {
-  const [username, setUsername] = useState('');
+  // (the local test plays as mock-user: it's the one to edit there)
+  const [username, setUsername] = useState(session.api.mode === 'reddit' ? '' : (session.init?.userName ?? ''));
   const [loaded, setLoaded] = useState('');
   const [progress, setProgress] = useState<ProgressEdit | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,6 +75,8 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
       <div class="admin-grid">
         <label>Assigned night<input type="number" inputMode="numeric" min="1" max="100000" placeholder={`Daily night ${progress.activeNight ?? session.calendarTonight}`}
           value={progress.assignedNight ?? ''} onInput={event => setProgress({ ...progress, assignedNight: event.currentTarget.valueAsNumber || null })} /></label>
+        <label>Tonight's score<input type="number" inputMode="numeric" min="0" max="1000000" placeholder="Not on the board"
+          value={progress.score ?? ''} onInput={event => { const v = event.currentTarget.valueAsNumber; setProgress({ ...progress, score: Number.isFinite(v) ? v : null }); }} /></label>
         {fields.map(({ key, label, max }) => <label key={key}>{label}
           <input type="number" inputMode="numeric" required min="0" max={max} value={progress[key]}
             onInput={event => setProgress({ ...progress, [key]: event.currentTarget.valueAsNumber })} />
@@ -85,6 +85,8 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
           onChange={event => setProgress({ ...progress, tonightWon: event.currentTarget.checked })} /> Won tonight</label>
         <label><input type="checkbox" checked={progress.bossSeen ?? false}
           onChange={event => setProgress({ ...progress, bossSeen: event.currentTarget.checked })} /> Viewed weekly boss</label>
+        <label><input type="checkbox" checked={progress.bestSeen ?? false}
+          onChange={event => setProgress({ ...progress, bestSeen: event.currentTarget.checked })} /> Seen last night's best build</label>
       </div>
       <fieldset><legend>Parts</legend><div class="admin-grid">
         <label>Part<select value={part} onChange={event => setPart(event.currentTarget.value)}>

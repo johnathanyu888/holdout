@@ -12,9 +12,19 @@ import { MAPS, layOut } from './maps';
 
 export const SCENES: readonly SceneName[] = ['meadow', 'orchard', 'graveyard', 'canyon', 'snow', 'swamp', 'blight'];
 const PLACE: Record<SceneName, string> = { meadow: 'Green', orchard: 'Amber', graveyard: 'Hollow', canyon: 'Red', snow: 'White', swamp: 'Drowned', blight: 'Black' };
+/** Each place's whole name. */
+export const PLACE_NAME: Record<SceneName, string> = {
+  meadow: 'Green Meadow',
+  orchard: 'Amber Orchard',
+  graveyard: 'Hollow Graveyard',
+  canyon: 'Red Canyon',
+  snow: 'White Snowfield',
+  swamp: 'Drowned Swamp',
+  blight: 'Black Blight',
+};
 
 /** The broken machine each place has: what would be left standing there. */
-const MACHINES: Record<SceneName, Pick<Fixture, 'type' | 'repairSeconds' | 'config'>> = {
+export const MACHINES: Record<SceneName, Pick<Fixture, 'type' | 'repairSeconds' | 'config'>> = {
   meadow: { type: 'saw_blade', repairSeconds: 20 }, // the sawmill's
   orchard: { type: 'crusher', repairSeconds: 25 }, // a cider press
   graveyard: { type: 'tesla_coil', repairSeconds: 45 }, // somebody was raising the dead
@@ -25,7 +35,7 @@ const MACHINES: Record<SceneName, Pick<Fixture, 'type' | 'repairSeconds' | 'conf
 };
 
 /** The kinds that can lead a wave: how many come, beside how many shamblers, and what it's called. */
-const LEADS: Record<string, { n: number; shamblers: number; name: string; rank: Rank }> = {
+export const LEADS: Record<string, { n: number; shamblers: number; name: string; rank: Rank }> = {
   sprinter: { n: 9, shamblers: 18, name: 'Rush', rank: 'common' },
   screamer: { n: 4, shamblers: 20, name: 'Choir', rank: 'uncommon' },
   mender: { n: 4, shamblers: 18, name: 'Vigil', rank: 'uncommon' },
@@ -53,13 +63,11 @@ const PATTERNS: { text: string; spawn: Partial<SpawnSpec> }[] = [
 
 /** A night's one odd rule (see the sim for what each does). */
 export interface Quirk {
-  id: 'surge' | 'blackout' | 'mud' | 'frenzy' | 'brittle' | 'thick' | 'moonlit';
+  id: 'mud' | 'frenzy' | 'brittle' | 'thick' | 'moonlit';
   name: string;
   text: string;
 }
 export const QUIRKS: readonly Quirk[] = [
-  { id: 'surge', name: 'Power surge', text: 'The inlet runs 5 traps' },
-  { id: 'blackout', name: 'Blackout', text: 'The inlet is dead' },
   { id: 'mud', name: 'Deep mud', text: 'Slower zombies, wires wear faster' },
   { id: 'frenzy', name: 'Frenzy', text: 'Faster zombies, less health' },
   { id: 'brittle', name: 'Rust', text: 'Traps wear out faster' },
@@ -83,10 +91,10 @@ export function sceneOf(n: number): SceneName {
   return order[(n - 1) % SCENES.length] as SceneName;
 }
 
-/** A place's machine, on a free tile a little way in from the edge and off the inlet. */
+/** A place's machine, on a free tile a little way in from the edge. */
 function machine(r: RngState, scene: SceneName, map: ReturnType<typeof layOut>): Fixture {
   const taken = (x: number, y: number) =>
-    Math.abs(x - map.inlet.x) + Math.abs(y - map.inlet.y) <= 1 || map.obstacles.some((o) => x >= o.x && x < o.x + (o.w ?? 1) && y >= o.y && y < o.y + (o.h ?? 1));
+    map.obstacles.some((o) => x >= o.x && x < o.x + (o.w ?? 1) && y >= o.y && y < o.y + (o.h ?? 1));
   for (;;) {
     const x = nextInt(r, 2, GRID - 3);
     const y = nextInt(r, 2, GRID - 3);
@@ -124,7 +132,6 @@ export function makeNight(n: number, seed: number, variant: number): DayConfig {
     mutation: { zombie: 'shambler', rank, ability: { name: 'Swarm', text: pattern.text } },
     scene,
     ...(quirk ? { quirk } : {}),
-    inlet: map.inlet,
     houseBand: 2,
     kit: {},
     materials: { wire: 0, wood: 0, stone: 0 },

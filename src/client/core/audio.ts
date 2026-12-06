@@ -74,7 +74,13 @@ export type SoundId =
   | 'rearUp'
   | 'crushDrop'
   | 'collect'
-  | 'starFill';
+  | 'starFill'
+  | 'stamp'
+  | 'kindle'
+  | 'chestLand'
+  | 'chestKnock'
+  | 'chestOpen'
+  | 'scribble';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -119,6 +125,7 @@ class Sound {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
+  private throatBus: DynamicsCompressorNode | null = null;
   private ambBus: GainNode | null = null;
   private last = new Map<SoundId, number>();
   private ambience: { stop(): void } | null = null;
@@ -281,8 +288,23 @@ class Sound {
    */
   private voice(kind: 'groan' | 'roar' | 'death', o: { vol?: number; pitch?: number; delay?: number } = {}): void {
     const c = this.ctx;
-    const bus = this.sfxBus;
-    if (!c || !bus) return;
+    if (!c || !this.sfxBus) return;
+    // all zombie voices share one limited bus: a crowd groaning together is no louder than a few
+    if (!this.throatBus) {
+      const lim = c.createDynamicsCompressor();
+      // about one groan's peak: a single voice plays as is, a crowd is held to it
+      lim.threshold.value = -14;
+      lim.knee.value = 4;
+      lim.ratio.value = 20;
+      lim.attack.value = 0.003;
+      lim.release.value = 0.25;
+      // and the whole zombie chorus sits well under the game's other sounds
+      const level = c.createGain();
+      level.gain.value = 0.35;
+      lim.connect(level).connect(this.sfxBus);
+      this.throatBus = lim;
+    }
+    const bus = this.throatBus;
     let takes = this.zTakes.get(kind);
     if (!takes) {
       takes = [0, 1, 2].map(() => this.renderThroat(kind)).filter((b): b is AudioBuffer => !!b);
@@ -380,9 +402,9 @@ class Sound {
     switch (id) {
       // (the field manual: the UI sounds like pencil, paper and a rubber stamp)
       case 'click':
-        // a pencil tick: a dry scratch on paper
-        this.noise(0.03, { vol: 0.16 * v, type: 'bandpass', freq: 4200 * p, q: 1.4, attack: 0.002 });
-        this.tone(220 * p, 0.03, { wave: 'sine', vol: 0.05 * v });
+        // a soft rounded tap: a short falling blip with a faint ping on top
+        this.tone(660 * p, 0.06, { wave: 'sine', vol: 0.14 * v, to: 480 * p, attack: 0.003 });
+        this.tone(1320 * p, 0.03, { wave: 'sine', vol: 0.03 * v, attack: 0.003 });
         break;
       case 'select':
         // two quick pencil ticks, a check mark
@@ -492,6 +514,46 @@ class Sound {
         this.tone(880 * p, 0.07, { wave: 'triangle', vol: 0.07 * v });
         this.tone(1760 * p, 0.05, { wave: 'sine', vol: 0.035 * v, delay: 0.015 });
         break;
+      case 'stamp':
+        // a big letter slammed down: a tight thump, a clack, and a note that climbs letter by letter
+        this.tone(130 * p, 0.14, { wave: 'sine', vol: 0.4 * v, to: 60, attack: 0.002 });
+        this.noise(0.05, { vol: 0.16 * v, type: 'lowpass', freq: 1800, attack: 0.001 });
+        this.tone(523 * p, 0.2, { wave: 'triangle', vol: 0.08 * v, delay: 0.01 });
+        break;
+      case 'kindle':
+        // a fire catching and roaring up, and a warm chord rising with it
+        this.noise(0.95, { vol: 0.3 * v, type: 'bandpass', freq: 350, to: 2400, q: 0.7, attack: 0.25 });
+        this.tone(98 * p, 0.85, { wave: 'sine', vol: 0.25 * v, to: 196, attack: 0.2 });
+        for (let i = 0; i < 6; i++) this.noise(0.03, { vol: 0.13 * v, type: 'highpass', freq: 3000, delay: 0.1 + i * 0.11 + Math.random() * 0.04 });
+        [392, 523, 659, 784].forEach((f, i) => this.tone(f * p, 0.7, { wave: 'triangle', vol: 0.08 * v, delay: 0.35 + i * 0.07 }));
+        break;
+      case 'chestLand':
+        // a wooden chest hitting the floor
+        this.tone(85, 0.25, { wave: 'sine', vol: 0.5 * v, to: 45, attack: 0.002 });
+        this.noise(0.12, { vol: 0.28 * v, type: 'lowpass', freq: 700, attack: 0.001 });
+        this.noise(0.05, { vol: 0.1 * v, type: 'bandpass', freq: 2200, q: 3, delay: 0.03 });
+        break;
+      case 'chestKnock':
+        // a fist on its lid: a hollow wooden knock (higher each time)
+        this.tone(170 * p, 0.12, { wave: 'sine', vol: 0.38 * v, to: 110, attack: 0.001 });
+        this.noise(0.05, { vol: 0.22 * v, type: 'bandpass', freq: 1500 * p, q: 4, attack: 0.001 });
+        break;
+      case 'chestOpen':
+        // the lid cracking open, and a glint of what's inside
+        this.noise(0.35, { vol: 0.3 * v, type: 'bandpass', freq: 900, to: 300, q: 1, attack: 0.002 });
+        this.tone(70, 0.3, { wave: 'sine', vol: 0.4 * v, to: 40 });
+        [1319, 1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.4, { wave: 'triangle', vol: 0.07 * v, delay: 0.15 + i * 0.05 }));
+        break;
+      case 'scribble': {
+        // a pencil drawing: short scratchy strokes, on and off, for a second and a half
+        let at = 0;
+        while (at < 1.45) {
+          const len = 0.05 + Math.random() * 0.09;
+          this.noise(len, { vol: (0.04 + Math.random() * 0.03) * v, type: 'bandpass', freq: 2600 + Math.random() * 1800, to: 2200 + Math.random() * 1600, q: 1.6, attack: 0.01, delay: at });
+          at += len + 0.02 + Math.random() * 0.06;
+        }
+        break;
+      }
       case 'starFill':
         // a star filling up: a soft thump under a quick rising chime and a sparkle
         this.tone(140 * p, 0.25, { wave: 'sine', vol: 0.3 * v, to: 70 });
@@ -637,7 +699,7 @@ class Sound {
         break;
       case 'groan':
         // "uuuhhh": a long, low moan
-        this.voice('groan', { vol: 0.55 * v, pitch: p });
+        this.voice('groan', { vol: 0.16 * v, pitch: p });
         break;
       case 'punch':
         this.tone(95, 0.09, { wave: 'sine', vol: 0.35 * v, to: 55 });
@@ -700,7 +762,7 @@ class Sound {
         // "uurgh-hh": a rougher, louder zombie growl in two breaths
         // "hrrr... uuurgh": a short growl, then a longer moan
         const f = (88 + Math.random() * 16) * p;
-        this.voice('roar', { vol: 0.6 * v, pitch: f / 96 });
+        this.voice('roar', { vol: 0.3 * v, pitch: f / 96 });
         break;
       }
       case 'type':
@@ -835,7 +897,7 @@ class Sound {
 
   /** A zombie's moan a moment after something (the house falling). */
   private groanLater(sec: number): void {
-    window.setTimeout(() => this.play('roar', { vol: 0.9, pitch: 0.85 }), sec * 1000);
+    window.setTimeout(() => this.play('roar', { vol: 0.5, pitch: 0.85 }), sec * 1000);
   }
 
   // ---- ambience ---------------------------------------------------------------

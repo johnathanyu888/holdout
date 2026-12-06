@@ -231,6 +231,8 @@ footer {
 }
 .splash header { z-index: 2; padding-bottom: 18px; gap: 11px; }
 .night-title { margin: 0; font-size: clamp(24px, 8vw, 38px); font-weight: 900; line-height: 1; text-shadow: 0 3px #17261e; }
+.night-made { margin: 0 0 2px; font-size: 12px; font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; color: #ffd34d; text-shadow: 0 2px #17261e; }
+.night-by { margin: 4px 0 0; font-size: clamp(13px, 3.8vw, 16px); font-weight: 800; color: #e8f3ea; text-shadow: 0 2px #17261e; }
 .wave { position: absolute; inset: 24% 0 25%; pointer-events: none; }
 .wave[hidden] { display: none; }
 .wave-zombie {

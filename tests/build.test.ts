@@ -47,11 +47,10 @@ describe('lPath', () => {
 });
 
 describe('house', () => {
-  it('can go on open ground, not in the edge band or on the inlet', () => {
+  it('can go on open ground, not in the edge band', () => {
     const c = emptyContraption();
     expect(placeHouse(day, c, 12, 12).ok).toBe(true);
     expect(placeHouse(day, c, 1, 12)).toEqual({ ok: false, reason: 'Too close to the edge' });
-    expect(placeHouse(day, c, day.inlet.x, day.inlet.y).ok).toBe(false);
   });
   it('moves when placed again', () => {
     let c = ok(placeHouse(day, emptyContraption(), 12, 12));
@@ -123,7 +122,6 @@ describe('walls and erase', () => {
     expect(c.house).toBeNull();
     expect(inv.parts.saw_blade).toBe(day.kit.saw_blade);
     expect(inv.materials).toEqual({ ...day.materials, wire: day.materials.wire - 2 });
-    expect(eraseAt(day, c, day.inlet.x, day.inlet.y).ok).toBe(false);
   });
 });
 
@@ -169,37 +167,19 @@ describe('draft', () => {
 });
 
 describe('build guide: is a trap wired to power?', () => {
-  it('counts a trap only when its wire reaches the inlet or a sensor (through chips too)', async () => {
+  it('counts a trap only when its wire reaches a lever or a sensor (through chips too)', async () => {
     const { wiredTraps, buildSteps } = await import('@shared/build/connect');
-    const d = { ...demoDay, inlet: { x: 3, y: 3 }, obstacles: [], fixtures: [] };
+    const d = { ...demoDay, obstacles: [], fixtures: [] };
     const base = { house: { x: 8, y: 8 }, walls: [], nextId: 10 };
+    const lever = { id: 9, type: 'latch', x: 3, y: 3, rot: 0 as const };
     const saw = { id: 1, type: 'saw_blade', x: 6, y: 3, rot: 0 as const };
-    expect(wiredTraps(d, { ...base, parts: [saw], wires: [] }).size).toBe(0);
-    expect(buildSteps(d, { ...base, parts: [saw], wires: [] })).toEqual({ house: true, trap: true, wired: false });
+    expect(wiredTraps(d, { ...base, parts: [lever, saw], wires: [] }).size).toBe(0);
+    expect(buildSteps(d, { ...base, parts: [lever, saw], wires: [] })).toEqual({ house: true, trap: true, wired: false });
     const run = [{ x: 4, y: 3 }, { x: 5, y: 3 }];
-    expect([...wiredTraps(d, { ...base, parts: [saw], wires: run })]).toEqual([1]);
-    // through a delay: inlet, wire, delay, wire, saw
-    const viaDelay = { ...base, parts: [{ id: 2, type: 'delay', x: 5, y: 3, rot: 0 as const }, { ...saw, x: 7, y: 3 }], wires: [{ x: 4, y: 3 }, { x: 6, y: 3 }] };
+    expect([...wiredTraps(d, { ...base, parts: [lever, saw], wires: run })]).toEqual([1]);
+    // through a delay: lever, wire, delay, wire, saw
+    const viaDelay = { ...base, parts: [lever, { id: 2, type: 'delay', x: 5, y: 3, rot: 0 as const }, { ...saw, x: 7, y: 3 }], wires: [{ x: 4, y: 3 }, { x: 6, y: 3 }] };
     expect([...wiredTraps(d, viaDelay)]).toEqual([1]);
-  });
-});
-
-describe('inlet hint', () => {
-  it('stays on until an attack part is powered by the inlet (in reach, in a slot)', async () => {
-    const { inletInUse } = await import('@shared/build/connect');
-    const d = { ...demoDay, inlet: { x: 3, y: 3 }, obstacles: [], fixtures: [] };
-    const base = { house: null, walls: [], nextId: 10 };
-    const saw = { id: 1, type: 'saw_blade', x: 6, y: 3, rot: 0 as const };
-    expect(inletInUse(d, { ...base, parts: [], wires: [] })).toBe(false);
-    const plate = { id: 2, type: 'pressure_plate', x: 6, y: 5, rot: 0 as const };
-    expect(inletInUse(d, { ...base, parts: [saw, plate], wires: [{ x: 6, y: 4 }] })).toBe(false);
-    expect(inletInUse(d, { ...base, parts: [saw], wires: [{ x: 4, y: 3 }, { x: 5, y: 3 }] })).toBe(true);
-    // wired, but too far: the signal (6, minus 1 a tile) runs out before the saw
-    const far = { ...saw, x: 10 };
-    const long = [4, 5, 6, 7, 8, 9].map((x) => ({ x, y: 3 }));
-    expect(inletInUse(d, { ...base, parts: [far], wires: long })).toBe(false);
-    // a piston alone doesn't count: it doesn't attack
-    expect(inletInUse(d, { ...base, parts: [{ ...saw, type: 'piston' }], wires: [{ x: 4, y: 3 }, { x: 5, y: 3 }] })).toBe(false);
   });
 });
 

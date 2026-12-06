@@ -4,11 +4,11 @@
 // stand in for it); anything about one night goes after a while.
 
 import { isTestingAdmin } from '../shared/admin';
-import { dayForNight, leadsFor, nightNumber, setVariant } from '../shared/demo/days';
+import { dayForNight, designOf, homeOf, leadsFor, nightNumber, setDesign, setVariant } from '../shared/demo/days';
+import { type Made, checkDesign } from '../shared/design';
 import { type Run, buildHash, cleanRun, playRun, scoreFor, starsForRun } from '../shared/run';
-import { isImproved, targetOf } from '../shared/challenge';
 import { type Found, PART_ORDER, dailyBuildTime, foundAt, levelFor, levelOf, rewardFor, unlockedParts } from '../shared/unlocks';
-import type { Beaten, BestBuild, Board, BoardRow, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem, Profile } from '../shared/types/api';
+import type { BestBuild, Board, BoardRow, MakeInfo, NightReport, RunResponse, SavedRun, Standing, VoteInfo, WatchItem, Profile } from '../shared/types/api';
 
 /** The part of Redis this uses. */
 export interface Store {
@@ -73,7 +73,6 @@ const bestRunKey = (n: number) => `bestrun:${n}`;
 const sharedKey = (n: number) => `shared:${n}`;
 export const winKey = (n: number) => `win:${n}`;
 export const boardKey = (n: number) => `board:${n}`;
-const beatKey = (id: string) => `beat:${id}`;
 export const userKey = (id: string) => `user:${id}`;
 
 /** Tutorial progress is separate from nightly attempts, stars and unlocks. */
@@ -143,7 +142,31 @@ export async function standing(db: Store, userId: string, now: number): Promise<
     level: levelIn(u),
     ...foundIn(u),
     lost: last > 0 && last < calendar - 1 && u.mourned !== String(last) && Number(u.streak ?? 0) >= 2 ? Number(u.streak) : 0,
+    bestSeen: u[bestSeenKey(calendar)] === '1',
   };
+}
+
+export const bestSeenKey = (night: number) => `b${night}`;
+/** They've been shown last night's best build, tonight. */
+export async function markBestSeen(db: Store, userId: string, now: number): Promise<void> {
+  await db.hSet(userKey(userId), { [bestSeenKey(nightNumber(now))]: '1' });
+}
+
+/** The nights a player made that were played, and how many beat them (each night's share, worked out once it's over). */
+async function madeFeats(db: Store, id: string, u: Record<string, string>, tonight: number): Promise<{ made?: number; beatRate?: number }> {
+  const nights = Object.keys(u).filter((f) => /^made\d+$/.test(f)).map((f) => Number(f.slice(4)));
+  if (!nights.length) return {};
+  const rates: number[] = [];
+  for (const n of nights) {
+    let rate = u[`beat${n}`] === undefined ? undefined : Number(u[`beat${n}`]);
+    if (rate === undefined) {
+      const firsts = Object.values(await db.hGetAll(firstKey(n))).map((v) => JSON.parse(v) as First);
+      rate = firsts.length ? firsts.filter((f) => f.o === 1).length / firsts.length : -1;
+      if (n < tonight) await db.hSet(userKey(id), { [`beat${n}`]: String(rate) });
+    }
+    if (rate >= 0) rates.push(rate);
+  }
+  return { made: nights.length, ...(rates.length ? { beatRate: rates.reduce((a, b) => a + b, 0) / rates.length } : {}) };
 }
 
 /** A player and all they've done, by name (null: nobody's played by it). */
@@ -167,14 +190,11 @@ export async function profile(db: Store, name: string, now: number): Promise<Pro
       daysPlayed: Number(u.nights ?? 0),
       level: levelIn(u),
       partsFound: foundIn(u).got,
-      duelsWon: Number(u.dw ?? 0),
-      duelsLost: Number(u.dl ?? 0),
-      duelStreak: Number(u.ds ?? 0),
-      duelBest: Math.max(Number(u.ds ?? 0), Number(u.dbest ?? 0)),
       ...(u.badges ? { badgeOverrides: JSON.parse(u.badges) } : {}),
       bosses: Object.keys(u)
         .filter((f) => /^boss\d+$/.test(f))
         .map((f) => Number(f.slice(4))),
+      ...(await madeFeats(db, id, u, night)),
     },
   };
 }
@@ -343,13 +363,12 @@ export async function recordRun(db: Store, who: Player, raw: unknown, now: numbe
 const newId = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
 
 async function save(db: Store, by: string, run: Run, veteran = false): Promise<SavedRun> {
-  const saved: SavedRun = { id: newId(), by, run, result: playRun(run), ...(veteran ? { veteran } : {}) };
+  // (a made night's design goes with it, so it plays the same once the night's gone)
+  const made = designOf(run.night);
+  const saved: SavedRun = { id: newId(), by, run, result: playRun(run), ...(veteran ? { veteran } : {}), ...(made ? { made } : {}) };
   await db.set(runKey(saved.id), JSON.stringify(saved), { expiration: new Date(Date.now() + KEEP_RUN * 1000) });
   return saved;
 }
-
-/** Saves a win to be sent as a challenge (it's on no list). */
-export const saveWin = (db: Store, by: string, run: Run): Promise<SavedRun> => save(db, by, run);
 
 /** Saves a run its player is sharing, and lists it with its night's. Null if it didn't really win (it's played again here). */
 export async function shareRun(db: Store, who: Player, run: Run, now: number, veteran = false): Promise<SavedRun | null> {
@@ -372,75 +391,13 @@ export async function getRun(db: Store, id: string): Promise<SavedRun | null> {
   return raw ? (JSON.parse(raw) as SavedRun) : null;
 }
 
-/** Someone's first try at a build: w it beat it; p still going (counted as it would go with no help). */
-interface Try {
-  by: string;
-  size: number;
-  /** Its points. */
-  s: number;
-  w: 0 | 1;
-  h: string;
-  p?: 1;
-}
-
-/** How a build stands as a challenge, and how the player's own first try went. */
-export async function beaten(db: Store, id: string, userId: string | null = null): Promise<Beaten> {
-  const raw = await db.hGetAll(beatKey(id));
-  const all = Object.values(raw).map((v) => JSON.parse(v) as Try);
-  const won = all.filter((t) => t.w).sort((a, b) => b.s - a.s || a.size - b.size);
-  const own = userId ? raw[userId] : undefined;
-  return {
-    tries: all.length,
-    n: won.length,
-    best: won[0] ? { by: won[0].by, size: won[0].size, score: won[0].s } : null,
-    ...(own ? { mine: (JSON.parse(own) as Try).w ? ('won' as const) : ('lost' as const) } : {}),
-  };
-}
-
-/**
- * A try at someone's build began, or ended: their night and their kit, held with fewer
- * pieces (a tenth fewer, if it's their own build improved). The first counts, and no other: it's written down as it begins, so leaving half
- * way doesn't undo it. Null if it isn't a try at it at all.
- */
-export async function beatRun(db: Store, who: Player, body: unknown, now: number): Promise<{ beaten: boolean; first: boolean; stats: Beaten } | null> {
-  const { id, run: raw, stage } = (body ?? {}) as { id?: unknown; run?: unknown; stage?: unknown };
-  const saved = typeof id === 'string' ? await getRun(db, id) : null;
-  if (saved) setVariant(saved.run.night, saved.run.variant);
-  const run = cleanRun(raw);
-  if (!saved || !run || (stage !== 'start' && stage !== 'end')) return null;
-  if (run.v !== saved.run.v || run.night !== saved.run.night || run.level !== saved.run.level || run.picks.join() !== saved.run.picks.join() || run.unlocked?.join() !== saved.run.unlocked?.join()) return null;
-  if (!(await maySee(db, who.id, run.night, now))) return null;
-  const count = `beats:${nightNumber(now)}:${who.id}`;
-  if ((await db.incrBy(count, 1)) > MAX_RUNS) return null;
-  await db.expire(count, 2 * DAYS);
-  if (stage === 'start') run.inputs = [];
-  const r = playRun(run);
-  const won = r.outcome === 'won' && r.size <= targetOf(saved.result.size, isImproved(run.build, saved.run.build)) && who.name !== saved.by;
-  let first = false;
-  // (nobody challenges themselves)
-  if (who.name !== saved.by) {
-    const key = beatKey(saved.id);
-    const t: Try = { by: who.name, size: r.size, s: scoreFor(r, run.left, run.level), w: won ? 1 : 0, h: buildHash(run), ...(stage === 'start' ? { p: 1 as const } : {}) };
-    first = (await db.hSetNX(key, who.id, JSON.stringify(t))) === 1;
-    if (!first && stage === 'end') {
-      const was = JSON.parse((await db.hGet(key, who.id)) ?? 'null') as Try | null;
-      if (was?.p && was.h === t.h) {
-        first = true;
-        await db.hSet(key, { [who.id]: JSON.stringify(t) });
-      }
-    }
-    await db.expire(key, KEEP_RUN);
-  }
-  return { beaten: won, first, stats: await beaten(db, saved.id, who.id) };
-}
-
 /** Can they see this night's builds? Tonight's only once they've won it themselves. */
 export async function maySee(db: Store, userId: string | null, night: number, now: number): Promise<boolean> {
   if (night < nightNumber(now)) return true;
   return !!userId && (await db.hGet(userKey(userId), `w${night}`)) !== undefined;
 }
 
-const item = async (db: Store, s: SavedRun, userId: string | null, best = false): Promise<WatchItem> => ({
+const item = (s: SavedRun, best = false): WatchItem => ({
   id: s.id,
   by: s.by,
   night: s.run.night,
@@ -450,22 +407,21 @@ const item = async (db: Store, s: SavedRun, userId: string | null, best = false)
   size: s.result.size,
   seconds: s.result.seconds,
   stars: s.veteran ? 0 : starsForRun(s.run, s.result),
-  beaten: await beaten(db, s.id, userId),
   ...(best ? { best: true } : {}),
 });
 
 /** A night's shared builds (newest first; none unless `all`), with the Build of the Day of the night before. */
-export async function watchList(db: Store, night: number, all = true, userId: string | null = null): Promise<WatchItem[]> {
+export async function watchList(db: Store, night: number, all = true): Promise<WatchItem[]> {
   const out: WatchItem[] = [];
   const last = await db.get(`report:${night - 1}`);
   const best = last ? (JSON.parse(last) as NightReport).best : null;
   if (best) {
     const s = await getRun(db, best.runId);
-    if (s) out.push(await item(db, s, userId, true));
+    if (s) out.push(item(s, true));
   }
   if (!all) return out;
   const ids = await db.zRange(sharedKey(night), 0, LISTED - 1, { by: 'rank', reverse: true });
-  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(await item(db, s, userId));
+  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(item(s));
   return out;
 }
 
@@ -492,7 +448,54 @@ export async function loadVariants(db: Store, now: number): Promise<void> {
       v = (await db.hGet('chosen', String(n))) ?? '0';
     }
     setVariant(n, Number(v));
+    // (and whether a player made it: the design of whoever held the top score the night before)
+    let made = await db.hGet('designed', String(n));
+    if (made === undefined) {
+      const top = await leaderOf(db, n - 1);
+      const theirs = top ? await db.hGet(madeKey(n), top) : undefined;
+      // (the one who made it gets it on their record, once)
+      if ((await db.hSetNX('designed', String(n), theirs ?? '')) === 1 && theirs && top) await db.hSet(userKey(top), { [`made${n}`]: '1' });
+      made = (await db.hGet('designed', String(n))) ?? '';
+    }
+    setDesign(n, made ? (JSON.parse(made) as Made) : null);
   }
+}
+
+// ---- making tomorrow ---------------------------------------------------------------
+
+const madeKey = (night: number) => `made:${night}`;
+/** Who holds a night's top score (undefined: nobody's won it). */
+async function leaderOf(db: Store, night: number): Promise<string | undefined> {
+  if (night < 1) return undefined;
+  return (await db.zRange(boardKey(night), 0, 0, { by: 'rank', reverse: true }))[0]?.member;
+}
+
+export async function makeInfo(db: Store, userId: string | null, now: number): Promise<MakeInfo> {
+  const night = nightNumber(now) + 1;
+  const [top, mine] = await Promise.all([leaderOf(db, night - 1), userId ? db.hGet(madeKey(night), userId) : undefined]);
+  return { night, can: !!userId && top === userId, mine: mine ? (JSON.parse(mine) as Made) : null };
+}
+
+/** Tonight's leader makes tomorrow (again, if they like, till midnight). Null if they're not the leader or it's not a fair design. */
+export async function makeNight(db: Store, who: Player, raw: unknown, now: number): Promise<MakeInfo | null> {
+  const night = nightNumber(now) + 1;
+  if ((await leaderOf(db, night - 1)) !== who.id) return null;
+  const design = checkDesign(raw, homeOf(night));
+  if (!design) return null;
+  const made: Made = { by: who.name, design };
+  await db.hSet(madeKey(night), { [who.id]: JSON.stringify(made) });
+  await db.expire(madeKey(night), KEEP_NIGHT);
+  return { night, can: true, mine: made };
+}
+
+/** The made nights the client needs: tonight's and last night's (for its replays). */
+export function designsNow(now: number): Record<number, Made> {
+  const out: Record<number, Made> = {};
+  for (const n of [nightNumber(now) - 1, nightNumber(now)]) {
+    const m = designOf(n);
+    if (m) out[n] = m;
+  }
+  return out;
 }
 
 export async function voteInfo(db: Store, userId: string | null, now: number): Promise<VoteInfo> {

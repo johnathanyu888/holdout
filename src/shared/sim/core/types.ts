@@ -16,13 +16,8 @@ import type { RngState } from './rng';
 export const STEPS_PER_SECOND = 10;
 export const STEP_SECONDS = 1 / STEPS_PER_SECOND;
 
-/** Signal strength from the power inlet and from triggers/chips. */
-export const INLET_STRENGTH = 6;
+/** Signal strength from triggers/chips. */
 export const SOURCE_STRENGTH = 10;
-/** The inlet powers at most this many action parts (the ones it reaches strongest). */
-export const INLET_MAX_LOAD = 3;
-/** How many traps tonight's inlet runs (a quirk can change it). */
-export const inletMax = (day: DayConfig): number => (day.quirk?.id === 'surge' ? 5 : day.quirk?.id === 'blackout' ? 0 : INLET_MAX_LOAD);
 /**
  * Strength that counts as full power (a sensor one wire tile away). Damage and
  * wear scale with strength / FULL_POWER.
@@ -40,8 +35,6 @@ export type Layer = 'c' | 't';
 export interface Signal {
   layer: Layer;
   strength: number;
-  /** Power that started at the inlet (directly or through chips). Only inlet power is capped. */
-  inlet?: boolean;
   /** Chips: passing on this pressure plate's power (its part id, 0 or absent: not a plate's). */
   plate?: number;
 }
@@ -85,7 +78,7 @@ export interface SimPart {
   config: Record<string, number>;
   /** The part's own state (its PartDef owns the shape). */
   s: Record<string, number>;
-  /** Power that reached the part in the latest flood (inlet power only if the part is on the inlet's load). */
+  /** Power that reached the part in the latest flood . */
   input: PowerIn;
   /** The sensor-made part of `input` (chips use it to tell where their power came from). */
   sens: PowerIn;
@@ -128,16 +121,12 @@ export interface SimState {
   wallWas: (WallMaterial | null)[];
   /** Wood and stone left over from building: each mends one wall of its kind in the raid. */
   spare: { wood: number; stone: number };
-  /** Latest flood: strength per tile, per layer (inlet and sensor power combined). */
+  /** Latest flood: strength per tile, per layer (sensor and plate power combined). */
   powerC: Uint8Array;
   powerT: Uint8Array;
-  /** The same flood split by origin: sensor-made, and inlet-made. */
+  /** The same flood before plates are added. */
   sensC: Uint8Array;
   sensT: Uint8Array;
-  inletC: Uint8Array;
-  inletT: Uint8Array;
-  /** Ids of the action parts the inlet powers (fixed for the raid, from the build preview). */
-  inletLoad: number[];
   /** Each pressure plate's one trap: plate id to trap id (fixed for the raid, see powerPreview). */
   plateTrap: Record<number, number>;
   /** Pools of acid on the ground: what's in them keeps losing durability till they dry up. */
@@ -218,7 +207,7 @@ export interface PartDef {
   pins?: { in: number[]; out: number[] };
   /** Triggers: its power runs one trap only (a pressure plate). */
   oneTrap?: boolean;
-  /** Actions: only a pressure plate's power works it (a crusher): not the inlet, a lever or a battery. */
+  /** Actions: only a pressure plate's power works it (a crusher): not a lever or a battery. */
   sensorOnly?: boolean;
   /** Solid: zombies can't walk over it (they path round, like a wall). */
   solid?: boolean;

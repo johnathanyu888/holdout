@@ -11,33 +11,31 @@ const newcomer: Standing = { fresh: true, streak: 0, stars: 0, tonight: 0, tried
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the guided first night', () => {
-  it('builds every component from an empty lawn and demonstrates the real inlet limit before the lever', () => {
+  it('builds every component from an empty lawn, and the lever powers every saw', () => {
     const day = practiceDay();
     expect(day.scene).toBe('meadow');
     expect(day.draft).toBeUndefined();
     expect(day.obstacles).toEqual([]);
     let build = { house: null, parts: [], wires: [], walls: [], nextId: 1 } as ReturnType<typeof practiceBuild>;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       const next = practicePlacement(build)!;
       const result = next.tool === 'wire' ? placeWires(day, build, [next.tile]) : placePart(day, build, 'saw_blade', next.tile.x, next.tile.y);
       if (!result.ok) throw new Error(result.reason);
       build = result.c;
     }
     expect(practicePlacement(build)).toBeNull();
-    expect(build.parts).toHaveLength(4);
+    expect(build.parts).toHaveLength(3);
     expect(build.house).toBeNull();
-    const before = powerPreview(day, build);
-    expect(before.loaded).toHaveLength(3);
-    expect(before.loaded).not.toContain(4);
-    const inletOnly = createSim(day, { ...build, house: practiceBuild().house }, { schedule: [] });
-    step(inletOnly);
-    expect(inletOnly.parts.find(p => p.id === 4)?.input.c).toBe(0);
+    // no lever yet: nothing has power
+    const unpowered = createSim(day, { ...build, house: practiceBuild().house }, { schedule: [] });
+    step(unpowered);
+    expect(unpowered.parts.every(p => p.input.c === 0)).toBe(true);
     const ready = practiceBuild();
     ready.parts.find(p => p.type === 'latch')!.config = { on: 1 };
     expect(validate(day, ready)).toEqual([]);
     const after = powerPreview(day, ready);
-    expect(after.leverPowered).toHaveLength(4);
-    expect(after.inputs.get(4)!.c).toBeGreaterThan(0);
+    expect(after.leverPowered).toHaveLength(3);
+    expect(after.inputs.get(3)!.c).toBeGreaterThan(0);
   });
 
   it('spawns six zombies outside the checkerboard using the normal forest walk-in', () => {
@@ -71,7 +69,7 @@ describe('the guided first night', () => {
   it('uses a valid, winning veteran reference with more pieces than the guided build', () => {
     const build = practiceVeteranBuild();
     expect(validate(practiceDay(), build)).toEqual([]);
-    expect(PRACTICE_VETERAN_SIZE).toBe(33);
+    expect(PRACTICE_VETERAN_SIZE).toBe(31);
     const sim = createSim(practiceDay(), build, { schedule: PRACTICE_SCHEDULE });
     for (let i = 0; i < 600 && sim.outcome === 'running'; i++) step(sim);
     expect(sim.outcome).toBe('won');

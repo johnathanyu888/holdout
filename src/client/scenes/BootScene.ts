@@ -1,7 +1,7 @@
 // Loads the baked textures with a progress bar, calls /api/init, then starts the world.
 
 import Phaser from 'phaser';
-import { dayForNight } from '@shared/demo/days';
+import { dayForNight, setDesign } from '@shared/demo/days';
 import { ASSET_FILES, TEX, canopyChunks, farChunks, mapChunks } from '../core/assets';
 import { local } from '../core/api';
 import { session, setFlag, toast } from '../core/session';
@@ -67,6 +67,7 @@ export class BootScene extends Phaser.Scene {
       session.mode === 'demo' ? session.setLevel(session.ownLevel, session.ownGot, session.ownUnlocked) : session.setLevel(session.level, session.got);
       // (the practice teaches it now)
       setFlag('coach-done');
+      for (const [n, m] of Object.entries(session.init?.designs ?? {})) setDesign(Number(n), m);
       const assigned = session.me.value?.assignedNight;
       if (session.mode === 'demo' && assigned && session.tonight !== assigned) {
         session.tonight = assigned;
@@ -78,6 +79,7 @@ export class BootScene extends Phaser.Scene {
       }
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);
       session.vote.set(session.init?.vote ?? null);
+      session.make.set(session.init?.make ?? null);
       if (session.init?.win && session.night === session.tonight) session.haveWon(session.init.win);
       session.clock.reset(session.buildTime);
     }

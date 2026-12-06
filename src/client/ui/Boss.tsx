@@ -54,12 +54,12 @@ export function BossAutoRaid() {
   const practice = useObs(session.practice);
   const bossOpen = useObs(session.bossOpen);
   const busy = [
-    useObs(session.voting), useObs(session.streakUp), useObs(session.bossDone),
-    useObs(session.adminOpen), useObs(session.streetOpen), useObs(session.yard),
+    useObs(session.streakUp), useObs(session.bossDone),
+    useObs(session.adminOpen), useObs(session.yard),
     useObs(session.boardOpen), useObs(session.partsOpen), useObs(session.sharing), useObs(session.watchList),
   ].some(Boolean);
   const ownResult = phase === 'result' && !!result?.run &&
-    !practice && !session.trial && !session.watching.value && !session.challenge.value;
+    !practice && !session.trial && !session.watching.value;
   const watchingClock = ownResult || bossOpen;
   useEffect(() => {
     if (!watchingClock) return;
@@ -84,10 +84,9 @@ export function BossAutoRaid() {
   useEffect(() => {
     if (!ownResult || queued || saving || busy || (bossOpen && !live) || !raid || rewardsDue) return;
     if (local.load(watchedBossKey(raid.week))) return;
-    // Let the post-win vote open first when there is one.
     const timer = window.setTimeout(() => {
       if (!local.load(watchedBossKey(raid.week))) session.actions.watchBoss(raid);
-    }, result?.outcome === 'won' && session.vote.value?.mine === null && session.left?.result !== result ? 1250 : 350);
+    }, 350);
     return () => window.clearTimeout(timer);
   }, [ownResult, queued, saving, busy, bossOpen, live, raid?.week, rewardsDue, result]);
   return null;
@@ -154,7 +153,7 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
           g.fillText(String(Math.min(99, q.n)), (q.x + 0.86) * T, (q.y + 0.88) * T);
         }
       }
-      put(icon('home'), BOSS_HOUSE.x, BOSS_HOUSE.y, 1.4);
+      put(icon('home'), BOSS_HOUSE.x, BOSS_HOUSE.y, 1); // (one tile, like any part: no bigger, or it hides its neighbours)
       if (at) {
         const taken = parts.some((q) => q.x === at.x && q.y === at.y);
         if (offer && !taken && bossSpot(parts, at.x, at.y, offer)) put(art(offer), at.x, at.y, 1.2, 0.65 + 0.35 * beat);
@@ -552,7 +551,9 @@ export function BossDone() {
   const r = useObs(session.bossDone);
   const phase = useObs(session.phase);
   const [on, setOn] = useState(false);
-  const due = !!r && (phase === 'result' || phase === 'briefing');
+  const best = useObs(session.bestUp);
+  const show = useObs(session.showUp);
+  const due = !best && !show && !!r && (phase === 'result' || phase === 'briefing');
   useEffect(() => {
     if (!due) return setOn(false);
     const t = setTimeout(() => {
@@ -586,7 +587,7 @@ export function BossDone() {
         <>
           <div class="boss-gets">
             <b>{r.name.replace(/^The /, '')} house</b>
-            <span>For your yard, and round your picture in challenges</span>
+            <span>For your yard</span>
           </div>
           <button class="big-btn" onClick={() => void use()}>
             Use it

@@ -9,7 +9,7 @@ export const ART_TILE_UNITS = 96;
 /** Draw scale that makes a one-tile sprite exactly one tile (64 world px): 64 / (96 * 2) = 1/3. */
 export const SPRITE_SCALE = 64 / (ART_TILE_UNITS * ART_SCALE);
 /**
- * Parts, the house and the inlet draw a bit larger than their tile so they read at
+ * Parts and the house draw a bit larger than their tile so they read at
  * phone zoom (their art leaves a margin inside the 96 canvas; this fills it).
  */
 export const PART_SCALE = SPRITE_SCALE * 1.2;

@@ -530,3 +530,11 @@ export function flashView(scene: Phaser.Scene, v: ZombieView): void {
     for (const p of [v.body, v.armL, v.armR]) p.clearTint();
   });
 }
+
+/** A zombie standing still at world point (x, y), facing the lawn's middle (the night maker's ways in). */
+export function zombieFigure(s: Phaser.Scene, type: string, x: number, y: number, face: number): Phaser.GameObjects.Container {
+  const armL = s.add.image(SHOULDER_X, -SHOULDER_Y, TEX.parts, `${type}_arm`).setOrigin(0.04, 0.5);
+  const armR = s.add.image(SHOULDER_X, SHOULDER_Y, TEX.parts, `${type}_arm`).setOrigin(0.04, 0.5);
+  const body = s.add.image(0, 0, TEX.parts, `${type}_body`);
+  return s.add.container(x, y, [armL, armR, body]).setScale(ZOMBIE_SCALE * (SIZE[type] ?? 1)).setRotation(face).setDepth(DEPTH.zombies);
+}

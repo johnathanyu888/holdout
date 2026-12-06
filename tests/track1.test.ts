@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INLET, powerLinks } from '@shared/build/links';
+import { powerLinks } from '@shared/build/links';
 import { suggestWires } from '@shared/build/suggest';
 import { eraseAt, movePart, placePart, remaining } from '@shared/build/rules';
 import { FIXTURE_ID_BASE } from '@shared/build/fixtures';
@@ -11,7 +11,11 @@ import { emptyContraption, type Contraption, type PlacedPart } from '@shared/typ
 import type { DayConfig } from '@shared/types/day';
 
 const wires = (...ps: [number, number][]) => ps.map(([x, y]) => ({ x, y }));
-const day = (inlet: { x: number; y: number }): DayConfig => ({ ...demoDay, inlet, raidMaxSeconds: 60, fixtures: [], obstacles: [] });
+/** A lever at (15, 2) and five tiles of wire round to (13, 5), which gets strength 5. */
+const FAR_LEVER = { x: 15, y: 2 };
+const FAR_WIRE = wires([15, 3], [15, 4], [15, 5], [14, 5], [13, 5]);
+// The power the tests run on: a lever switched on at this tile (a map machine, so it's not in the build).
+const day = (lever: { x: number; y: number }): DayConfig => ({ ...demoDay, raidMaxSeconds: 60, obstacles: [], fixtures: [{ type: 'latch', ...lever, rot: 0, broken: false, repairSeconds: 0, config: { on: 1 } }] });
 // One shambler walks in from the north down x = 12.5 to the house at (12, 14).
 const one = [{ step: 0, x: 12, y: 0, type: 'shambler' }];
 const build = (parts: PlacedPart[], w: { x: number; y: number }[], house = { x: 12, y: 14 }): Contraption => ({
@@ -50,8 +54,8 @@ describe('delay', () => {
     expect(sawOnAt[0]).toBeGreaterThanOrEqual(6);
     expect(sawOnAt[0]).toBeLessThanOrEqual(8);
     expect(st.powerC[key(6, 3)]).toBe(9);
-    // Directional: the delay never pushes power back into its input wire (the inlet's 6 gives 5 here).
-    expect(st.powerC[key(4, 3)]).toBe(5);
+    // Directional: the delay never pushes power back into its input wire (the lever's 10 gives 9 here).
+    expect(st.powerC[key(4, 3)]).toBe(9);
   });
   it('is directional: power arriving on its output side does nothing', () => {
     const c = build(
@@ -79,7 +83,7 @@ describe('delay', () => {
 });
 
 describe('delay: blink mode', () => {
-  // inlet (3, 3) -> wire (4, 3) -> blinking delay (5, 3) -> wire (6, 3) -> part at (7, 3)
+  // lever (3, 3) -> wire (4, 3) -> blinking delay (5, 3) -> wire (6, 3) -> part at (7, 3)
   const blinker = (d: number, target = 'spike_floor') =>
     build(
       [
@@ -116,7 +120,7 @@ describe('delay: blink mode', () => {
     expect(floods).toHaveLength(1);
     expect(floods[0]!.steps).toBe(10);
     expect(floods[0]!.powerT[key(6, 3)]).toBe(9);
-    // No inlet next to it: nothing blinks.
+    // No lever next to it: nothing blinks.
     const st = createSim(day({ x: 0, y: 15 }), c, { schedule: [] });
     run(st, 30);
     expect(st.parts[0]!.active).toBe(false);
@@ -124,9 +128,9 @@ describe('delay: blink mode', () => {
 });
 
 describe('spike floor', () => {
-  it('on steady power it punches every second (35 at full power, 19 at the inlet\'s 5), and the zombie crosses at half speed', () => {
-    const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], wires([13, 5]));
-    const st = createSim(day({ x: 14, y: 5 }), c, { schedule: one });
+  it('on steady power it punches every second (19 at strength 5), and the zombie crosses at half speed', () => {
+    const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], FAR_WIRE);
+    const st = createSim(day(FAR_LEVER), c, { schedule: one });
     let onTile = 0;
     const ev = run(st, 400, (s) => {
       const z = s.zombies[0];
@@ -159,11 +163,11 @@ describe('spike floor', () => {
 });
 
 describe('map machines (broken Tesla coil)', () => {
-  // A coil at (12, 6), wired straight to an inlet at (14, 6) through (13, 6):
+  // A coil at (12, 6), wired straight to a lever at (14, 6) through (13, 6):
   // the shambler walking down x = 12.5 passes right over it.
   const withCoil = (broken: boolean): DayConfig => ({
     ...day({ x: 14, y: 6 }),
-    fixtures: [{ type: 'tesla_coil', x: 12, y: 6, rot: 0, broken, repairSeconds: 120 }],
+    fixtures: [{ type: 'tesla_coil', x: 12, y: 6, rot: 0, broken, repairSeconds: 120 }, ...(day({ x: 14, y: 6 }).fixtures ?? [])],
   });
   const c = build([], wires([13, 6]));
 
@@ -172,25 +176,24 @@ describe('map machines (broken Tesla coil)', () => {
     const ev = run(st, 400);
     expect(ev.filter((e) => e.type === 'zap')).toHaveLength(0);
   });
-  it('once repaired it zaps zombies in reach (70 at full power, 39 on the inlet\'s 5)', () => {
+  it('once repaired it zaps zombies in reach (70 at full power)', () => {
     const st = createSim(withCoil(false), c, { schedule: one });
     const ev = run(st, 400);
     const zaps = ev.filter((e) => e.type === 'zap');
     expect(zaps.length).toBeGreaterThanOrEqual(1);
     const hits = ev.filter((e) => e.type === 'hit' && e.partId === FIXTURE_ID_BASE);
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits.every((h) => (h as { amount: number }).amount === 39)).toBe(true);
+    expect(hits.every((h) => (h as { amount: number }).amount === 70)).toBe(true);
   });
   it("can't be built on or removed", () => {
     const d = withCoil(true);
     expect(placePart(d, c, 'saw_blade', 12, 6)).toEqual({ ok: false, reason: 'A machine is here' });
     expect(eraseAt(d, c, 12, 6)).toEqual({ ok: false, reason: "You can't remove a machine on the map" });
-    expect(eraseAt(d, c, 14, 6)).toEqual({ ok: false, reason: "You can't remove the generator" });
   });
 });
 
-describe('power inlet: weak and limited', () => {
-  // inlet (3, 3), a wire east along y = 3, and four saws under it at strengths 5, 4, 3, 2.
+describe('lever power: no limit', () => {
+  // lever (3, 3), a wire east along y = 3, and four saws under it.
   const four = build(
     [
       { id: 1, type: 'saw_blade', x: 4, y: 4, rot: 0 },
@@ -200,49 +203,26 @@ describe('power inlet: weak and limited', () => {
     ],
     wires([4, 3], [5, 3], [6, 3], [7, 3]),
   );
-  it('is strength 6 and powers only the 3 parts it reaches strongest', () => {
+  it('runs every saw it reaches, strength dropping 1 a tile', () => {
     const pv = powerPreview(day({ x: 3, y: 3 }), four);
-    expect(pv.powerC[key(4, 3)]).toBe(5);
-    expect(pv.loaded).toEqual([1, 2, 3]);
+    expect([4, 5, 6, 7].map((x) => pv.powerC[key(x, 3)])).toEqual([9, 8, 7, 6]);
+    expect(pv.leverPowered.sort()).toEqual([1, 2, 3, 4]);
     const st = createSim(day({ x: 3, y: 3 }), four, { schedule: [] });
     run(st, 5);
-    expect(st.parts.map((p) => p.active)).toEqual([true, true, true, false]);
-  });
-  it('sensor power has no limit: the 4th saw still runs on a plate', () => {
-    const c = build([...four.parts, { id: 5, type: 'pressure_plate', x: 8, y: 4, rot: 0 }], [...four.wires, { x: 8, y: 3 }]);
-    const st = createSim(day({ x: 3, y: 3 }), c, { schedule: [] });
-    spawnZombie(st, 'shambler', 8, 4);
-    st.zombies[0]!.speed = 0;
-    run(st, 5);
-    expect(st.parts[3]!.active).toBe(true); // saw 4 gets the plate's power
-  });
-  it('inlet power through a delay still counts toward the limit', () => {
-    const c = build(
-      [
-        { id: 1, type: 'delay', x: 5, y: 3, rot: 0 },
-        { id: 2, type: 'saw_blade', x: 7, y: 3, rot: 0 }, // fed by the delay at 9
-        { id: 3, type: 'saw_blade', x: 3, y: 5, rot: 0 },
-        { id: 4, type: 'saw_blade', x: 2, y: 4, rot: 0 },
-        { id: 5, type: 'saw_blade', x: 4, y: 4, rot: 0 },
-      ],
-      wires([4, 3], [6, 3], [3, 4]),
-    );
-    const pv = powerPreview(day({ x: 3, y: 3 }), c);
-    expect(pv.loaded[0]).toBe(2); // strongest first
-    expect(pv.loaded).toHaveLength(3);
+    expect(st.parts.filter((p) => p.type === 'saw_blade').map((p) => p.active)).toEqual([true, true, true, true]);
   });
 });
 
 describe('strength: damage and wear', () => {
   it('a part past its durability wears out and stops for the raid', () => {
-    const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], wires([13, 5]));
-    const st = createSim(day({ x: 14, y: 5 }), c, { schedule: one });
+    const c = build([{ id: 1, type: 'spike_floor', x: 12, y: 5, rot: 0 }], FAR_WIRE);
+    const st = createSim(day(FAR_LEVER), c, { schedule: one });
     st.parts[0]!.s.wear = 895; // durability 900: the next punch (19 x 5/9 = 10.6 wear) finishes it
     const ev = run(st, 400);
     expect(ev.filter((e) => e.type === 'worn')).toEqual([{ type: 'worn', partId: 1 }]);
     expect(st.parts[0]!.active).toBe(false);
   });
-  it('stronger power hits harder: a saw on a plate cuts 6 a step, on the inlet 3', () => {
+  it('stronger power hits harder: a saw on a plate cuts 6 a step, on strength 5 only 3', () => {
     const plate = build(
       [
         { id: 1, type: 'pressure_plate', x: 12, y: 4, rot: 0 },
@@ -253,15 +233,15 @@ describe('strength: damage and wear', () => {
     const a = run(createSim(day({ x: 1, y: 15 }), plate, { schedule: one }), 300);
     const amounts = a.filter((e) => e.type === 'hit' && e.partId === 2).map((e) => (e as { amount: number }).amount);
     expect(Math.max(...amounts)).toBe(6); // touching the plate: 10 - 1 = 9, so the full 6
-    const inlet = build([{ id: 2, type: 'saw_blade', x: 12, y: 5, rot: 0 }], wires([13, 5]));
-    const b = run(createSim(day({ x: 14, y: 5 }), inlet, { schedule: one }), 300);
+    const weak = build([{ id: 2, type: 'saw_blade', x: 12, y: 5, rot: 0 }], FAR_WIRE);
+    const b = run(createSim(day(FAR_LEVER), weak, { schedule: one }), 300);
     expect(b.find((e) => e.type === 'hit' && e.partId === 2)).toMatchObject({ amount: 3 }); // 6 x 5/9
   });
 });
 
 describe('piston', () => {
   it('shoves a zombie on the tile in front two tiles on when power arrives, and stuns it', () => {
-    // piston (11, 5) facing east, powered by the inlet at (10, 4) through (11, 4)
+    // piston (11, 5) facing east, powered by a lever at (10, 4) through (11, 4)
     const c = build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4]));
     const st = createSim(day({ x: 10, y: 4 }), c, { schedule: [] });
     spawnZombie(st, 'shambler', 12, 5);
@@ -281,7 +261,7 @@ describe('piston', () => {
     spawnZombie(st, 'shambler', 12, 5);
     const ev = step(st);
     expect(Math.floor(st.zombies[0]!.x)).toBe(13);
-    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 17 }); // 30 x 5/9
+    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 30 }); // full power
   });
   it('slams a zombie into a wall instead of pushing it through', () => {
     const c = { ...build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4])), walls: [{ x: 13, y: 5, material: 'stone' as const }] };
@@ -289,7 +269,7 @@ describe('piston', () => {
     spawnZombie(st, 'shambler', 12, 5);
     const ev = step(st);
     expect(ev.some((e) => e.type === 'push')).toBe(false);
-    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 17 }); // 30 x 5/9
+    expect(ev.find((e) => e.type === 'hit')).toMatchObject({ amount: 30 }); // full power
   });
 });
 
@@ -310,7 +290,7 @@ describe('rocks', () => {
 
 describe('piston on steady power', () => {
   it('fires on a zombie that walks onto the tile in front', () => {
-    // piston (11, 5) facing east onto (12, 5), on the inlet at (10, 4) via (11, 4);
+    // piston (11, 5) facing east onto (12, 5), on a lever at (10, 4) via (11, 4);
     // the shambler walks down x = 12.5 and gets shoved east to x = 14.
     const c = build([{ id: 1, type: 'piston', x: 11, y: 5, rot: 0 }], wires([11, 4]));
     const st = createSim(day({ x: 10, y: 4 }), c, { schedule: one });
@@ -371,7 +351,7 @@ describe('tesla coils are solid', () => {
 
 describe('zombie AI: walls and wires', () => {
   it('walking on a wire wears it down until it breaks and stops carrying power', () => {
-    // a wire under the shambler's path (x = 12), fed by the inlet at (13, 3)
+    // a wire under the shambler's path (x = 12), fed by a lever at (13, 3)
     const c = build([], wires([12, 3]));
     const st = createSim(day({ x: 13, y: 3 }), c, { schedule: [] });
     for (let i = 0; i < 8; i++) spawnZombie(st, 'shambler', 12, 0);
@@ -381,8 +361,8 @@ describe('zombie AI: walls and wires', () => {
     expect(st.powerC[key(12, 3)]).toBe(0);
   });
   it('a snapped wire says whether it was carrying power (a working circuit broke) or was dead already', () => {
-    const snapped = (inlet: { x: number; y: number }) => {
-      const st = createSim(day(inlet), build([], wires([12, 3])), { schedule: [] });
+    const snapped = (lever: { x: number; y: number }) => {
+      const st = createSim(day(lever), build([], wires([12, 3])), { schedule: [] });
       for (let i = 0; i < 8; i++) spawnZombie(st, 'shambler', 12, 0);
       return run(st, 400).find((e) => e.type === 'wireBroken');
     };
@@ -413,7 +393,7 @@ describe('zombie AI: walls and wires', () => {
 });
 
 describe('battery', () => {
-  // battery (5, 3), wire (6, 3), saw (7, 3); no inlet nearby
+  // battery (5, 3), wire (6, 3), saw (7, 3); no lever nearby
   const c = build(
     [
       { id: 1, type: 'battery', x: 5, y: 3, rot: 0 },
@@ -457,7 +437,7 @@ describe('zombies never punch trees or rocks', () => {
 });
 
 describe('lever', () => {
-  // lever (5, 3), wire (6, 3), saw (7, 3); the inlet far away
+  // lever (5, 3), wire (6, 3), saw (7, 3); the test lever far away
   const c = (on: number) =>
     build(
       [
@@ -466,15 +446,14 @@ describe('lever', () => {
       ],
       wires([6, 3]),
     );
-  it('flipped on while building, it powers its wire from the start (no inlet slot)', () => {
+  it('flipped on while building, it powers its wire from the start', () => {
     const pv = powerPreview(day({ x: 14, y: 14 }), c(1));
     expect(pv.powerC[key(6, 3)]).toBe(9);
-    expect(pv.loaded).toEqual([]);
     expect(pv.leverPowered).toEqual([2]);
     const st = createSim(day({ x: 14, y: 14 }), c(1), { schedule: [] });
     run(st, 3);
     expect(st.parts[1]!.active).toBe(true);
-    expect(st.sensC[key(6, 3)]).toBe(9); // sensor power, not the inlet's
+    expect(st.sensC[key(6, 3)]).toBe(9); // sensor power
   });
   it('off, it does nothing; flipped during the raid it turns on, and flipped again off', () => {
     const st = createSim(day({ x: 14, y: 14 }), c(0), { schedule: [] });
@@ -510,8 +489,8 @@ describe('worn wires', () => {
   });
 });
 
-describe('fed by something other than the inlet', () => {
-  it('a trap wired to a pressure plate is listed as fed elsewhere (no inlet slot needed)', () => {
+describe('fed by a sensor', () => {
+  it('a trap wired to a pressure plate is listed as fed elsewhere', () => {
     const c = build(
       [
         { id: 1, type: 'pressure_plate', x: 5, y: 3, rot: 0 },
@@ -521,7 +500,7 @@ describe('fed by something other than the inlet', () => {
     );
     const pv = powerPreview(day({ x: 14, y: 14 }), c);
     expect(pv.otherFed).toEqual([2]);
-    expect(pv.loaded).toEqual([]);
+    expect(pv.leverPowered).toEqual([]);
   });
 });
 
@@ -755,11 +734,6 @@ describe('mortar placed from the item bar', () => {
 describe('what powers what', () => {
   const links = (parts: Contraption['parts'], wires: { x: number; y: number }[]) =>
     powerLinks(day({ x: 3, y: 3 }), { ...emptyContraption(), parts, wires: wires as Contraption['wires'], nextId: 99 });
-  it('the inlet along its wire, not by touching', () => {
-    const l = links([{ id: 1, type: 'saw_blade', x: 6, y: 3, rot: 0 }, { id: 2, type: 'saw_blade', x: 3, y: 4, rot: 0 }], [{ x: 4, y: 3 }, { x: 5, y: 3 }]);
-    expect(l).toMatchObject([{ from: INLET, to: 1, live: true }]);
-    expect(l[0]!.path.map((t) => t.x)).toEqual([3, 4, 5, 6]);
-  });
   it('a lever through wire and by touching, off until it is switched on', () => {
     const parts = (on: number): Contraption['parts'] => [{ id: 1, type: 'latch', x: 8, y: 8, rot: 0, config: { on } }, { id: 2, type: 'saw_blade', x: 9, y: 8, rot: 0 }, { id: 3, type: 'saw_blade', x: 8, y: 11, rot: 0 }];
     const w = [{ x: 8, y: 9 }, { x: 8, y: 10 }];

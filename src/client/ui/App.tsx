@@ -5,10 +5,10 @@ import { outro } from './outro';
 import { TutorialReward } from './TutorialReward';
 import { AdminPanel } from './AdminPanel';
 import { wearCrack } from '../render/wearCracks';
-import { practiceFunnelRun } from '../core/practice';
+import { PRACTICE_VETERAN_SIZE, practiceFunnelRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
-import { DuelWon, HowToBeat, Knock, SawButton, Street, loadDuels } from './Duels';
+import { Watch } from './Watch';
 import { Blueprint, REAL_AT } from './Blueprint';
 import { BossAutoRaid, BossBuild, BossDone, bossWaits, loadBoss, hasWatchedBoss } from './Boss';
 import { Face } from './Face';
@@ -16,11 +16,16 @@ import { PartLive, PartTry } from './MiniLawn';
 import { Yard } from './Yard';
 import { StreakFire } from './StreakFire';
 import { BuildMap } from './BuildMap';
+import { BestBuild, BestFrame } from './BestBuild';
+import { nightfall } from './nightfall';
+import { Maker, MakerHud } from './Maker';
+import { Hold } from './Hold';
+import { HeldOut, Overrun } from './BigResult';
 import { houseRun } from '../core/houseRun';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { configurePart } from '@shared/build/rules';
-import { INLET_STRENGTH, hasPartDef, inletMax, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
+import { hasPartDef, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
 
 import { useObs } from '../core/observable';
 import type { CoachStep } from '../core/coach';
@@ -34,7 +39,6 @@ import { HOUSE } from '@shared/demo/house';
 import { SHARE_MAX, shareOf, shareText } from '@shared/share';
 import type { RaidResult } from '../core/session';
 import { RUN_VERSION, type Run, parSize, playRun, scoreFor, starsFor, twoStarSize } from '@shared/run';
-import { challengeLine, isImproved, targetOf, undefeated } from '@shared/challenge';
 import { ASKS, CRATES, MAX_LEVEL, PART_ORDER, draftAt, foundAt, foundOf, lockedFrom } from '@shared/unlocks';
 import type { Board, SavedRun, WatchItem, WatchList } from '@shared/types/api';
 import { buildSize, generateDefence } from '@shared/build/generate';
@@ -57,17 +61,17 @@ import {
   IconUndo,
   icon,
   IconTrophy,
-  IconVote,
   IconParts,
   IconCrown,
   IconClose,
   IconHome,
-  IconDuel,
   IconShare,
-  IconSkull,
   IconClockFace,
 } from './icons';
 import { hotbarGroups, hotbarTools, slotKey } from './slots';
+
+/** The lost-#1 notice has shown this load. */
+let lostNoted = false;
 
 export function App() {
   const phase = useObs(session.phase);
@@ -76,10 +80,24 @@ export function App() {
   const listing = useObs(session.watchList);
   const sharing = useObs(session.sharing);
   const boardOpen = useObs(session.boardOpen);
+  const making = useObs(session.making);
   const partsOpen = useObs(session.partsOpen);
-  const streetOpen = useObs(session.streetOpen);
   const bossOpen = useObs(session.bossOpen);
   const practice = useObs(session.practice);
+  // (they made tomorrow, but someone's since beaten them: say so, once a load)
+  useEffect(() => {
+    const m = session.make.value;
+    if (phase === 'boot' || lostNoted || !m?.mine || m.can) return;
+    lostNoted = true;
+    // (once what's playing as they come back has finished: the opening, last night's best build, the result's show)
+    let t = 0;
+    const busy = () =>
+      session.phase.value === 'opening' || session.showUp.value || session.bestUp.value || !!session.bestFrame.value ||
+      (!!document.querySelector('.held, .bf.lost') && !document.querySelector('.bf.held-in, .bf.overrun-in'));
+    const wait = () => (t = window.setTimeout(() => (busy() ? wait() : (t = window.setTimeout(() => toast("You lost #1. Your night won't play"), 600))), 300));
+    wait();
+    return () => window.clearTimeout(t);
+  }, [phase === 'boot']);
   useEffect(() => {
     if (session.api.mode !== 'reddit' || !session.init?.userName || phase === 'boot') return;
     let disposed = false;
@@ -130,13 +148,21 @@ export function App() {
     void veil.finished.then(() => splash.remove(), () => splash.remove());
   }, [phase]);
   if (phase === 'boot') return null;
+  // (making tomorrow on the lawn: its own tools, nothing of tonight's)
+  if (making)
+    return (
+      <>
+        <MakerHud />
+        <Toast />
+      </>
+    );
   return (
     <>
       {(phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
       {phase !== 'opening' && phase !== 'result' && <TopBar />}
       {phase === 'opening' && <MapIntro />}
       {phase === 'briefing' && <Briefing />}
-      {phase === 'build' && !placing && (!practice || ['inlet', 'lever', 'funnel'].includes(practice)) && <Tray />}
+      {phase === 'build' && !placing && (!practice || ['place', 'lever', 'funnel'].includes(practice)) && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && !practice && <CoachSpotlight />}
       {phase === 'raid' && !session.watching.value && !practice?.startsWith('score-') && <RaidActions />}
@@ -149,8 +175,7 @@ export function App() {
       )}
       {phase === 'raid' && !practice && <Sighting />}
       <ReplayBars />
-      {(phase === 'build' || phase === 'raid') && (!practice || practice.startsWith('card-') || practice === 'flip') && <Inspector />}
-      {phase === 'build' && !practice && <InletCard />}
+      {(phase === 'build' || phase === 'raid') && (!practice || practice === 'flip') && <Inspector />}
       {phase === 'build' && !practice && <RockCard />}
       {phase === 'build' && !practice && <CardHint />}
       {(phase === 'build' || phase === 'raid') && <CoachFinger />}
@@ -160,21 +185,21 @@ export function App() {
       {phase === 'result' && <Result />}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
       {picking && <NightPicker />}
-      {listing && <WatchBuilds />}
+      {listing && <Watch />}
       {sharing && <ShareResult />}
       {boardOpen && <Leaderboard />}
       {partsOpen && <Parts />}
       {practice && !practice.startsWith('score-') && phase !== 'opening' && phase !== 'result' && <TutorialFocus />}
       {phase === 'build' && practice === 'fight' && <div class="tray-wrap tutorial-fight"><div class="fight-dock"><div class="fight-steps two"><FightButton /></div></div></div>}
       <StreakLost />
-      {streetOpen && <Street />}
       {bossOpen && <BossBuild />}
       <Yard />
       <BossDone />
       <BossAutoRaid />
       <StreakFire />
-      <DuelWon />
-      <Knock />
+      <BestBuild />
+      <BestFrame />
+      <Maker />
       <Crates />
       <Toast />
       <AdminPanel winningBuild={phase === 'build' && !practice && !placing ? <VeteranButton /> : null} />
@@ -271,19 +296,6 @@ function fmtClock(sec: number): string {
 function StarMeter() {
   useObs(session.store.historyVersion);
   const size = buildSize(session.store.current);
-  const target = session.challenge.value;
-  // a challenge: no stars, just the most pieces that beat them
-  if (target) {
-    const most = targetOf(target.result.size, session.improving);
-    return (
-      <div class={`pill star-meter ${most - size <= 2 ? 'close' : ''} ${size > most ? 'over' : ''}`} title={`${size} of ${most} pieces`}>
-        <span class="sm-cap">
-          <IconParts /> {size}
-          <small> ≤ {most}</small>
-        </span>
-      </div>
-    );
-  }
   const par = parSize(session.night, session.level);
   const stars = starsFor(session.night, 'won', size, session.level);
   // (the stars it's worth now, and the most parts it can have and keep them)
@@ -310,7 +322,6 @@ function TopBar() {
   const raid = useObs(session.raid);
   const raidTime = useObs(session.raidTime);
   const warping = useObs(session.warp);
-  const target = useObs(session.challenge);
   const watchingNow = useObs(session.watching) !== null;
   const placingNow = useObs(session.placingHouse);
   const practiceOn = useObs(session.practice) !== null;
@@ -340,7 +351,7 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : target ? `BEAT ${who(target.by).toUpperCase()}` : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.calendarTonight ? 'Tonight' : `NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.calendarTonight ? 'Tonight' : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
           {practiceOn ? 'Tutorial' : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
@@ -369,7 +380,7 @@ function TopBar() {
         >
           <IconSound muted={muted} />
         </IconBtn>
-        {(target || (watchingNow && phase !== 'raid')) && (
+        {watchingNow && phase !== 'raid' && (
           <IconBtn title={homeLabel()} onClick={() => session.actions.home()}>
             <IconHome />
           </IconBtn>
@@ -602,11 +613,11 @@ function Briefing() {
           {stage === 'zombie' && (
             <>
               <div class="yard-hero">
-                <AbilityDemo types={day.spawns.zombies.map((g) => g.type)} place={yardOf(day.scene)} />
+                <AbilityDemo groups={day.spawns.zombies} place={yardOf(day.scene)} />
                 {mut && <span class={`rank rank-${mut.rank}`}>{RANK_NAME[mut.rank]}</span>}
                 <div class="yard-title">
                   <span>
-                    Night {session.night}, {nightDate(session.night)}
+                    {day.maker ? `Made by u/${day.maker.by}` : `Night ${session.night}, ${nightDate(session.night)}`}
                   </span>
                   <h1>{day.mutationName}</h1>
                 </div>
@@ -616,29 +627,6 @@ function Briefing() {
                   <b>{day.quirk.name}</b> {day.quirk.text}
                 </p>
               )}
-              <div class="b4-facts">
-                <span title="Zombies tonight">
-                  <IconSkull /> {z}
-                </span>
-                <span title={session.bonusTime ? `${session.bonusTime}s extra` : 'To build'}>
-                  <IconClockFace /> {fmtClock(session.buildTime)}
-                </span>
-                <NightGoal />
-              </div>
-              <div class="b4-zombies">
-                {day.spawns.zombies.map((g) => (
-                  <div key={g.type}>
-                    <img src={icon(g.type)} alt="" />
-                    <p>
-                      <b>
-                        {g.count} {zombieDef(g.type).label}
-                        {g.count === 1 ? '' : 's'}
-                      </b>
-                      <span>{g.type === 'shambler' ? comesFrom(mut?.ability.text ?? '') : (ZOMBIE_LINE[g.type] ?? '')}</span>
-                    </p>
-                  </div>
-                ))}
-              </div>
               <button class="big-btn" onClick={next}>
                 {choosing ? 'Next' : 'Start building'}
               </button>
@@ -675,29 +663,6 @@ function Briefing() {
     </div>
   );
 }
-
-/** A wave's pattern, as short as it goes. */
-const comesFrom = (text: string): string =>
-  text
-    .replace(/\.$/, '')
-    .replace(/^Groups of (\d) or (\d), /, 'Groups of $1 or $2, ')
-    .replace('mostly from the east and the west', 'east and west')
-    .replace('mostly from the north and the south', 'north and south') || 'Slow and plain';
-/** Each kind in a few words (the briefing). */
-const ZOMBIE_LINE: Record<string, string> = {
-  screamer: 'Its scream makes others charge',
-  sprinter: 'Bolts, and nothing slows it',
-  mender: 'Heals the ones around it',
-  brute: 'Smashes traps still, cracks walls',
-  phantom: 'Blinks 2 tiles, past your traps',
-  bloater: 'Bursts into acid and crawlers',
-  crawler: 'Small and very quick',
-  gnawer: 'Bites through wire',
-  brood: 'Four crawlers when it dies',
-  riot: 'Plated till half health',
-  digger: 'Goes under your traps',
-  colossus: 'It stops for nothing',
-};
 
 /** From this many nights won, they choose what to bring (before that, it's picked for them). */
 const LOADOUT_FROM_WINS = 3;
@@ -1002,7 +967,9 @@ function VeteranButton() {
   // once there's one on the lawn there's nothing more to ask for (undoing it brings the button back)
   useObs(session.store.historyVersion);
 
-  const done = session.isVeteran;
+  // (the admin's: placed as their own build, so it counts like one, stars, score and board)
+  const [placed, setPlaced] = useState(false);
+  const done = placed;
   const go = () => {
     if (busy || done) return;
     setBusy(true);
@@ -1015,8 +982,8 @@ function VeteranButton() {
       setFlag('coach-done');
       session.selected.set(null);
       session.tool.set('select');
-      session.sawVeteran(c);
       session.store.commit(c);
+      setPlaced(true);
       sfx.play('powerOn');
     };
     const it = generateDefence(session.day, { ...session.store.current, house: session.fixedHouse ? session.store.current.house : null }, total, { exact: true, firstWin: true, wired: true });
@@ -1455,37 +1422,6 @@ function placeCard(anchor: { x: number; y: number; size: number }, w: number, h:
 }
 
 /**
- * The power inlet's card: steady but weak (strength 6), and it only powers the
- * few action parts it reaches strongest. Shows how many are in use.
- */
-function InletCard() {
-  const sel = useObs(session.selected);
-  const anchor = useObs(session.selAnchor);
-  const c = useObs(session.store.contraption);
-  useObs(session.repaired);
-  const isInlet = !!sel && sel.x === session.day.inlet.x && sel.y === session.day.inlet.y;
-  const { ref, side, style } = useFloatingCard(isInlet ? anchor : null);
-  if (!isInlet || !anchor) return null;
-  const used = powerPreview(session.day, c).loaded.length;
-  return (
-    <div class={`inspector floating ${side}`} ref={ref} style={style}>
-      <img src={icon('power_inlet')} alt="" />
-      <div class="insp-body">
-        <div class="insp-title">
-          Generator
-          <span class={`insp-power ${used < inletMax(session.day) ? 'ok' : 'bad'}`}>
-            {used} of {inletMax(session.day)} in use
-          </span>
-        </div>
-        <div class="insp-sub">
-          Always on but weak{session.simple ? '' : ` (${INLET_STRENGTH})`}. Runs the {inletMax(session.day)} nearest wired traps.
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
  * The first time you place a part, a small bubble over it says it can be tapped
  * to see how it works. It goes away for good once you open any part's card.
  */
@@ -1621,6 +1557,13 @@ function CoachSay(p: { x: number; y: number; text: string }) {
         shiftX = side * (w / 2 + gap);
         shiftX = Math.max(margin + w / 2 - p.x, Math.min(window.innerWidth - margin - w / 2 - p.x, shiftX));
         shiftY = h / 2 + 46;
+        // (no room beside the column: off the end it doesn't run to, so it never covers the tiles to drag over)
+        const size = session.coach.value?.at?.size ?? 64;
+        if (Math.abs(shiftX) < w / 2 + size / 2) {
+          const up = (run[run.length - 1]?.y ?? 0) < (run[0]?.y ?? 0);
+          shiftX = Math.max(margin + w / 2 - p.x, Math.min(window.innerWidth - margin - w / 2 - p.x, 0));
+          shiftY = up ? size / 2 + 12 + h + 46 : 0;
+        }
       }
     }
     setDx(shiftX); setDy(shiftY);
@@ -1643,7 +1586,7 @@ function CoachSay(p: { x: number; y: number; text: string }) {
           style={{ '--wear-delay': `${i * 0.82}s` }} />)}
         <i class="wear-spark" />
       </div>}
-      {(session.practice.value?.startsWith('card-') || session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <span class="tutorial-continue">Tap to continue</span>}
+      {(session.practice.value === 'trap-wear' || session.practice.value === 'wire-wear') && <span class="tutorial-continue">Tap to continue</span>}
     </div>
   );
 }
@@ -1682,16 +1625,13 @@ function TutorialFocus() {
   const build = useObs(session.store.contraption);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useEffect(() => {
-    if (!practice?.startsWith('card-') && practice !== 'trap-wear' && practice !== 'wire-wear') return;
+    if (practice !== 'trap-wear' && practice !== 'wire-wear') return;
     const advance = (event: MouseEvent) => {
       if ((event.target as Element)?.closest('.topbar, .admin-wrap, .admin-launch, .night-pick-wrap')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const step = session.practice.value;
       if (step === 'trap-wear' || step === 'wire-wear') session.actions.continuePracticeLesson();
-      else if (step === 'card-power') session.practice.set('card-info');
-      else if (step === 'card-info') session.practice.set('card-demo');
-      else if (step === 'card-demo') { session.selected.set(null); session.practice.set('lever'); }
     };
     window.addEventListener('pointerdown', advance, true);
     return () => window.removeEventListener('pointerdown', advance, true);
@@ -1713,9 +1653,9 @@ function TutorialFocus() {
     track();
     return () => cancelAnimationFrame(raf);
   }, [coach, practice, build]);
-  if (!rect || practice === 'inlet-slot') return null;
+  if (!rect) return null;
   const pulse = coach?.at ? { x: coach.at.x, y: coach.at.y, size: coach.at.size ?? 64 } : null;
-  const placing = practice === 'inlet' || practice === 'lever' || practice === 'funnel' || practice === 'house';
+  const placing = practice === 'place' || practice === 'lever' || practice === 'funnel' || practice === 'house';
   return <>
     <svg class="tutorial-shade" width="100%" height="100%" aria-hidden="true">
       <defs>
@@ -1730,7 +1670,7 @@ function TutorialFocus() {
       </defs>
       <rect width="100%" height="100%" fill="rgba(12,17,22,.58)" mask="url(#tutorial-cutout)" />
     </svg>
-    {(practice?.startsWith('card-') || coach?.step.slot) && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
+    {coach?.step.slot && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && pulse && <div class="tutorial-pulse" style={{ left: `${pulse.x}px`, top: `${pulse.y}px`, width: `${pulse.size}px`, height: `${pulse.size}px` }} aria-hidden="true"><i /><i /></div>}
   </>;
 }
@@ -1766,7 +1706,7 @@ function CoachFinger() {
     track();
     return () => cancelAnimationFrame(raf);
   }, [coach?.step.id]);
-  if (!coach?.step.text || session.practice.value === 'inlet-slot') return null;
+  if (!coach?.step.text) return null;
   if (coach.step.id === 'flip' && onBtn)
     return (
       <div class="coach on-slot" style={{ left: `${onBtn.x}px`, top: `${onBtn.y}px` }} aria-live="polite">
@@ -1912,7 +1852,7 @@ function Inspector() {
   // (a map machine is as it is: nothing on it to set)
   const own = selPart.id < FIXTURE_ID_BASE;
 
-  // Live power for a selected placed part (the build preview: inlet + chips, no zombies).
+  // Live power for a selected placed part (the build preview: levers + chips, no zombies).
   let power: { text: string; ok: boolean } | null = null;
   {
     const pv = powerPreview(session.day, c);
@@ -1930,10 +1870,8 @@ function Inspector() {
           ? { text: 'Plate runs another trap', ok: false }
           : def.sensorOnly
             ? { text: 'Needs a pressure plate', ok: false }
-            : s >= def.needs && (pv.loaded.includes(selPart.id) || pv.leverPowered.includes(selPart.id))
+            : s >= def.needs
           ? { text: powered, ok: true }
-          : s >= def.needs
-            ? { text: `Generator full (${inletMax(session.day)} of ${inletMax(session.day)})`, ok: false }
             : s > 0
               ? { text: session.simple ? 'Too far from its power' : `Too weak (${s} of ${def.needs})`, ok: false }
               : { text: 'No power yet', ok: false };
@@ -2249,12 +2187,18 @@ function RaidBar() {
       row.style.minWidth = me.style.minWidth = '';
       const w = Math.max(row.offsetWidth, me.offsetWidth);
       row.style.minWidth = me.style.minWidth = `${w}px`;
+      // (the powers sit clear above the bar, whatever its height)
+      const wrap = row.closest<HTMLElement>('.raid-actions');
+      if (wrap) wrap.style.bottom = `${Math.round(window.innerHeight - me.getBoundingClientRect().top + 14)}px`;
     };
     const ro = new ResizeObserver(() => requestAnimationFrame(fit));
     ro.observe(row);
+    ro.observe(me);
+    window.addEventListener('resize', fit);
     fit();
     return () => {
       ro.disconnect();
+      window.removeEventListener('resize', fit);
       row.style.minWidth = '';
     };
   }, [!!r, replaying]);
@@ -2318,24 +2262,36 @@ function Won({ r }: { r: RaidResult }) {
   const practice = useObs(session.practice) === 'won';
   const scoring = useScoring();
   const seen = session.watching.value;
-  const target = session.challenge.value;
-  const goal = target && r.run ? targetOf(target.result.size, isImproved(r.run.build, target.run.build)) : 0;
-  const beat = !!target && r.size !== undefined && r.size <= goal;
   const demo = session.mode === 'demo';
-  const own = demo && !seen && !target && !practice;
+  const own = demo && !seen && !practice;
+  // (the big show: their own win, fresh, not back from watching someone)
+  // (always the big card for their own win; it plays the first time it's shown, after a reload too)
+  const big = own && !session.trial && !!r.run && r.size !== undefined;
+  const [instant] = useState(() => session.bigShown.has(r));
+  useEffect(() => void session.bigShown.add(r), []);
+  const replay = own && !session.trial && session.night === session.calendarTonight && r.run && (
+    <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
+      <IconPlay />
+      Replay
+    </button>
+  );
   const points = demo && r.run && r.size !== undefined ? scoreFor({ outcome: 'won', size: r.size, seconds: r.seconds }, r.run.left, r.run.level) : null;
   useEffect(() => {
     if (!practice || scoring) return;
     const next = (event?: Event) => {
       if (session.adminOpen.value || session.picking.value || (event?.target as Element | null)?.closest?.('.admin-launch')) return;
-      session.actions.finishPractice();
+      const p = event as PointerEvent | undefined;
+      nightfall(p && 'clientX' in p ? { x: p.clientX, y: p.clientY } : null, () => session.actions.finishPractice());
     };
     const key = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); next(); } };
-    // Let the victory animation settle before a tap can leave it.
-    const timer = window.setTimeout(() => {
+    // Let the victory animation play out before a tap can leave it.
+    let timer = 0;
+    const listen = () => {
+      if (!document.querySelector('.bf.held-in')) return void (timer = window.setTimeout(listen, 200));
       window.addEventListener('pointerdown', next);
       window.addEventListener('keydown', key);
-    }, 1000);
+    };
+    timer = window.setTimeout(listen, 1000);
     return () => { clearTimeout(timer); window.removeEventListener('pointerdown', next); window.removeEventListener('keydown', key); };
   }, [practice, scoring]);
   return (
@@ -2347,21 +2303,22 @@ function Won({ r }: { r: RaidResult }) {
         ))}
       </div>
       <div class="bf-top">
+        {practice && r.size !== undefined ? (
+          <HeldOut stars={starRow(3)} size={r.size} night={0} level={0} par={PRACTICE_VETERAN_SIZE} ring={false} />
+        ) : big && r.run && r.size !== undefined ? (
+          <HeldOut stars={starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))} size={r.size} night={r.run.night} level={r.run.level} instant={instant} ring={!r.veteran} />
+        ) : (<>
         <div class="eyebrow">
           {practice ? 'FIRST NIGHT SURVIVED' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
         </div>
-        <h1>{seen ? `${who(seen.by)} won.` : target ? (beat ? `You beat ${whom(target.by)}!` : 'Held, but not beaten.') : 'You held out.'}</h1>
-        {practice ? starRow(3) : demo && !target && r.run && r.size !== undefined && starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))}
+        <h1>{seen ? `${who(seen.by)} won.` : 'You held out.'}</h1>
+        {practice ? starRow(3) : demo && r.run && r.size !== undefined && starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))}
+        </>)}
         {own && <NextStar />}
-        {own && !session.trial && session.night === session.calendarTonight && r.run && (
-          <button class="replay-btn" onClick={() => session.actions.watch({ id: 'mine', by: session.init?.userName ?? 'you', run: r.run as Run, result: playRun(r.run as Run) }, true)}>
-            <IconPlay />
-            Replay
-          </button>
-        )}
-        {target && <TryLine r={r} target={target} />}
+        {!big && replay}
       </div>
       <div class="bf-bottom">
+        {big && replay}
         <div class="bf-stats">
           {demo && r.size !== undefined ? (
             <div>
@@ -2394,58 +2351,28 @@ function Won({ r }: { r: RaidResult }) {
             Back to building
           </button>
         ) : seen ? (
-          <>
-            <Dare saved={seen} />
-            <WatchMore again={seen} />
-          </>
-        ) : target ? (
-          <>
-            {beat ? (
-              tonight(homeLabel())
-            ) : (
-              <button class="big-btn" onClick={() => session.actions.restart(true)}>
-                Try for fewer
-                <small>{goal} pieces or fewer</small>
-              </button>
-            )}
-            <WatchMore again={target} />
-          </>
+          <WatchMore again={seen} />
         ) : session.trial ? (
           tonight(homeLabel())
         ) : (
           <WonActions r={r} />
         )}
-        {own && !session.trial && <WonFoot />}
+        {own && !session.trial && !big && <WonFoot />}
         {own && !session.trial && <Week />}
       </div>
     </div>
   );
 }
 
-/** How a try at someone's build went, and how that build stands now. */
-function TryLine(p: { r: RaidResult; target: SavedRun }) {
-  const { r, target } = p;
-  const b = r.beat;
-  const st = b?.stats;
-  return (
-    <p class="bf-line try-line">
-      {r.outcome === 'won' && (
-        <span>
-          {r.size} pieces to {whom(target.by)}'s {target.result.size}
-        </span>
-      )}
-      {b?.first && b.beaten && st?.best && st.best.by === session.init?.userName && <span class="gold">New record</span>}
-      {st && undefeated(st) && <span class="gold">{who(target.by)} stays undefeated</span>}
-      {st && <span>{challengeLine(st)}</span>}
-    </p>
-  );
-}
-
 function Lost({ r }: { r: RaidResult }) {
   const seen = session.watching.value;
-  const target = session.challenge.value;
   const showing = useObs(session.showingWhy);
   const n = r.near;
+  const big = !seen && session.mode === 'demo' && r.reason !== 'timeout';
+  const [instant, setInstant] = useState(() => session.bigShown.has(r));
+  useEffect(() => void session.bigShown.add(r), []);
+  // (back from "what went wrong": the card as it ended, not its show again)
+  useEffect(() => void (showing && setInstant(true)), [showing]);
   if (showing)
     return (
       <button class="watch-back why-back" onClick={() => session.actions.showWhy(false)}>
@@ -2460,6 +2387,9 @@ function Lost({ r }: { r: RaidResult }) {
         ))}
       </div>
       <div class="bf-top">
+        {big ? (
+          <Overrun killed={r.killed} spawned={r.spawned} best={!!n?.best} instant={instant} />
+        ) : (<>
         <div class="eyebrow">
           NIGHT {session.night} {seen ? 'LOST' : 'OVERRUN'}
         </div>
@@ -2470,7 +2400,7 @@ function Lost({ r }: { r: RaidResult }) {
             {n.best && !seen && <em>Your best yet</em>}
           </div>
         )}
-        {target && <TryLine r={r} target={target} />}
+        </>)}
       </div>
       <div class="bf-bottom">
         {session.mode === 'sandbox' ? (
@@ -2478,30 +2408,13 @@ function Lost({ r }: { r: RaidResult }) {
             Back to building
           </button>
         ) : seen ? (
-          <>
-            <Dare saved={seen} />
-            <WatchMore again={seen} />
-          </>
+          <WatchMore again={seen} />
         ) : (
           <>
             <button class="big-btn" onClick={() => session.actions.restart(true)}>
               Try again
             </button>
             <div class="link-row">
-              {target ? (
-                <button class="retry-link" onClick={() => session.actions.watch(target)}>
-                  Watch their raid
-                </button>
-              ) : (
-                <button class="retry-link" onClick={() => session.actions.restart(false)}>
-                  New kit
-                </button>
-              )}
-              {target && (
-                <button class="retry-link" onClick={() => session.actions.home()}>
-                  {homeLabel()}
-                </button>
-              )}
               {session.mode === 'demo' && r.run && (
                 <button class="retry-link" onClick={() => session.actions.showWhy(true)}>
                   What went wrong?
@@ -2516,53 +2429,60 @@ function Lost({ r }: { r: RaidResult }) {
   );
 }
 
-/** Won: share it, and three round buttons (where you came, how others did, and the vote). */
+/** After a win: their part for the week's boss, if it's waiting (and its last raid's been watched). */
+function bossNext(): void {
+  if (!bossWaits() || session.bossAsked) return;
+  const raid = session.boss.value?.raid;
+  if (raid && !hasWatchedBoss(raid.week)) return;
+  session.bossAsked = true;
+  window.setTimeout(() => session.bossOpen.set(true), 450);
+}
+
+/** Won: share it, and round buttons (where you came, how others did, their yard, making tomorrow, the boss). */
 function WonActions(p: { r: RaidResult }) {
   const { shared } = p.r;
   const [mine, setMine] = useState<string | undefined>(undefined);
-  const vote = useObs(session.vote);
-  const voting = useObs(session.voting);
-  const setVoting = (v: boolean) => session.voting.set(v);
   // (straight after a win, if they haven't yet)
   useEffect(() => {
     // (not again when they're only back from watching someone)
-    if (!vote || session.trial || vote.mine !== null || !session.init?.userName || session.left?.result === p.r) return;
-    const t = setTimeout(() => setVoting(true), 1000);
+    // (tonight's leader makes tomorrow instead)
+    const lead = () => !!session.make.value?.can && !session.make.value.mine;
+    if (session.trial || !session.init?.userName || session.left?.result === p.r) return;
+    // (after the big show, if there's one)
+    let t = 0;
+    const ask = () => {
+      t = window.setTimeout(() => {
+        if (document.querySelector('.held') && !document.querySelector('.bf.held-in')) return ask();
+        if (lead()) session.makerOpen.set(true);
+        else bossNext();
+      }, 1000);
+    };
+    ask();
     return () => clearTimeout(t);
   }, []);
-  useEffect(() => () => setVoting(false), []);
-  const waiting = useObs(session.duels)?.open.length ?? 0;
   // (what's waiting, now they've held the night)
   useEffect(() => {
     if (session.init?.userName && !session.trial) {
-      void loadDuels();
       void loadBoss();
       void session.api.profile().then((q) => q?.avatar && setMine(q.avatar));
     }
   }, []);
   useObs(session.boss);
   useObs(session.me);
-  const waits = bossWaits();
-  // (the vote's cast and gone: their part for the boss is next)
-  const was = useRef(voting);
+  const make = useObs(session.make);
+  // (topping tonight's board makes them tomorrow's maker)
   useEffect(() => {
-    const closed = was.current && !voting;
-    was.current = voting;
-    if (!closed || vote?.mine === null || vote?.mine === undefined || !bossWaits() || session.bossAsked) return;
-    const raid = session.boss.value?.raid;
-    if (raid && !hasWatchedBoss(raid.week)) return;
-    session.bossAsked = true;
-    const t = setTimeout(() => session.bossOpen.set(true), 450);
-    return () => clearTimeout(t);
-  }, [voting]);
+    if (!session.init?.userName || session.trial) return;
+    void session.api.board().then((b) => {
+      // (tomorrow is the server's: the calendar's next night, not the one after whatever's being played)
+      if (b?.ok && b.mine.tonight?.rank === 1) session.make.set({ night: session.make.value?.night ?? b.night + 1, can: true, mine: session.make.value?.mine ?? null });
+    });
+  }, []);
+  const waits = bossWaits();
   const canShare = !!session.init?.userName && !!p.r.run;
   return (
     <div class="bf-actions">
-      {shared ? (
-        <button class="big-btn" onClick={() => void session.api.sendLink(shared.id, dare(session.night, p.r.size)).catch(() => toast("The link couldn't be made"))}>
-          Send a challenge
-        </button>
-      ) : canShare ? (
+      {canShare && !shared ? (
         <button class="big-btn" onClick={() => session.sharing.set(true)}>
           <IconShare /> Share
         </button>
@@ -2574,10 +2494,9 @@ function WonActions(p: { r: RaidResult }) {
       <button class="bf-round" title="Leaderboard" aria-label="Leaderboard" onClick={() => session.boardOpen.set(true)}>
         <IconTrophy />
       </button>
-      {session.init?.userName && (
-        <button class="bf-round duel" title="Challenge a player" aria-label="Challenge a player" onClick={() => session.streetOpen.set(true)}>
-          <IconDuel />
-          {!!waiting && <i class="waiting">{waiting}</i>}
+      {canShare && !shared && (
+        <button class="bf-round watch" title="Watch" aria-label="Watch" onClick={() => session.watchList.set(true)}>
+          <IconPlay />
         </button>
       )}
       {session.init?.userName && (
@@ -2585,35 +2504,26 @@ function WonActions(p: { r: RaidResult }) {
           <Face name={session.init.userName} src={mine} />
         </button>
       )}
-      {/* (the vote, till it's cast; then the week's boss) */}
-      {session.init?.userName && !session.trial && (!vote || vote.mine !== null) && (
+      {(make?.can || make?.mine) && (
+        <button
+          class={`bf-round make ${!make.can ? 'lost' : make.mine ? '' : 'nudge'}`}
+          title={make.can ? 'Make tomorrow' : 'Not #1 any more'}
+          aria-label={make.can ? 'Make tomorrow' : 'Not #1 any more'}
+          aria-disabled={!make.can}
+          onClick={() => (make.can ? session.makerOpen.set(true) : toast('Someone beat you. Try again tomorrow'))}
+        >
+          <IconCrown />
+        </button>
+      )}
+      {session.init?.userName && !session.trial && (
         <button class={`bf-round boss ${waits ? 'nudge' : ''}`} title="The big build" aria-label="The big build" onClick={() => session.bossOpen.set(true)}>
           <img src={icon('colossus')} alt="" />
           {waits && <i />}
         </button>
       )}
-      {vote && vote.mine === null && !session.trial && session.init?.userName && (
-        <button class={`bf-round ${vote.mine === null ? 'nudge' : ''}`} title="Vote for tomorrow" aria-label="Vote for tomorrow" onClick={() => setVoting(true)}>
-          <IconVote />
-        </button>
-      )}
-      {voting && (
-        <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && outro(() => setVoting(false))}>
-          <div class="card vote-card" role="dialog" aria-label="Vote for tomorrow">
-            <button class="watch-x" aria-label="Close" onClick={() => outro(() => setVoting(false))}>
-              <IconClose />
-            </button>
-            <Vote />
-            <NextNight />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
-
-/** What a challenge's link says. */
-const dare = (night: number, size?: number) => `I held Night ${night} of Holdout with ${size ?? '?'} pieces. Beat that.`;
 
 /** The streak as a week of nights: the held ones burn, and the next is waiting. */
 function Week() {
@@ -2667,14 +2577,11 @@ function WonFoot() {
 
 /** Under someone's raid: watch it again, or (once tonight's won) another. */
 function WatchMore(p: { again: SavedRun }) {
-  const beat = session.challenge.value && session.result.value?.outcome === 'won';
   return (
     <div class="link-row">
-      {!beat && (
-        <button class="retry-link" onClick={() => session.actions.home()}>
-          {homeLabel()}
-        </button>
-      )}
+      <button class="retry-link" onClick={() => session.actions.home()}>
+        {homeLabel()}
+      </button>
       <button class="retry-link" onClick={() => session.actions.watch(p.again)}>
         {session.watching.value ? 'Watch again' : 'Watch their raid'}
       </button>
@@ -2866,23 +2773,6 @@ const starRow = (n: number) => (
   </span>
 );
 
-/** What to aim for tonight: the pieces three stars take (or a challenge does). */
-function NightGoal() {
-  const t = session.challenge.value;
-  if (t)
-    return (
-      <span class="goal" title={`Beat ${whom(t.by)}`}>
-        <IconParts /> ≤ {targetOf(t.result.size, session.improving)}
-      </span>
-    );
-  if (session.mode !== 'demo') return null;
-  return (
-    <span class="goal" title="For 3 stars">
-      <IconParts /> &lt; {parSize(session.night, session.level)}
-    </span>
-  );
-}
-
 /** A night won: what the next star takes. */
 function NextStar() {
   const r = session.result.value;
@@ -2921,193 +2811,6 @@ function LastNight() {
   );
 }
 
-/**
- * The builds there are to watch, one at a time: a big map of it, who built it, how it did,
- * and two buttons. Swipe (or the arrows) for the next. Tonight's only once it's won;
- * last night's best is there for anyone.
- */
-function WatchBuilds() {
-  const [list, setList] = useState<WatchList | null>(null);
-  const [runs, setRuns] = useState<Record<string, SavedRun>>({});
-  const [i, setI] = useState(0);
-  const [why, setWhy] = useState<string | null>(null);
-  const [improve, setImprove] = useState(true);
-  const close = () => outro(() => session.watchList.set(false));
-  const items = list?.items ?? [];
-  const at = Math.min(i, Math.max(0, items.length - 1));
-  const w = items[at];
-  const go = (by: number) => setI(Math.max(0, Math.min(items.length - 1, at + by)));
-  useEffect(() => {
-    let on = true;
-    session.clock.hold(true);
-    void session.api.watchList().then((l) => {
-      if (!on) return;
-      // (nobody's build from last night yet: the house's own)
-      const house = l.items.some((q) => q.best) ? null : houseRun(session.tonight);
-      if (house) setRuns((r) => ({ ...r, [house.saved.id]: house.saved }));
-      setList(house ? { ...l, ok: true, items: [house.item, ...l.items] } : l);
-    });
-    return () => {
-      on = false;
-      session.clock.hold(false);
-    };
-  }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') close();
-      if (e.key === 'ArrowLeft') go(-1);
-      if (e.key === 'ArrowRight') go(1);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  });
-  // this one's build, and the next one's ready for the swipe
-  useEffect(() => {
-    setWhy(null);
-    for (const q of [items[at], items[at + 1]]) {
-      if (!q || runs[q.id]) continue;
-      void session.api.getRun(q.id).then((g) => {
-        if (g.ok) setRuns((r) => ({ ...r, [q.id]: g.saved }));
-        else if (q.id === w?.id) setWhy(g.reason);
-      });
-    }
-  }, [list, at]);
-  const from = useRef<number | null>(null);
-  const saved = w ? runs[w.id] : undefined;
-  return (
-    <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="card reel" role="dialog" aria-label="Watch builds">
-        <button class="watch-x" aria-label="Close" onClick={close}>
-          <IconClose />
-        </button>
-        <div
-          class="reel-map"
-          onPointerDown={(e) => (from.current = e.clientX)}
-          onPointerUp={(e) => {
-            const dx = from.current === null ? 0 : e.clientX - from.current;
-            from.current = null;
-            if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-          }}
-        >
-          {saved && w && <BuildMap key={w.id} run={saved.run} />}
-          {w?.best && w.by !== HOUSE && <span class="reel-tag">Build of the Day, Night {w.night}</span>}
-        </div>
-        <div class="reel-info">
-          {w ? <Versus key={w.id} w={w} saved={saved} improve={improve} /> : <p class="watch-note">{!list ? 'Loading...' : (list.reason ?? 'Nobody has shared a build tonight yet. Be the first.')}</p>}
-          {why && <p class="watch-note">{why}</p>}
-        </div>
-        {at > 0 && (
-          <button class="reel-arrow left" aria-label="Previous" onClick={() => go(-1)}>
-            ‹
-          </button>
-        )}
-        {at < items.length - 1 && (
-          <button class="reel-arrow right" aria-label="Next" onClick={() => go(1)}>
-            ›
-          </button>
-        )}
-        {w && w.by !== session.init?.userName && <HowToBeat improve={improve} onPick={setImprove} />}
-        {w && (
-          <div class="reel-btns">
-            {w.by === session.init?.userName ? (
-              <SawButton label="Dare someone" onClick={() => void session.api.sendLink(w.id, dare(w.night, w.size)).catch(() => toast("The link couldn't be made"))} />
-            ) : (
-              <SawButton label="Can you?" disabled={!saved} onClick={() => saved && session.actions.beat(saved, improve)} />
-            )}
-            <button class="reel-watch" disabled={!saved} onClick={() => saved && session.actions.watch(saved)}>
-              Watch
-            </button>
-          </div>
-        )}
-        <p class="reel-foot">{list?.locked ? "Win tonight to see tonight's builds" : items.length > 1 ? `${at + 1} of ${items.length}` : ''}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Under a raid that's been watched. */
-function Dare(p: { saved: SavedRun }) {
-  const [improve, setImprove] = useState(true);
-  return (
-    <div class="dare-box">
-      <HowToBeat improve={improve} onPick={setImprove} />
-      <SawButton label="Can you?" sub={`${targetOf(p.saved.result.size, improve)} pieces or fewer`} onClick={() => session.actions.beat(p.saved, improve)} />
-    </div>
-  );
-}
-
-/** How a build stands as an open challenge. */
-function Versus(p: { w: WatchItem; saved: SavedRun | undefined; improve: boolean }) {
-  const { w, saved } = p;
-  const b = saved?.beaten ?? w.beaten;
-  const mine = w.by === session.init?.userName;
-  const house = w.by === HOUSE;
-  const lost = b.tries ? Math.round(((b.tries - b.n) / b.tries) * 100) : 0;
-  const used = new Map<string, number>();
-  for (const q of saved?.run.build.parts ?? []) used.set(q.type, (used.get(q.type) ?? 0) + 1);
-  const points = saved ? scoreFor(saved.result, saved.run.left, saved.run.level) : null;
-  return (
-    <>
-      <div class="vs">
-        <div class="vs-side them">
-          <small>{who(w.by)}</small>
-          <b>{w.size}</b>
-          <span>pieces</span>
-          <em>{points === null ? ' ' : `${points.toLocaleString('en-US')} points`}</em>
-        </div>
-        <i class="vs-mark" aria-hidden="true">
-          VS
-        </i>
-        <div class="vs-side you">
-          <small>{mine ? 'Them' : 'You'}</small>
-          <b>{targetOf(w.size, p.improve && !mine)}</b>
-          <span>or fewer</span>
-          <em>{p.improve && !mine ? 'their build, 60s' : 'same kit, same night'}</em>
-        </div>
-      </div>
-      <div class="vs-used" aria-label="What it's built from">
-        {[...used].map(([t, n]) => (
-          <span key={t} title={SHORT[t] ?? partLabel(t)}>
-            <img src={icon(t)} alt={SHORT[t] ?? partLabel(t)} />
-            {n}
-          </span>
-        ))}
-      </div>
-      {!house && (
-        <>
-          <div class={`vs-meter ${b.tries ? '' : 'none'}`}>
-            {!b.tries ? (
-              <i style={{ width: '100%' }}>{mine ? 'Nobody has dared to try yet' : 'Nobody has dared to try. Be the first'}</i>
-            ) : (
-              <>
-                <i class="lost" style={{ width: `${lost}%` }}>
-                  {undefeated(b) ? `Undefeated: ${challengeLine(b).toLowerCase()}` : lost >= 30 ? `${lost}% lost` : ''}
-                </i>
-                {b.n > 0 && (
-                  <i class="won" style={{ width: `${100 - lost}%` }}>
-                    {100 - lost >= 30 ? `${b.n.toLocaleString('en-US')} beat it` : ''}
-                  </i>
-                )}
-              </>
-            )}
-          </div>
-          <p class="vs-best">
-            <IconCrown />
-            {b.best ? (
-              <span>
-                <b>{who(b.best.by)}</b> {b.best.score.toLocaleString('en-US')} points, {b.best.size} pieces
-              </span>
-            ) : (
-              <span>The record is open</span>
-            )}
-          </p>
-          {b.mine && <p class="vs-mine">{b.mine === 'won' ? 'You beat it' : 'It beat you'}</p>}
-        </>
-      )}
-    </>
-  );
-}
 
 /**
  * A chest, after a night is won (or when the next begins): it drops in, three taps smash it, and
@@ -3124,10 +2827,12 @@ function Crates() {
   const [ready, setReady] = useState(false);
   const [trying, setTrying] = useState(false);
   const [shown, setShown] = useState(0);
-  const voting = useObs(session.voting);
   const fire = useObs(session.streakUp); // (that first)
-  const due = !fire && !voting && !!me && !me.lost && foundAt(me) > me.seen && session.mode === 'demo' && !session.trial && !practice;
-  const now = due && (phase === 'briefing' || (phase === 'result' && r?.outcome === 'won' && !session.watching.value && !session.challenge.value));
+  const best = useObs(session.bestUp);
+  const show = useObs(session.showUp);
+  const making = useObs(session.makerOpen);
+  const due = !fire && !best && !show && !making && !!me && !me.lost && foundAt(me) > me.seen && session.mode === 'demo' && !session.trial && !practice;
+  const now = due && (phase === 'briefing' || (phase === 'result' && r?.outcome === 'won' && !session.watching.value));
   useEffect(() => {
     if (!now || !me) return;
     const t = setTimeout(
@@ -3140,7 +2845,7 @@ function Crates() {
         setShown(reward?.from ?? was.bit);
         setOpen(reward ? { ...reward, done, at: foundAt(me) } : { type: PART_ORDER[Math.min(PART_ORDER.length - 1, was.got)] as string, from: was.bit, to: done ? 100 : me.bit, done, at: foundAt(me) });
         sfx.play('whoosh');
-        setTimeout(() => sfx.play('wallBreak'), 420);
+        setTimeout(() => sfx.play('chestLand'), 420);
       },
       phase === 'result' ? 900 : 500,
     );
@@ -3151,8 +2856,10 @@ function Crates() {
     setReady(false);
     setTrying(false);
     if (at < 0 || !open) return;
-    const a = setTimeout(() => sfx.play('powerOn'), REAL_AT);
-    const b = setTimeout(() => sfx.play(open.first ? 'firework' : open.done ? 'crushDrop' : 'pick'), REAL_AT + 520);
+    // (the pencil while its lines are drawn, a chime as it turns real, then how much of it's found)
+    const w = setTimeout(() => sfx.play('scribble'), 520);
+    const a = setTimeout(() => sfx.play('starFill'), REAL_AT);
+    const b = setTimeout(() => sfx.play(open.first ? 'firework' : open.done ? 'win' : 'combo'), REAL_AT + 520);
     const c = setTimeout(() => setReady(true), REAL_AT + (open.first ? 1150 : 500));
     let raf = 0;
     const t0 = performance.now() + REAL_AT;
@@ -3163,18 +2870,18 @@ function Crates() {
     };
     raf = requestAnimationFrame(fill);
     return () => {
-      [a, b, c].forEach(clearTimeout);
+      [w, a, b, c].forEach(clearTimeout);
       cancelAnimationFrame(raf);
     };
   }, [at]);
-  if (!open) return null;
+  if (!open) return now ? <Hold /> : null;
   const type = open.type;
   const tap = () => {
     if (hits >= 3 || at >= 0) return;
     setHits(hits + 1);
-    sfx.play('smash', { pitch: 0.9 + hits * 0.12 });
+    sfx.play('chestKnock', { pitch: 0.9 + hits * 0.15 });
     if (hits < 2) return;
-    sfx.play('rockBreak');
+    sfx.play('chestOpen');
     setTimeout(() => {
       setAt(0);
       sfx.play('deal');
@@ -3271,69 +2978,6 @@ function CrateArt() {
   );
 }
 
-/** How long the vote's result stays up (ms). */
-const VOTED_MS = 3000;
-
-/** All the vote says of each. */
-const HINT: Record<string, string> = { sprinter: 'Fast', screamer: 'Loud', mender: 'Kind', brute: 'Heavy', phantom: 'Unseen', bloater: 'Rotten', gnawer: 'Hungry', brood: 'Full', riot: 'Ready', digger: 'Below' };
-
-/** Tomorrow's vote: winners pick who leads it. */
-function Vote() {
-  const v = useObs(session.vote);
-  const [busy, setBusy] = useState(false);
-  const [cast, setCast] = useState(false);
-  // (it's seen for a moment, then it goes)
-  useEffect(() => {
-    if (!cast) return;
-    const t = setTimeout(() => session.voting.set(false), VOTED_MS);
-    return () => clearTimeout(t);
-  }, [cast]);
-  if (!v || !session.init?.userName) return null;
-  const most = Math.max(...v.counts);
-  const choose = async (c: number) => {
-    if (busy || v.mine !== null) return;
-    setBusy(true);
-    const next = await session.api.vote(c);
-    setBusy(false);
-    if (next) {
-      session.vote.set(next);
-      setCast(true);
-    } else toast("That vote didn't take. Try again in a moment");
-  };
-  return (
-    <div class={`vote ${v.mine !== null ? 'done' : ''}`}>
-      <p>{v.mine === null ? 'Who leads tomorrow?' : 'Your vote is in'}</p>
-      <div class="vote-row" role="group" aria-label="Vote for tomorrow's zombie">
-        {v.leads.map((t, c) => (
-          <button key={t} class={`${v.mine === c ? 'mine' : ''} ${v.mine !== null && v.counts[c] === most ? 'top' : ''}`} disabled={busy || v.mine !== null} aria-pressed={v.mine === c} onClick={() => void choose(c)}>
-            <img src={icon(t)} alt="" />
-            <b>{zombieDef(t).label}</b>
-            <i>{HINT[t] ?? '???'}</i>
-            {v.mine !== null && <small>{v.counts[c]}</small>}
-          </button>
-        ))}
-      </div>
-      {cast && <i class="vote-bar" style={{ animationDuration: `${VOTED_MS}ms` }} aria-hidden="true" />}
-    </div>
-  );
-}
-
-/** The next night: its name, and how long until it falls (midnight UTC). */
-function NextNight() {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  const mins = Math.max(0, Math.ceil((nextNightAt(now) - now) / 60_000));
-  const wait = mins <= 0 ? 'now' : `in ${mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}${mins % 60}m`;
-  return (
-    <p class="next-night">
-      Night {session.night + 1} falls {wait}
-    </p>
-  );
-}
-
 /**
  * Share a won night in its results thread. The first lines are the game's own (the server
  * makes them by playing the raid again); the player can add a note under them. Only Post
@@ -3358,7 +3002,7 @@ function ShareResult() {
     const cur = session.result.value;
     if (cur) session.result.set({ ...cur, shared: { id: res.id ?? '', ...(res.url ? { url: res.url } : {}) } });
     session.sharing.set(false);
-    toast('Shared. The challenge is on');
+    toast('Shared');
   };
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
@@ -3374,7 +3018,7 @@ function ShareResult() {
           Add a note (optional)
         </label>
         <textarea id="share-text" class="share-text" rows={3} maxLength={SHARE_MAX} value={note} disabled={posting} onInput={(e) => setNote(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} />
-        <p class="share-where">Posts to tonight’s thread and opens a challenge.</p>
+        <p class="share-where">Posts to tonight’s thread.</p>
         {why && <p class="share-why">{why}</p>}
         <div class="share-btns">
           <button class="share-post" disabled={posting} onClick={post}>
@@ -3522,8 +3166,12 @@ function Toast() {
     return () => clearTimeout(h);
   }, [t]);
   if (!t) return null;
+  // (never over the item bar: just above it, when it's up)
+  // (its highest point: slots and their labels stick up out of the bar)
+  const tops = [...document.querySelectorAll<HTMLElement>('#ui .tray-wrap, #ui .tray-wrap *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.top > window.innerHeight / 2).map((r) => r.top);
+  const above = tops.length ? { bottom: `${window.innerHeight - Math.min(...tops) + 14}px` } : undefined;
   return (
-    <div class={`toast ${visible ? 'show' : ''}`} role="status" key={t.id}>
+    <div class={`toast ${visible ? 'show' : ''}`} role="status" key={t.id} style={above}>
       {t.text}
     </div>
   );

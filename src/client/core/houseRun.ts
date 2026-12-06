@@ -19,7 +19,7 @@ export function houseRun(tonight: number): typeof made {
   const saved: SavedRun = { id: 'house', by: HOUSE, run, result };
   made = {
     saved,
-    item: { id: 'house', by: HOUSE, night, outcome: result.outcome, killed: result.killed, spawned: result.spawned, size: result.size, seconds: result.seconds, stars: starsFor(night, result.outcome, result.size), best: true, beaten: { n: 0, tries: 0, best: null } },
+    item: { id: 'house', by: HOUSE, night, outcome: result.outcome, killed: result.killed, spawned: result.spawned, size: result.size, seconds: result.seconds, stars: starsFor(night, result.outcome, result.size), best: true },
   };
   return made;
 }

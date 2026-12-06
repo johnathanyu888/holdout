@@ -2,7 +2,7 @@
 // (8 seconds by default) and does nothing until the player activates it during
 // the raid (from its card); then it sends steady power (strength 10) into its
 // wires until the charge runs out. One use: once empty, it's done.
-// Its power counts as sensor power (it isn't the inlet, so no 3-part limit).
+// Its power counts as sensor power.
 //
 // Activation reaches the sim through SimState.activate (part ids), which the sim
 // applies at the start of the next step, so runs stay deterministic.

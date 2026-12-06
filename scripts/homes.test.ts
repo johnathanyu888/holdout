@@ -1,5 +1,5 @@
 // Finds where the house stands on a player's first nights (HOMES in src/shared/demo/calendar.ts):
-// for each night, the tile nearest the inlet from which every wave can be held with the first
+// for each night, the tile nearest the middle from which every wave can be held with the first
 // kits. Slow: HOM_SHARD=0 HOM_OF=3 and so on. Writes "night x y" to _homes.txt.
 //   npx vitest run --config vitest.calendar.config.ts scripts/homes.test.ts
 import { appendFileSync } from 'node:fs';
@@ -37,12 +37,12 @@ function holds(n: number, house: { x: number; y: number }): boolean {
 it('homes', () => {
   for (let n = Number(process.env.HOM_FROM ?? 1); n <= Number(process.env.HOM_TO ?? 45); n++) {
     if (n % of !== shard) continue;
-    const { inlet } = dayForNight(n, 0);
+    const mid = (GRID - 1) / 2;
     const spots: { x: number; y: number; d: number }[] = [];
     for (let y = 0; y < GRID; y++)
       for (let x = 0; x < GRID; x++) {
-        const d = Math.hypot(x - inlet.x, y - inlet.y);
-        if (d >= 2 && edgeDistance(x, y) >= 2) spots.push({ x, y, d });
+        const d = Math.hypot(x - mid, y - mid);
+        if ( edgeDistance(x, y) >= 2) spots.push({ x, y, d });
       }
     spots.sort((a, b) => a.d - b.d);
     const got = spots.slice(0, 70).find((s) => holds(n, s));

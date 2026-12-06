@@ -8,15 +8,13 @@
 //    powers it, with the signal strength on every tile (it drops 1 per tile).
 //  - Strength numbers on every powered wire while the Wire tool is out.
 //  - Hint badges: an amber "!" on a trap that won't work (no power / too weak).
-//  - The inlet's 3 slots: three lights above the inlet, lit per part it powers;
-//    each powered part wears a numbered plug badge; a part the inlet can reach
-//    but has no slot for wears a red unplugged badge.
+//  - A red unplugged badge on a trap whose plate already runs another trap.
 //  - Sandbox only: the routes zombies would take from the edges to the house.
 
 import Phaser from 'phaser';
 import { GRID, TILE, key, tileOrigin, tileToWorld, type Tile } from '@shared/grid';
 import { covers } from '@shared/build/rocks';
-import { FIELD_INF, buildSchedule, hasPartDef, inletMax, partDef, powerMul, type PowerIn } from '@shared/sim';
+import { FIELD_INF, buildSchedule, hasPartDef, partDef, powerMul, type PowerIn } from '@shared/sim';
 import { computeBashField, computeField, nextTile } from '@shared/sim/core/pathing';
 import { ROCK_HP, rockTiles } from '@shared/build/rocks';
 import type { Contraption, PlacedPart } from '@shared/types/build';
@@ -45,7 +43,6 @@ export interface PreviewInfo {
   powerC: Uint8Array;
   powerT: Uint8Array;
   inputs: Map<number, PowerIn>;
-  loaded: number[];
   leverPowered: number[];
   otherFed: number[];
   plateTrap: Record<number, number>;
@@ -76,13 +73,8 @@ export interface GuideInput {
   placing?: boolean;
   /** The house is being placed. */
   housing?: boolean;
-  /** A trap is placed but nothing powers it: point at the inlet, where the wire should start. */
-  wireHint?: boolean;
   /** The first-night guide's target tile (where to place the next thing). */
   coachTile?: Tile | null;
-  /** First-night close-up of the inlet's three trap slots. */
-  inletLesson?: boolean;
-  inletAge?: number;
   tutorial?: boolean;
   funnelRun?: Tile[] | null;
 }
@@ -109,7 +101,6 @@ export class GuideLayer {
   private readonly labels: Phaser.GameObjects.Text[] = [];
   private used = 0;
   private readonly links: LinkLayer;
-  private readonly bulbs: Phaser.GameObjects.Image[];
   private paths: { key: string; lines: { x: number; y: number }[][] } | null = null;
   /** Where tonight's zombies come in (for the spawns they were worked out from), and the paths from each. */
   private gates: { of: Ways; list: Gate[] } | null = null;
@@ -125,22 +116,12 @@ export class GuideLayer {
     this.g = scene.add.graphics().setDepth(DEPTH.ghost + 10);
     this.glow = scene.add.graphics().setDepth(DEPTH.wires + 5_900);
     this.links = new LinkLayer(day);
-    const key = 'inlet-round-bulb';
-    if (!scene.textures.exists(key)) {
-      const tex = scene.textures.createCanvas(key, 64, 64)!;
-      const ctx = tex.getContext();
-      ctx.beginPath(); ctx.arc(32, 32, 28, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff'; ctx.fill();
-      ctx.lineWidth = 4; ctx.strokeStyle = '#0d1116'; ctx.stroke(); tex.refresh();
-    }
-    this.bulbs = Array.from({ length: inletMax(day) }, () => scene.add.image(0, 0, key).setDepth(DEPTH.ghost + 11).setVisible(false));
   }
 
   draw(o: GuideInput): void {
     this.g.clear();
     this.under.clear();
     this.glow.clear();
-    for (const bulb of this.bulbs) bulb.setVisible(false);
     this.used = 0;
     if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
@@ -148,7 +129,7 @@ export class GuideLayer {
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
     if (o.funnelRun?.length && o.coachTile) {
       for (const tile of o.funnelRun) {
-        if (o.c.walls.some(w => w.x === tile.x && w.y === tile.y)) continue;
+        if (o.c.walls.some(w => w.x === tile.x && w.y === tile.y) || o.c.wires.some(w => w.x === tile.x && w.y === tile.y)) continue;
         const p = tileOrigin(tile.x, tile.y);
         this.g.lineStyle(2, AMBER, .7).strokeRoundedRect(p.x + 5, p.y + 5, TILE - 10, TILE - 10, 5);
       }
@@ -161,8 +142,7 @@ export class GuideLayer {
         .lineBetween(end.x, end.y, end.x - dx * 14 + dy * 10, end.y - dy * 14 - dx * 10);
     }
     if (o.building && o.preview) {
-      if (o.wireHint) this.drawWireHint();
-      this.drawInletSlots(o);
+      this.drawBadges(o);
       if (o.strengths && o.tool === 'wire') this.drawAllStrengths(o);
       const sel = o.sel;
       const selPart = sel ? o.parts.find((p) => p.x === sel.x && p.y === sel.y) : undefined;
@@ -324,59 +304,12 @@ export class GuideLayer {
     this.labelAt(c.x, c.y, String(v), col, 17);
   }
 
-  // ---- inlet slots and hint badges ------------------------------------------------
+  // ---- hint badges ----------------------------------------------------------------
 
-  private drawInletSlots(o: GuideInput): void {
+  private drawBadges(o: GuideInput): void {
     const pv = o.preview;
     if (!pv) return;
     const g = this.g;
-    const loaded = pv.loaded;
-    const ic = tileToWorld(this.day.inlet.x, this.day.inlet.y);
-    // Three bulbs on the inlet itself, along its bottom edge: lit = a slot in use.
-    const r = o.inletLesson ? 7 : 5;
-    const gap = 5;
-    const slots = inletMax(this.day);
-    const span = slots * 2 * r + (slots - 1) * gap;
-    const left = ic.x - span / 2 + r;
-    const by0 = ic.y + TILE * 0.3;
-    g.fillStyle(0x0d1116, 0.9).fillRoundedRect(ic.x - span / 2 - 4, by0 - r - 3, span + 8, 2 * r + 6, r + 3);
-    const count = o.parts.filter(p => hasPartDef(p.type) && partDef(p.type).kind === 'action').length;
-    const age = o.inletAge;
-    if (age !== undefined && age < 700) {
-      const glow = Math.sin(Math.PI * Math.max(0, age) / 700);
-      for (const tile of [...o.c.wires, ...o.c.parts, this.day.inlet]) {
-        const at = tileOrigin(tile.x, tile.y);
-        this.glow.fillStyle(CYAN, .35 * glow).fillRoundedRect(at.x - 5, at.y - 5, TILE + 10, TILE + 10, 14);
-        this.glow.lineStyle(4, CYAN, .9 * glow).strokeRoundedRect(at.x - 3, at.y - 3, TILE + 6, TILE + 6, 12);
-      }
-    }
-    for (let i = 0; i < slots; i++) {
-      const lit = i < loaded.length;
-      const newest = lit && age !== undefined && count <= slots && i === loaded.length - 1;
-      const reveal = newest ? Math.max(0, Math.min(1, (age! - 900) / 300)) * (.65 + .35 * Math.sin(age! / 150) ** 2) : lit ? 1 : 0;
-      const bx0 = left + i * (2 * r + gap);
-      this.bulbs[i]?.setPosition(bx0, by0).setDisplaySize(r * 2 * 64 / 56, r * 2 * 64 / 56).setTint(reveal > 0 ? CYAN : 0x3a4250).setAlpha(reveal > 0 ? .35 + reveal * .65 : 1).setVisible(true);
-      if (reveal > 0) {
-        g.fillStyle(CYAN, .35 * reveal).fillEllipse(bx0, by0, (r + 5) * 2, (r + 5) * 2, 96);
-        g.fillStyle(0xffffff, .6 * reveal).fillEllipse(bx0 - 1.5, by0 - 1.5, 3.6, 3.6, 64);
-      }
-      if (o.inletLesson) {
-        const trap = o.parts.find(p => p.id === loaded[i]);
-        if (trap) this.drawInletLink(trap, i, bx0, by0, CYAN);
-      }
-    }
-    if (o.inletLesson && loaded.length === slots) {
-      const rejected = o.parts.find(p => hasPartDef(p.type) && partDef(p.type).kind === 'action' && !loaded.includes(p.id));
-      if (rejected) {
-        const pulse = .5 + .5 * Math.sin(o.time * 7);
-        for (const tile of [this.day.inlet, rejected]) {
-          const at = tileOrigin(tile.x, tile.y);
-          this.glow.fillStyle(RED, .12 + pulse * .22).fillRoundedRect(at.x - 8, at.y - 8, TILE + 16, TILE + 16, 16);
-          this.glow.lineStyle(3, RED, .3 + pulse * .6).strokeRoundedRect(at.x - 3, at.y - 3, TILE + 6, TILE + 6, 12);
-        }
-      }
-    }
-    const loadedSet = new Set(loaded);
     for (const p of o.parts) {
       if (!hasPartDef(p.type)) continue;
       const def = partDef(p.type);
@@ -386,17 +319,10 @@ export class GuideLayer {
       const c = tileToWorld(p.x, p.y);
       const bx = c.x + TILE * 0.36;
       const by = c.y - TILE * 0.36;
-      const slot = loaded.indexOf(p.id);
-      if (slot >= 0) {
-        if (o.tutorial) continue;
-        // Plugged into the inlet: a numbered cyan badge (which of its 3 slots).
-        g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, 11);
-        g.fillStyle(CYAN, 1).fillCircle(bx, by, 8.5);
-        this.labelAt(bx, by, String(slot + 1), 0x0d1116, 13, false);
-      } else if (pv.leverPowered.includes(p.id) || pv.otherFed.includes(p.id)) {
-        // fed by a lever or a sensor: no inlet slot needed, no badge
-      } else if (pv.plateOver.includes(p.id) || (s >= def.needs && !loadedSet.has(p.id))) {
-        // Reachable, but the inlet has no slot left (or its plate runs another trap): a red unplugged badge.
+      if (pv.leverPowered.includes(p.id) || pv.otherFed.includes(p.id)) {
+        // fed by a lever or a sensor: no badge
+      } else if (pv.plateOver.includes(p.id)) {
+        // Its plate runs another trap: a red unplugged badge.
         g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, 11);
         g.fillStyle(RED, 1).fillCircle(bx, by, 8.5);
         g.lineStyle(2.6, 0xffffff, 1).lineBetween(bx - 4, by - 4, bx + 4, by + 4).lineBetween(bx + 4, by - 4, bx - 4, by + 4);
@@ -408,38 +334,6 @@ export class GuideLayer {
         g.fillStyle(0x2a1d05, 1).fillRoundedRect(bx - 1.6, by + bob - 5.5, 3.2, 7, 1.2).fillCircle(bx, by + bob + 4.2, 1.7);
       }
     }
-  }
-
-  /** Thin rounded brackets below the traps, drawn behind all part sprites. */
-  private drawInletLink(trap: Tile, slot: number, bx: number, by: number, colour: number): void {
-    const from = tileToWorld(trap.x, trap.y);
-    const inlet = tileToWorld(this.day.inlet.x, this.day.inlet.y);
-    const lane = from.y + TILE * (.8 + slot * .16);
-    const right = inlet.x + TILE * (.7 + slot * .16);
-    const points = [{ x: from.x, y: from.y + TILE * .46 }, { x: from.x, y: lane }, { x: right, y: lane }, { x: right, y: by }, { x: bx, y: by }];
-    const path = new Phaser.Curves.Path(points[0]!.x, points[0]!.y);
-    for (let i = 1; i < points.length - 1; i++) {
-      const prev = points[i - 1]!, p = points[i]!, next = points[i + 1]!;
-      const d0 = Math.hypot(prev.x - p.x, prev.y - p.y), d1 = Math.hypot(next.x - p.x, next.y - p.y);
-      const r = Math.min(12, d0 / 2, d1 / 2);
-      path.lineTo(p.x + (prev.x - p.x) * r / d0, p.y + (prev.y - p.y) * r / d0);
-      path.quadraticBezierTo(p.x + (next.x - p.x) * r / d1, p.y + (next.y - p.y) * r / d1, p.x, p.y);
-    }
-    path.lineTo(bx, by);
-    this.glow.lineStyle(6, colour, .14); path.draw(this.glow, 96);
-    this.glow.lineStyle(1.7, colour, .95); path.draw(this.glow, 96);
-  }
-
-  /** A static badge when no trap is wired to the inlet. */
-  private drawWireHint(): void {
-    const c = tileToWorld(this.day.inlet.x, this.day.inlet.y);
-    const g = this.g;
-    const bx = c.x + TILE * 0.38;
-    const by = c.y - TILE * 0.38;
-    const r = 14;
-    g.fillStyle(0x0d1116, 0.9).fillCircle(bx, by, r + 2.5);
-    g.fillStyle(0xe8574a, 1).fillCircle(bx, by, r);
-    g.fillStyle(0xffffff, 1).fillRoundedRect(bx - 2.3, by - 8.5, 4.6, 10.5, 1.8).fillCircle(bx, by + 6.2, 2.6);
   }
 
   /** The guide's target tile: a gold square that pulses. */
@@ -515,7 +409,8 @@ export class GuideLayer {
     this.placingA += ((o.placing ? 1 : 0) - this.placingA) * 0.12;
     const tapped = o.pathFor && o.pathFor.k < 1 ? o.pathFor : null;
     if ((this.placingA > 0.02 || tapped) && o.c.house) {
-      const sig = `${this.blockSig(o.c)}|${gates.length}`;
+      // (the ways in and the rocks can change too, while tomorrow's being made)
+      const sig = `${this.blockSig(o.c)}|${gates.map((g) => `${g.tile.x},${g.tile.y}`).join(';')}|${(this.day.obstacles ?? []).map((b) => `${b.x},${b.y}`).join(';')}`;
       if (!this.gatePaths || this.gatePaths.key !== sig) this.gatePaths = { key: sig, lines: this.routes(o.c, gates.map((g) => g.tile)) };
       const lines = this.gatePaths.lines;
       lines.forEach((line, i) => {
@@ -597,7 +492,8 @@ export class GuideLayer {
     }
   }
 
-  private routes(c: Contraption, from?: readonly Tile[]): { x: number; y: number }[][] {
+  /** The way they'll walk to the house (world points), from each of `from` (or all round the edge). */
+  routes(c: Contraption, from?: readonly Tile[]): { x: number; y: number }[][] {
     const house = c.house;
     if (!house) return [];
     const blocked = new Int16Array(GRID * GRID);
@@ -680,7 +576,6 @@ export class GuideLayer {
   }
 
   destroy(): void {
-    for (const bulb of this.bulbs) bulb.destroy();
     this.g.destroy();
     this.under.destroy();
     for (const t of this.labels) t.destroy();

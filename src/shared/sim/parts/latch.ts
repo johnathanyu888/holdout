@@ -2,7 +2,7 @@
 // like a lever in Minecraft. Flip it on and it sends steady power (strength 10)
 // into its wires on every side; flip it off and it stops. Flip it while
 // building (from its card) to choose how the raid starts, and flip it again any
-// time during the raid. Its power counts as sensor power (no inlet limit).
+// time during the raid. Its power counts as sensor power.
 //
 // Flips during the raid reach the sim through SimState.activate (part ids),
 // applied at the start of the next step, so runs stay deterministic.

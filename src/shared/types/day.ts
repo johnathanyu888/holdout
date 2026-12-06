@@ -1,7 +1,6 @@
 // A day's fixed setup. The demo has exactly one (src/shared/demo/demoDay.ts);
 // everything derived from it (spawn schedule, flow fields, power) is computed.
 
-import type { Tile } from '../grid';
 import type { Draft } from '../build/draft';
 import type { Quirk } from '../demo/nightGen';
 
@@ -30,6 +29,8 @@ export interface SpawnSpec {
   groupMax: number;
   /** Optional relative weights for the n, e, s, w edges (default all 1). */
   sideWeights?: [number, number, number, number];
+  /** A made night's edge tiles: each kind comes out of its own (sides are ignored). */
+  gates?: { x: number; y: number; type: string }[];
 }
 
 export interface DayConfig {
@@ -39,6 +40,8 @@ export interface DayConfig {
   mutationBlurb: string;
   /** Tonight's zombie for the briefing: its rank (common to legendary) and its one ability. */
   mutation?: { zombie: string; rank: Rank; ability: { name: string; text: string } };
+  /** A night a player made: who, and what they called it. */
+  maker?: { by: string; name: string };
   /** Tonight's odd rule, if it has one. */
   quirk?: Quirk;
   /** Where the night is set (scripts/scenes.ts); the meadow if it says nothing. Looks only. */
@@ -47,8 +50,6 @@ export interface DayConfig {
   grid?: boolean;
   /** How much health the boss has. */
   bossHp?: number;
-  /** The map's one power inlet (always on, strength 6, powers at most 3 action parts). */
-  inlet: Tile;
   /** The house can't go within this many tiles of the lawn edge. */
   houseBand: number;
   /** Parts available, by type id. */

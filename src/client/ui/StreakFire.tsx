@@ -1,6 +1,7 @@
 // The streak, after a night's won: last night's number crumbles into embers, and tonight's
 // rises out of the ground, burning. The fire's orange, then blue at a week, violet at a month.
 
+import { Hold } from './Hold';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sfx } from '../core/audio';
 import { useObs } from '../core/observable';
@@ -159,7 +160,7 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
       const top = cy() + size * 0.62 - up * size * 1.24;
       if (!burst) {
         burst = true;
-        sfx.play('flame');
+        sfx.play('kindle');
         for (let i = 0; i < 70; i++) spark(cx() + rnd(-size * 0.4, size * 0.4), cy() + size * 0.45, 1.5);
       }
       if (!el.classList.contains('releasing')) {
@@ -220,7 +221,7 @@ export function burn(el: HTMLCanvasElement, from: number, to: number, wait = 0):
   };
 }
 
-/** The overlay goes: its number flies into `to` (today's flame, the challenge button), which jumps as it lands. */
+/** The overlay goes: its number flies into `to` (today's flame), which jumps as it lands. */
 export function flyOut(canvas: HTMLCanvasElement, count: number, to: Element | null | undefined, done: () => void, dissolve = false): void {
   const box = canvas.parentElement;
   if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
@@ -304,8 +305,9 @@ export function StreakFire() {
   const ref = useRef<HTMLCanvasElement>(null);
   const since = useRef(0);
   const gone = useRef(false);
-  const voting = useObs(session.voting);
-  const due = !!up && !voting && phase === 'result';
+  const show = useObs(session.showUp);
+  const making = useObs(session.makerOpen);
+  const due = !!up && !show && !making && phase === 'result';
   // (the win's seen first, and the vote)
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -335,6 +337,7 @@ export function StreakFire() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [on]);
+  if (due && !on) return <Hold />;
   if (!on || !up) return null;
   return (
     <div class="streak-fire" role="dialog" aria-label={`${up.to} night streak`} onClick={close}>

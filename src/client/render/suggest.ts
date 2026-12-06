@@ -35,7 +35,7 @@ export class SuggestLayer {
     this.of = id === null ? null : c;
     this.id = id ?? -1;
     const tiles = this.now?.tiles ?? [];
-    const here = new Set([...c.wires.map((w) => key(w.x, w.y)), ...c.parts.map((p) => key(p.x, p.y)), key(this.day.inlet.x, this.day.inlet.y), ...(this.now?.way ? tiles.map((t) => key(t.x, t.y)) : [])]);
+    const here = new Set([...c.wires.map((w) => key(w.x, w.y)), ...c.parts.map((p) => key(p.x, p.y)), ...(this.now?.way ? tiles.map((t) => key(t.x, t.y)) : [])]);
     const beat = 0.5 + 0.5 * Math.sin(time * 4);
     tiles.forEach((t, i) => {
       const at = tileToWorld(t.x, t.y);

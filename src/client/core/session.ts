@@ -9,16 +9,17 @@ import type { SimState } from '@shared/sim';
 import { sfx } from './audio';
 import type { CoachStep } from './coach';
 import type { Pick } from '@shared/build/draft';
-import { dayForNight, nightNumber, setVariant, variantOf } from '@shared/demo/days';
+import { dayForNight, designOf, nightNumber, setDesign, setVariant, variantOf } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
 import { bossBuild, bossDay } from '@shared/boss';
 import { HOUSE_FIXED } from '@shared/build/home';
 import { RUN_VERSION, type Run, type RunInput, playRun, playerDay, starsForRun } from '@shared/run';
 import { MAX_LEVEL, dailyBuildTime, unlockedParts } from '@shared/unlocks';
 import type { Near } from '@shared/near';
-import type { BeatResponse, Duels, InitResponse, SavedRun, Standing, VoteInfo, Boss, BossRaid } from '@shared/types/api';
+import type { InitResponse, MakeInfo, SavedRun, Standing, VoteInfo, Boss, BossRaid } from '@shared/types/api';
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
+import type { Design } from '@shared/design';
 import { type ApiClient, createApi, local } from './api';
 import { Obs } from './observable';
 import { PhaseClock } from './phaseClock';
@@ -50,8 +51,6 @@ export interface RaidResult {
   run?: Run;
   /** Shared: the saved raid, and where it was posted. */
   shared?: { id: string; url?: string };
-  /** A try at someone's build that won: whether it beat it, and how many have. */
-  beat?: BeatResponse;
   /** Lost: how near it was, and whether it's the nearest tonight. */
   near?: Near & { best: boolean };
   /** Won: pieces used. */
@@ -95,11 +94,9 @@ export interface Actions {
   backToBuild(): void;
   /** Goes to another night of the week, with its own wave or a chosen one (the demo's night picker). */
   playNight(n: number, next: DayConfig, trial: boolean): void;
-  /** Tries to beat someone's build: their night and kit, with fewer pieces, from nothing or by improving theirs. */
-  beat(saved: SavedRun, improve: boolean): void;
   /** Back to the player's own night, where they left it. */
   home(): void;
-  /** Leaves the completed first night for tonight's challenge. */
+  /** Leaves the completed first night for tonight. */
   finishPractice(): void;
   /** Continues the paused tutorial's damage lesson. */
   continuePracticeLesson(): void;
@@ -108,6 +105,12 @@ export interface Actions {
   testResult(outcome: 'won' | 'lost'): void;
   /** Watches someone's raid (a saved run), on its own night. */
   watch(saved: SavedRun, back?: boolean): void;
+  /** Last night's best build, playing in its card over tonight (null: gone). */
+  bestView(saved: SavedRun | null): void;
+  /** Tomorrow's night on the lawn, to be made (the design so far). */
+  makeTomorrow(d: Design): void;
+  /** Done making: back to tonight (published: the design's name, for its card). */
+  endMaking(published: string | null): void;
   /** A fresh night. keepKit: skip the draft and build with the same picks again. */
   restart(keepKit?: boolean): void;
   /** Shows what went wrong on the lawn, in place of the loss (or goes back to it). */
@@ -238,8 +241,25 @@ function createSession() {
     me: new Obs<Standing | null>(null),
     /** The streak just grew (a night's first win): shown on fire, then null. */
     streakUp: new Obs<{ from: number; to: number } | null>(null),
-    /** The vote's menu is up. */
-    voting: new Obs(false),
+    /** Making tomorrow: whether they may, and what they've made. */
+    make: new Obs<MakeInfo | null>(null),
+    makerOpen: new Obs(false),
+    /** Tomorrow's night, being made on the lawn (null: not making). */
+    making: new Obs<Design | null>(null),
+    /** What a tap on the lawn puts down while making: 'gate:<kind>', 'rock', 'tree' or 'machine:<type>'. */
+    makerTool: new Obs('gate:shambler'),
+    /** Just published: the night's name, for the card that says so. */
+    madeNow: new Obs<string | null>(null),
+    /** Results whose big show has played (coming back from watching someone doesn't play it again; a reload does). */
+    bigShown: new WeakSet<object>(),
+    /** The big win or loss is playing (the result's other cards wait for it). */
+    showUp: new Obs(false),
+    /** Last night's best build, being watched in its card (who built it, and its stars). */
+    bestFrame: new Obs<{ name: string; stars: number } | null>(null),
+    /** Its raid's loaded and playing in the card. */
+    bestReady: new Obs(false),
+    /** Last night's best build is on screen (the night's other cards wait for it). */
+    bestUp: new Obs(false),
     /** Tomorrow's vote. */
     vote: new Obs<VoteInfo | null>(null),
     /** Extra time for a player's first few daily waves. */
@@ -250,7 +270,6 @@ function createSession() {
       return Math.max(0, dailyBuildTime(me?.buildDays ?? me?.daysPlayed ?? (this.rookie ? 0 : 8)) - day.buildSeconds);
     },
     get buildTime(): number {
-      if (this.improving) return 60;
       return day.buildSeconds + this.bonusTime;
     },
     /** The crates of parts this kit is drafted with. */
@@ -290,7 +309,7 @@ function createSession() {
     /** Tonight, as it was voted (it's known once the server's answered). */
     settleTonight(variant: number): void {
       setVariant(this.tonight, variant);
-      if (mode !== 'demo' || this.trial || !variant) return;
+      if (mode !== 'demo' || this.trial || (!variant && !designOf(this.tonight))) return;
       baseDay = dayForNight(this.tonight);
       for (const k of Object.keys(day)) delete (day as unknown as Record<string, unknown>)[k];
       Object.assign(day, structuredClone(baseDay));
@@ -300,8 +319,6 @@ function createSession() {
     watching: new Obs<SavedRun | null>(null),
     /** The raid being watched goes straight back to tonight when it's over. */
     watchBack: false,
-    /** Someone's build being beaten: the same night and kit, with fewer pieces (null: not now). */
-    challenge: new Obs<SavedRun | null>(null),
     /** Never played before: the practice, a shorter draft and a starter circuit. */
     rookie: false,
     /** The guided first night, including its ability prompts and victory. */
@@ -316,12 +333,6 @@ function createSession() {
     practiceAt: new Obs<{ x: number; y: number } | null>(null),
     /** The leaderboard is open. */
     boardOpen: new Obs(false),
-    /** The street (to challenge someone) is open. */
-    streetOpen: new Obs(false),
-    /** The player's challenges. */
-    duels: new Obs<Duels | null>(null),
-    /** A challenge's been won: the streak it makes, and who lost (held: they couldn't beat the player's build). */
-    duelUp: new Obs<{ to: number; who: string; held: boolean } | null>(null),
     /** The week's boss: its field, whether that's open, and one that's just been seen fall (or not). */
     boss: new Obs<Boss | null>(null),
     bossOpen: new Obs(false),
@@ -368,30 +379,10 @@ function createSession() {
     },
     /** New daily attempts use the current rules even when returning from an older replay. */
     useCurrentRunRules(): void { runVersion = RUN_VERSION; },
-    /** Someone's night and kit, with nothing built, to beat them on it. */
-    loadChallenge(s: SavedRun, improve: boolean): void {
-      setVariant(s.run.night, s.run.variant);
-      this.loadNight(s.run.night, dayForNight(s.run.night), true);
-      this.challenge.set(s);
-      runVersion = s.run.v;
-      this.setLevel(s.run.level, s.run.got, s.run.unlocked);
-      this.improving = improve;
-      this.fillChallenge();
-      clock.reset(this.buildTime);
-    },
-    /** Their kit, and (to improve it) their build. */
-    fillChallenge(): void {
-      const s = this.challenge.value;
-      if (!s) return;
-      draftPicks.set([...s.run.picks]);
-      if (!this.improving) return;
-      cleared.set(s.run.cleared.flatMap((i) => (baseDay.obstacles?.[i] ? [`${baseDay.obstacles[i].x},${baseDay.obstacles[i].y}`] : [])));
-      repaired.set([...s.run.repaired]);
-      store.load(structuredClone(s.run.build));
-    },
     /** Fills the night in with someone's raid, ready to be played again. */
     loadRun(s: SavedRun): void {
       setVariant(s.run.night, s.run.variant);
+      if (s.made) setDesign(s.run.night, s.made);
       this.loadNight(s.run.night, dayForNight(s.run.night), true);
       this.watching.set(s);
       runVersion = s.run.v;
@@ -428,8 +419,6 @@ function createSession() {
     calendarTonight: night,
     /** A night picked in the demo's "Try another night" (not tonight's own). */
     trial: false,
-    /** The challenge is being tried by improving the build itself. */
-    improving: false,
     /** The player's own night, as they left it to look at someone else's: what they'd drafted, and how it went. */
     left: null as { picks: Pick[]; level: number; got?: number; unlocked?: string[]; result: RaidResult | null; build: Contraption; cleared: string[]; repaired: number[] } | null,
     /** A win of tonight's from before: it's what they come back to. */
@@ -490,8 +479,6 @@ function createSession() {
       this.openingPending = false;
       this.sharing.set(false);
       this.watching.set(null);
-      this.challenge.set(null);
-      this.improving = false;
       this.night = n;
       this.trial = trial;
       level = trial ? MAX_LEVEL : this.ownLevel;
@@ -556,7 +543,9 @@ function createSession() {
       playNight: noop,
       restart: noop,
       watch: noop,
-      beat: noop,
+      bestView: noop,
+      makeTomorrow: noop,
+      endMaking: noop,
       home: noop,
       showWhy: noop,
       finishPractice: noop,

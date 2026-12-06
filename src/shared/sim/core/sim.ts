@@ -5,7 +5,7 @@
 // Step order (one step = 0.1s):
 //  1. spawn   release schedule entries due this step
 //  2. sense   triggers read the world and emit; chips emit from last step's input
-//  3. power   flood from the inlet + every emitting part
+//  3. power   flood from every emitting part
 //  4. act     actions use this step's power
 //  5. move    zombies follow the flow field, separate, collide, breach
 //  6. cleanup remove the dead, refresh the field, decide the outcome, tick++
@@ -24,8 +24,6 @@ import { seedRng } from './rng';
 import { buildSchedule } from './spawn';
 import {
   FULL_POWER,
-  inletMax,
-  INLET_STRENGTH,
   SOURCE_STRENGTH,
   powerMul,
   STEP_SECONDS,
@@ -131,9 +129,6 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     powerT: new Uint8Array(TILE_COUNT),
     sensC: new Uint8Array(TILE_COUNT),
     sensT: new Uint8Array(TILE_COUNT),
-    inletC: new Uint8Array(TILE_COUNT),
-    inletT: new Uint8Array(TILE_COUNT),
-    inletLoad: [],
     plateTrap: {},
     pools: [],
     zombies: [],
@@ -154,7 +149,6 @@ export function createSim(day: DayConfig, c: Contraption, opts: SimOptions = {})
     overCool: 0,
   };
   const pv = powerPreview(day, c);
-  st.inletLoad = pv.loaded;
   st.plateTrap = pv.plateTrap;
   refreshField(st);
   return st;
@@ -511,13 +505,12 @@ const plateT = new Uint8Array(TILE_COUNT);
 /** The plate a part's output comes from: itself if it's one, the one a chip is passing on, else 0. */
 function plateOf(p: SimPart): number {
   if (hasPartDef(p.type) && partDef(p.type).oneTrap) return p.id;
-  return p.output?.inlet ? 0 : (p.output?.plate ?? 0);
+  return p.output?.plate ?? 0;
 }
 
 function runFlood(st: SimState): void {
-  // Inlet-made and sensor-made power flood separately, so the inlet's load can be capped;
-  // and each pressure plate's (and what chips pass on of it) by itself, as it runs one trap.
-  const sources: Source[] = [{ k: key(st.day.inlet.x, st.day.inlet.y), layer: 'c', strength: INLET_STRENGTH, inlet: true }];
+  // Each pressure plate's power (and what chips pass on of it) floods by itself, as it runs one trap.
+  const sources: Source[] = [];
   const plates = new Map<number, Source[]>();
   for (const p of st.parts) {
     p.plate = NO_POWER;
@@ -530,16 +523,13 @@ function runFlood(st: SimState): void {
   }
   // Wires zombies have trampled pass on less (strength scales with what's left of the tile).
   const wear = { hp: st.wireHp, max: WIRE_HP };
-  flood(st.wire, sources.filter((s) => !s.inlet), st.sensC, st.sensT, wear);
-  flood(st.wire, sources.filter((s) => s.inlet), st.inletC, st.inletT, wear);
-  const load = new Set(st.inletLoad);
+  flood(st.wire, sources, st.sensC, st.sensT, wear);
   for (const p of st.parts) {
     const def = hasPartDef(p.type) ? partDef(p.type) : null;
     const s = def?.sensorOnly ? NO_POWER : partInput(p, st.sensC, st.sensT);
     p.sens = s;
     p.plateId = 0;
-    if (def?.sensorOnly || (def?.kind === 'action' && !load.has(p.id))) p.input = s;
-    else p.input = most(s, partInput(p, st.inletC, st.inletT));
+    p.input = s;
   }
   for (const [id, own] of plates) {
     flood(st.wire, own, plateC, plateT, wear);
@@ -560,17 +550,14 @@ function runFlood(st: SimState): void {
       if ((plateT[k] as number) > (st.sensT[k] as number)) st.sensT[k] = plateT[k] as number;
     }
   }
-  for (let k = 0; k < TILE_COUNT; k++) {
-    st.powerC[k] = Math.max(st.sensC[k] as number, st.inletC[k] as number);
-    st.powerT[k] = Math.max(st.sensT[k] as number, st.inletT[k] as number);
-  }
+  st.powerC.set(st.sensC);
+  st.powerT.set(st.sensT);
   // Touching: a plate, lever, battery or repeater right beside a trap powers it
   // with no wire between (one less than its strength), like redstone.
   for (const p of st.parts) {
     if (!p.output) continue;
     const plate = plateOf(p);
     for (const src of partSources(p, p.output)) {
-      if (src.inlet) continue; // inlet power always goes through wire (and its 3-part limit)
       const v = Math.max(0, src.strength - 1);
       const got = src.layer === 'c' ? { c: v, t: 0 } : { c: 0, t: v };
       for (const n of src.to !== undefined ? [src.to] : neighbours4(src.k)) {
@@ -1129,7 +1116,7 @@ export function snapshot(st: SimState): SimState {
 
 /**
  * Build-mode power preview: the steady state with no zombies. Floods from the
- * inlet, and lets chips pass constant power through (a delay fed constant power
+ * levers that are on, and lets chips pass constant power through (a delay fed constant power
  * outputs constant power once it has waited), repeating until nothing changes.
  * Triggers don't fire (no zombies). Reports what reaches each part. Needs no house.
  */
@@ -1140,7 +1127,6 @@ export function powerPreview(
   powerC: Uint8Array;
   powerT: Uint8Array;
   inputs: Map<number, PowerIn>;
-  loaded: number[];
   leverPowered: number[];
   otherFed: number[];
   plateTrap: Record<number, number>;
@@ -1148,20 +1134,19 @@ export function powerPreview(
 } {
   const wire = new Uint8Array(TILE_COUNT);
   for (const w of c.wires) wire[key(w.x, w.y)] = 1;
-  const inlet: Source = { k: key(day.inlet.x, day.inlet.y), layer: 'c', strength: INLET_STRENGTH, inlet: true };
   const all = [...c.parts, ...workingFixtures(day)];
   const chips = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'chip');
   // sources already on before the raid (levers that are flipped on)
   const levers = all.filter((p) => hasPartDef(p.type) && partDef(p.type).previewSource?.(p));
   const leverSources = levers.flatMap((p) => partSources(p, { layer: 'c', strength: SOURCE_STRENGTH }));
 
-  /** Floods from the inlet (and levers, if asked), letting chips pass steady power on until it settles. */
-  const settle = (withLevers: boolean) => {
+  /** Floods from the levers, letting chips pass steady power on until it settles. */
+  const settle = () => {
     const powerC = new Uint8Array(TILE_COUNT);
     const powerT = new Uint8Array(TILE_COUNT);
     const passing = new Set<number>();
     for (let pass = 0; pass <= chips.length; pass++) {
-      const sources: Source[] = [inlet, ...(withLevers ? leverSources : [])];
+      const sources: Source[] = [...leverSources];
       for (const p of chips)
         if (passing.has(p.id))
           sources.push(...partSources(p, { layer: 'c', strength: partDef(p.type).previewStrength?.(p, powerC) ?? SOURCE_STRENGTH }));
@@ -1183,9 +1168,7 @@ export function powerPreview(
     return { powerC, powerT };
   };
 
-  // What you see: everything that's on. What the inlet carries: without the levers.
-  const shown = settle(true);
-  const fromInlet = levers.length ? settle(false) : shown;
+  const shown = settle();
   const inputs = new Map<number, PowerIn>();
   const only = (p: { type: string }) => hasPartDef(p.type) && !!partDef(p.type).sensorOnly;
   for (const p of all) inputs.set(p.id, only(p) ? { c: 0, t: 0 } : partInput(p, shown.powerC, shown.powerT));
@@ -1204,32 +1187,16 @@ export function powerPreview(
     }
   // Blinking delays send ticks, not steady power; their beat counts as reaching a part too.
   const beat = new Uint8Array(TILE_COUNT);
-  for (const b of blinkerFloods(c, fromInlet, day))
+  for (const b of blinkerFloods(c, shown, day))
     for (let k = 0; k < TILE_COUNT; k++) if ((b.powerT[k] as number) > (beat[k] as number)) beat[k] = b.powerT[k] as number;
   const actions = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'action');
-  // The inlet's load: the INLET_MAX_LOAD action parts it reaches strongest (ties: placed first).
-  const reach = actions
-    .filter((p) => !only(p))
-    .map((p) => {
-      const got = partInput(p, fromInlet.powerC, beat);
-      return { id: p.id, s: Math.max(got.c, got.t), needs: partDef(p.type).needs };
-    })
-    .filter((r) => r.s > 0 && r.s >= r.needs)
-    .sort((a, b) => b.s - a.s || a.id - b.id);
-  const loaded = reach.slice(0, inletMax(day)).map((r) => r.id);
-  // Parts a lever (not the inlet) powers: no slot needed, no limit.
+  // Parts an on lever powers (touching, through wire, or through chips).
   const leverPowered: number[] = levers.flatMap((l) => touched(l).map((q) => q.id));
-  if (levers.length) {
-    const lc = new Uint8Array(TILE_COUNT);
-    const lt = new Uint8Array(TILE_COUNT);
-    flood(wire, leverSources, lc, lt);
-    for (const p of actions) {
-      const got = partInput(p, lc, lt);
-      if (!only(p) && Math.max(got.c, got.t) >= partDef(p.type).needs && !leverPowered.includes(p.id)) leverPowered.push(p.id);
-    }
+  for (const p of actions) {
+    const got = partInput(p, shown.powerC, beat);
+    if (!only(p) && Math.max(got.c, got.t) > 0 && Math.max(got.c, got.t) >= partDef(p.type).needs && !leverPowered.includes(p.id)) leverPowered.push(p.id);
   }
-  // Parts wired to a sensor or lever (off or on): they'll get power from it, not the
-  // inlet, so they don't need one of its slots.
+  // Parts wired to a sensor or lever (off or on): they'll get power from it.
   const isPlate = (p: { type: string }) => hasPartDef(p.type) && !!partDef(p.type).oneTrap;
   const triggers = all.filter((p) => hasPartDef(p.type) && partDef(p.type).kind === 'trigger');
   const free = triggers.filter((p) => !isPlate(p));
@@ -1259,7 +1226,7 @@ export function powerPreview(
       for (const p of actions) reach1(p.id, partInput(p, pc, pt).c);
       for (const q of touching(src)) reach1(q.id, SOURCE_STRENGTH - 1);
     }
-    const rank = (p: (typeof actions)[number]) => (taken.has(p.id) ? 2 : 0) + (loaded.includes(p.id) || otherFed.includes(p.id) ? 1 : 0);
+    const rank = (p: (typeof actions)[number]) => (taken.has(p.id) ? 2 : 0) + (otherFed.includes(p.id) ? 1 : 0);
     const can = actions.filter((p) => (strength.get(p.id) ?? 0) >= Math.max(1, partDef(p.type).needs));
     for (const p of can) reached.add(p.id);
     can.sort((a, b) => rank(a) - rank(b) || (strength.get(b.id) as number) - (strength.get(a.id) as number) || a.id - b.id);
@@ -1269,9 +1236,9 @@ export function powerPreview(
     taken.add(best.id);
   }
   // Traps on a plate's wire that no plate has power left for.
-  const plateOver = [...reached].filter((id) => !taken.has(id) && !otherFed.includes(id) && !loaded.includes(id));
+  const plateOver = [...reached].filter((id) => !taken.has(id) && !otherFed.includes(id));
   for (const id of taken) if (!otherFed.includes(id)) otherFed.push(id);
-  return { powerC: shown.powerC, powerT: shown.powerT, inputs, loaded, leverPowered, otherFed, plateTrap, plateOver };
+  return { powerC: shown.powerC, powerT: shown.powerT, inputs, leverPowered, otherFed, plateTrap, plateOver };
 }
 
 // ---- hashing (determinism goldens) ------------------------------------------

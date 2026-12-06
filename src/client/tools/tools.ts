@@ -167,12 +167,12 @@ function report(env: ToolEnv, reason: string | null): void {
 
 /**
  * Auto-select: a placing tool tapped on something already there with a card (a
- * placed part, a map machine, the power inlet, a rock or tree) puts the tool away
+ * placed part, a map machine, a rock or tree) puts the tool away
  * and opens that card instead of refusing to place there. Returns true if it did.
  */
 function autoSelect(env: ToolEnv, t: Tile): boolean {
   const k = occupantAt(env.day, env.store.current, t.x, t.y).kind;
-  if (k !== 'part' && k !== 'fixture' && k !== 'inlet' && k !== 'rock') return false;
+  if (k !== 'part' && k !== 'fixture' && k !== 'rock') return false;
   // Put the hotbar item away first (that clears any selection), then open this one's card.
   env.putAway();
   env.select(t);
@@ -332,7 +332,6 @@ function wireTool(env: ToolEnv): BuildTool {
       const after = r.ok ? r.c : c;
       const wires = new Set(after.wires.map((w) => key(w.x, w.y)));
       const links = new Set([
-        key(env.day.inlet.x, env.day.inlet.y),
         ...after.parts.map((p) => key(p.x, p.y)),
         ...(env.day.fixtures ?? []).map((f) => key(f.x, f.y)),
       ]);
@@ -409,13 +408,13 @@ function eraseTool(env: ToolEnv): BuildTool {
     commit: (path) => {
       const { c, n, reason } = eraseAll(env.store.current, path);
       if (n) env.store.commit(c);
-      // A single tap says why ("Nothing here", "You can't remove the power inlet"...).
+      // A single tap says why ("Nothing here", "You can't remove a machine on the map"...).
       return n || path.length > 1 ? null : reason;
     },
     preview: (path, c) =>
       path.map((t) => {
         const o = occupantAt(env.day, c, t.x, t.y).kind;
-        return { ...t, tex: TEX.parts, frame: null, angle: 0, valid: o !== 'empty' && o !== 'inlet' && o !== 'fixture' };
+        return { ...t, tex: TEX.parts, frame: null, angle: 0, valid: o !== 'empty' && o !== 'fixture' };
       }),
   });
 }

@@ -1,7 +1,7 @@
 // The demo's one fixed day. Hand-authored data only; everything derived from it
 // (spawn schedule, flow fields, power) is computed by the sim.
 //
-// Placeholder values to tune: inlet tile, kit, zombie count, par.
+// Placeholder values to tune: kit, zombie count, par.
 
 import type { DayConfig } from '../types/day';
 
@@ -14,7 +14,6 @@ export const demoDay: DayConfig = {
     rank: 'common',
     ability: { name: 'Swarm', text: 'Groups of 2 or 3, from every side.' },
   },
-  inlet: { x: 10, y: 5 },
   houseBand: 2,
   kit: {
     pressure_plate: 6,
@@ -59,7 +58,7 @@ export const demoDay: DayConfig = {
       [{ materials: { wood: 9, stone: 5 } }, { materials: { wire: 12 }, parts: { pressure_plate: 1 } }],
     ],
   },
-  // A broken Tesla coil near the inlet: 2:00 of build time to bring it back.
+  // A broken Tesla coil: 2:00 of build time to bring it back.
   fixtures: [{ type: 'tesla_coil', x: 6, y: 8, rot: 0, broken: true, repairSeconds: 120 }],
   // Rocks bend the paths in; clearing one costs 0:30 of build time.
   obstacles: [
@@ -71,7 +70,7 @@ export const demoDay: DayConfig = {
   ],
 };
 
-/** Sandbox: same map and inlet, effectively unlimited kit and materials, no clock pressure. */
+/** Sandbox: same map, effectively unlimited kit and materials, no clock pressure. */
 export const sandboxDay: DayConfig = {
   ...demoDay,
   id: 'sandbox',

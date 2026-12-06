@@ -68,11 +68,6 @@ export const IconClockFace = () => (
     <path d="M12 8.500V13l3 2M9.500 2.500h5" />
   </svg>
 );
-export const IconDuel = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4 4 L14.5 14.5 M20 4 L9.5 14.5 M12.6 17.4 L17.4 12.6 M6.6 12.6 L11.4 17.4 M15.6 15.6 L20 20 M8.4 15.6 L4 20" />
-  </svg>
-);
 export const IconHome = () => (
   <svg viewBox="0 0 24 24" {...S}>
     <path d="M3.5 11.5 L12 4 L20.5 11.5 M6 10 V20 H18 V10 M10 20 V14 H14 V20" />
@@ -84,11 +79,6 @@ export const IconCrown = () => (
   </svg>
 );
 /** A ballot box. */
-export const IconVote = () => (
-  <svg viewBox="0 0 24 24" {...S}>
-    <path d="M4 12 V20 H20 V12 M2.5 12 H21.5 M8 12 V4 H16 V12 M10.3 7.8 L11.6 9.1 L14 6.6" />
-  </svg>
-);
 /** A speaker, with sound waves (on) or a cross (muted). */
 export const IconSound = (p: { muted: boolean }) => (
   <svg viewBox="0 0 24 24" {...S}>

@@ -42,8 +42,12 @@ export function buildSchedule(spec: SpawnSpec, rng: RngState = seedRng(spec.seed
       for (let tries = 0; tries < 8 && used.has(along); tries++)
         along = Math.max(0, Math.min(GRID - 1, centre + nextInt(rng, -3, 3)));
       used.add(along);
-      const [x, y] = sideTile(side, along);
-      out.push({ step: step + i * 3, x, y, type: types[next++] as string });
+      const type = types[next++] as string;
+      // (a made night: out of one of its kind's own tiles)
+      const mine = spec.gates?.filter((g) => g.type === type);
+      const gate = mine?.length ? (mine[nextInt(rng, 0, mine.length - 1)] as { x: number; y: number }) : null;
+      const [x, y] = gate ? [gate.x, gate.y] : sideTile(side, along);
+      out.push({ step: step + i * 3, x, y, type });
     }
     const jitter = Math.max(1, Math.floor(spec.groupGap / 5));
     step += spec.groupGap + nextInt(rng, -jitter, jitter);

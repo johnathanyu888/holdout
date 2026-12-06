@@ -5,7 +5,7 @@ import { nightNumber } from '../shared/demo/days';
 import { BADGES, badgesOf } from '../shared/badges';
 import { ALL_FOUND, PART_ORDER, foundAt, foundOf, fromParts, partProgress } from '../shared/unlocks';
 import type { AdminResponse, ProgressEdit, ProgressResponse } from '../shared/types/api';
-import { type Player, type Store, firstKey, privateFirstKey, playedDayKey, profile, standing, userKey, foundIn, assignedNightOf } from './nights';
+import { type Player, type Store, bestSeenKey, boardKey, firstKey, privateFirstKey, playedDayKey, profile, standing, userKey, foundIn, assignedNightOf } from './nights';
 
 /** Only the authenticated administrator's own records can be changed. */
 export async function testAccount(db: Store, who: Player | null, action: unknown, now: number): Promise<AdminResponse> {
@@ -38,6 +38,8 @@ async function changeAccount(db: Store, id: string, action: unknown, now: number
         db.del(`runs:${action === 'reset-tonight' ? calendar : n}:${id}`),
       ]);
     }
+    // (the night they made for tomorrow goes with it)
+    await db.hDel(`made:${calendar + 1}`, [id]);
     if (action === 'reset-progression') {
       await db.del(key);
       await db.hSet(key, { tutorial: 'reset' });
@@ -69,8 +71,9 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
           !Object.entries(edit.badges).every(([badge, value]) => BADGES.some(b => b.id === badge) && typeof value === 'boolean'))) ||
         (edit.assignedNight !== undefined && edit.assignedNight !== null && (!valid(edit.assignedNight, 100_000) || edit.assignedNight < 1)) ||
         (edit.bossSeen !== undefined && typeof edit.bossSeen !== 'boolean') ||
-        (edit.tonightWon !== undefined && typeof edit.tonightWon !== 'boolean') ||
-        [edit.duelsWon, edit.duelStreak, edit.duelBest].some(n => n !== undefined && !valid(n, 1_000_000))) {
+        (edit.bestSeen !== undefined && typeof edit.bestSeen !== 'boolean') ||
+        (edit.score !== undefined && edit.score !== null && !valid(edit.score, 1_000_000)) ||
+        (edit.tonightWon !== undefined && typeof edit.tonightWon !== 'boolean')) {
       return { ok: false, reason: 'Enter valid whole numbers.' };
     }
     const key = userKey(target.id);
@@ -99,23 +102,26 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
       adminRevision: String(now),
       ...(edit.assignedNight === undefined ? {} : { assignedNight: edit.assignedNight === null ? '' : String(edit.assignedNight) }),
       ...(edit.bossSeen === undefined ? {} : { [bossSeenKey(clock.week)]: edit.bossSeen ? '1' : '0' }),
+      ...(edit.bestSeen === undefined ? {} : { [bestSeenKey(nightNumber(now))]: edit.bestSeen ? '1' : '0' }),
       ...(parts.parts ? { parts: JSON.stringify(parts.parts) } : {}),
       ...(edit.badges ? { badges: JSON.stringify(edit.badges) } : {}),
-      ...(edit.duelsWon !== undefined ? { dw: String(edit.duelsWon) } : {}),
-      ...(edit.duelStreak !== undefined ? { ds: String(edit.duelStreak) } : {}),
-      ...(edit.duelBest !== undefined ? { dbest: String(edit.duelBest) } : {}),
     });
+    if (edit.score !== undefined) {
+      // (tonight's board: the score as given, the old tie-break for fewer pieces kept)
+      const was = await db.zScore(boardKey(night), target.id);
+      if (edit.score === null) await db.zRem(boardKey(night), [target.id]);
+      else await db.zAdd(boardKey(night), { member: target.id, score: edit.score + (was === undefined ? 0 : was - Math.floor(was)) });
+    }
     await db.hSet('names', { [target.id]: target.name });
     await db.hSet('ids', { [target.name.toLowerCase()]: target.id });
     if (edit.stars) await db.zAdd('stars', { member: target.id, score: edit.stars });
     else await db.zRem('stars', [target.id]);
   } else if (action !== 'load') return { ok: false, reason: 'Unknown control.' };
   const me = await standing(db, target.id, now);
-  const [data, player] = await Promise.all([db.hGetAll(userKey(target.id)), profile(db, target.name, now)]);
+  const [data, player, score] = await Promise.all([db.hGetAll(userKey(target.id)), profile(db, target.name, now), db.zScore(boardKey(me.assignedNight ?? nightNumber(now)), target.id)]);
   return { ok: true, username: target.name, progress: {
     stars: me.stars, wins: me.wins, streak: me.streak, parts: foundAt(me),
-    partProgress: partProgress(me), badges: data.badges ? JSON.parse(data.badges) : {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: me.tutorialDone === true, tutorialSkipped: me.tutorialSkipped === true, bossSeen: data[bossSeenKey(clock.week)] === '1', tonightWon: me.won,
-    assignedNight: me.assignedNight ?? null, activeNight: me.assignedNight ?? nightNumber(now),
-    duelsWon: Number(data.dw ?? 0), duelStreak: Number(data.ds ?? 0), duelBest: Math.max(Number(data.ds ?? 0), Number(data.dbest ?? 0)),
+    partProgress: partProgress(me), badges: data.badges ? JSON.parse(data.badges) : {}, earnedBadges: player ? badgesOf(player.feats) : [], tutorialDone: me.tutorialDone === true, tutorialSkipped: me.tutorialSkipped === true, bossSeen: data[bossSeenKey(clock.week)] === '1', bestSeen: me.bestSeen === true, tonightWon: me.won,
+    score: score === undefined ? null : Math.floor(score), assignedNight: me.assignedNight ?? null, activeNight: me.assignedNight ?? nightNumber(now),
   } };
 }

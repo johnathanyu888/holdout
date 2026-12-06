@@ -33,7 +33,6 @@ const ME = 1;
 export const lessonDay: DayConfig = {
   ...demoDay,
   id: 'lesson',
-  inlet: { x: 0, y: 0 },
   fixtures: [],
   obstacles: [],
   raidMaxSeconds: 40,

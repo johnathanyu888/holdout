@@ -63,7 +63,7 @@ describe('the nights', () => {
     expect(PARS).toHaveLength(SEEDS.length);
     const uniq = (f: (d: DayConfig) => unknown) => new Set(CAL.map((n) => JSON.stringify(f(dayForNight(n, 0))))).size;
     expect(uniq((d) => d.id)).toBe(SEEDS.length);
-    expect(uniq((d) => [d.inlet, d.obstacles])).toBeGreaterThan(SEEDS.length * 0.7);
+    expect(uniq((d) => d.obstacles)).toBeGreaterThan(SEEDS.length * 0.7);
     expect(uniq((d) => buildSchedule(d.spawns))).toBe(SEEDS.length);
     // never the same place twice running, and all seven each week
     for (const n of CAL.slice(1)) expect(dayForNight(n, 0).scene).not.toBe(dayForNight(n - 1, 0).scene);
@@ -75,7 +75,7 @@ describe('the nights', () => {
       expect(new Set(leads).size).toBe(3);
       for (const v of [0, 1, 2]) expect(dayForNight(n, v).spawns.zombies[1]!.type).toBe(leads[v]);
       // the same map, draft and quirk whoever leads
-      for (const k of ['obstacles', 'draft', 'quirk', 'inlet'] as const) expect(dayForNight(n, 2)[k]).toEqual(dayForNight(n, 0)[k]);
+      for (const k of ['obstacles', 'draft', 'quirk'] as const) expect(dayForNight(n, 2)[k]).toEqual(dayForNight(n, 0)[k]);
     }
     setVariant(5, 2);
     expect(dayForNight(5)).toBe(dayForNight(5, 2));
@@ -94,7 +94,6 @@ describe('the nights', () => {
           expect(used.has(`${x},${y}`), `${m.name} ${t}: ${x},${y} free`).toBe(false);
           used.add(`${x},${y}`);
         };
-        take(l.inlet.x, l.inlet.y);
         for (const o of l.obstacles) for (let i = 0; i < (o.w ?? 1); i++) for (let j = 0; j < (o.h ?? 1); j++) take(o.x + i, o.y + j);
       }
     expect(new Set(CAL.map((n) => dayForNight(n, 1).fixtures![0]!.type)).size).toBe(7);
@@ -104,7 +103,6 @@ describe('the nights', () => {
       const [f, ...more] = d.fixtures!;
       expect(more).toEqual([]);
       expect(hasPartDef(f!.type) && f!.broken).toBe(true);
-      expect(d.inlet).not.toEqual({ x: f!.x, y: f!.y });
       for (const o of d.obstacles ?? []) expect(f!.x >= o.x && f!.x < o.x + (o.w ?? 1) && f!.y >= o.y && f!.y < o.y + (o.h ?? 1)).toBe(false);
       for (const z of d.spawns.zombies) expect(zombieDef(z.type)).toBeTruthy();
       const rounds = draftAt(d.draft!, MAX_LEVEL).rounds;
@@ -118,7 +116,7 @@ describe('the nights', () => {
     for (let n = 1; n <= 7; n++) {
       const d = dayForNight(n, 0);
       const f = { ...d.fixtures![0]!, x: 8, y: 8, rot: 0 as const, broken: false };
-      const day: DayConfig = { ...d, quirk: undefined, obstacles: [], inlet: { x: 1, y: 1 }, fixtures: [f] };
+      const day: DayConfig = { ...d, quirk: undefined, obstacles: [], fixtures: [f] };
       const c: Contraption = { ...emptyContraption(), house: { x: 13, y: 13 }, parts: [{ id: 1, type: f.type === 'crusher' ? 'pressure_plate' : 'latch', x: 8, y: 9, rot: 0, config: { on: 1 } }], nextId: 2 };
       const st = createSim(day, c, { schedule: [] });
       const on = !['saw_blade', 'spike_floor', 'crusher'].includes(f.type);
@@ -159,7 +157,7 @@ describe('the nights', () => {
 });
 
 describe('help without the guide', () => {
-  const day = { ...WEEK[0]!, quirk: undefined, obstacles: [], fixtures: [], inlet: { x: 3, y: 3 }, kit: { latch: 1, saw_blade: 2, pressure_plate: 1 }, materials: { wire: 20, wood: 0, stone: 0 } };
+  const day = { ...WEEK[0]!, quirk: undefined, obstacles: [], fixtures: [], kit: { latch: 1, saw_blade: 2, pressure_plate: 1 }, materials: { wire: 20, wood: 0, stone: 0 } };
   const ok = (r: { ok: boolean; c?: Contraption }) => {
     expect(r.ok).toBe(true);
     return r.c as Contraption;
@@ -169,7 +167,7 @@ describe('help without the guide', () => {
     let c = emptyContraption();
     expect(nextHint(day, c)).toMatch(/Place a trap/);
     c = part(c, 'saw_blade', 8, 8);
-    expect(nextHint(day, c)).toMatch(/no power/);
+    expect(nextHint(day, c)).toMatch(/No power/);
     c = part(c, 'latch', 10, 8, { on: 0 });
     c = ok(placeWires(day, c, [{ x: 9, y: 8 }]) as never);
     expect(nextHint(day, c)).toMatch(/lever/);
@@ -178,11 +176,8 @@ describe('help without the guide', () => {
     expect(nextHint(day, c)).toBeNull();
     expect(poweredTraps(day, c).size).toBe(1);
   });
-  it('counts the inlet, and a plate beside a trap', () => {
-    let c = part(emptyContraption(), 'saw_blade', 5, 3);
-    c = ok(placeWires(day, c, [{ x: 4, y: 3 }]) as never);
-    expect(nextHint(day, c)).toBeNull();
-    c = part(part(emptyContraption(), 'saw_blade', 8, 8), 'pressure_plate', 8, 9);
+  it('counts a plate beside a trap', () => {
+    const c = part(part(emptyContraption(), 'saw_blade', 8, 8), 'pressure_plate', 8, 9);
     expect(nextHint(day, c)).toBeNull();
   });
 });
@@ -191,8 +186,8 @@ describe('sharing a result', () => {
   const name = dayForNight(3, 0).mutationName;
   const good: ShareRequest = { night: 3, outcome: 'won', killed: 26, spawned: 26, seconds: 48.24, built: { saw_blade: 5, mortar: 1, wire: 12 } };
   it('says the night, the result and the build', () => {
-    expect(shareText(good)).toBe(`Won Night 3 (${name}): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Think you can hold it with less? Challenge me in the game.`);
-    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe(`Lost Night 3 (${name}) after 48.2s: 4/26 zombies down.\n\nThink you can hold it with less? Challenge me in the game.`);
+    expect(shareText(good)).toBe(`Won Night 3 (${name}): 26/26 zombies down in 48.2s.\n\nMy build: 5 saws, 1 mortar, 12 wire. Think you can hold it with less?`);
+    expect(shareText({ ...good, outcome: 'lost', killed: 4, built: {} })).toBe(`Lost Night 3 (${name}) after 48.2s: 4/26 zombies down.\n\nThink you can hold it with less?`);
   });
 });
 

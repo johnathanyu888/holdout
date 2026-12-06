@@ -32,12 +32,12 @@ describe("the parts' own little fields", { timeout: 60_000 }, () => {
 });
 
 describe("a first night's house", () => {
-  it('has somewhere to stand every night, near the inlet', () => {
+  it('has somewhere to stand every night, near the middle', () => {
     for (let n = 1; n <= SEEDS.length; n++) {
       const day = dayForNight(n, 0);
       const h = homeFor(n, day);
       expect(h, `night ${n}`).not.toBeNull();
-      expect(Math.hypot(h!.x - day.inlet.x, h!.y - day.inlet.y)).toBeLessThan(6);
+      expect(Math.hypot(h!.x - 7.5, h!.y - 7.5)).toBeLessThan(6);
     }
   });
 });

@@ -1,10 +1,10 @@
-// Draws the build: inlet, house, parts, wires, walls. Diffs the contraption on
+// Draws the build: house, parts, wires, walls. Diffs the contraption on
 // every change (create / update / destroy sprites by key) and refreshes the
 // powered look every frame from either the build-mode power preview or the
 // running sim.
 //
 // Joins: wires and walls draw at JOIN_SCALE so neighbouring tiles overlap by a
-// texel (no hairline seams). Where a wire meets a part or the inlet, a short wire
+// texel (no hairline seams). Where a wire meets a part, a short wire
 // stub runs from the shared edge into the part's tile, under the part, so the
 // wire visibly plugs into it instead of stopping at the tile edge.
 
@@ -62,7 +62,6 @@ const SIDES: [dx: number, dy: number, turns: number][] = [
 /**
  * 0..1 brightness for a wire at this signal strength: 1 at full power (9+, next
  * to a sensor or delay), falling toward dim at strength 1; 0 when unpowered.
- * The weak inlet (6) reads as clearly dimmer than sensor power.
  */
 function wireBrightness(strength: number): number {
   if (strength <= 0) return 0;
@@ -186,7 +185,6 @@ function fillStar(g: Phaser.GameObjects.Graphics, x: number, y: number, inner: n
 
 export class EntityLayer {
   private readonly parts = new Map<number, Phaser.GameObjects.Image>();
-  private limitTrap: number | null = null;
   private readonly wires = new Map<number, Phaser.GameObjects.Image>();
   private readonly walls = new Map<number, Phaser.GameObjects.Image>();
   private readonly stubs = new Map<string, Stub>();
@@ -196,7 +194,6 @@ export class EntityLayer {
   private allParts: PlacedPart[] = [];
   /** Broken map machines: the dark machine, a warning badge, and its sputtering sparks. */
   private readonly broken = new Map<number, { sprite: Phaser.GameObjects.Image; badge: Phaser.GameObjects.Image; nextSpark: number }>();
-  readonly inlet: Phaser.GameObjects.Image;
   private c: Contraption | null = null;
   private preview: ReturnType<typeof powerPreview> | null = null;
   /** Wire tile key -> neighbour mask (N1 E2 S4 W8), for the electricity overlay. */
@@ -239,11 +236,6 @@ export class EntityLayer {
       .setScale(1 / WIRE_DMG_RES)
       .setDepth(DEPTH.wires + 4_000)
       .setVisible(false);
-    const p = tileToWorld(day.inlet.x, day.inlet.y);
-    this.inlet = scene.add
-      .image(p.x, p.y, TEX.structures, 'power_inlet')
-      .setScale(PART_SCALE)
-      .setDepth(DEPTH.parts + p.y);
   }
 
   /** The build-mode power preview (for the teaching overlays). */
@@ -263,22 +255,6 @@ export class EntityLayer {
 
   buildSprite(kind: 'wire' | 'wall', x: number, y: number): Phaser.GameObjects.Image | undefined {
     return (kind === 'wire' ? this.wires : this.walls).get(key(x, y));
-  }
-
-  /** A full inlet and its fourth trap breathe red together, without shaking. */
-  inletLimitFeedback(id: number | null, time: number): void {
-    if (this.limitTrap !== null && this.limitTrap !== id) this.parts.get(this.limitTrap)?.setScale(PART_SCALE).clearTint();
-    if (id === null) {
-      if (this.limitTrap !== null) this.inlet.clearTint();
-      this.limitTrap = null;
-      return;
-    }
-    this.limitTrap = id;
-    const pulse = .5 + .5 * Math.sin(time * 7);
-    const channel = Math.round(145 + (1 - pulse) * 110);
-    const tint = (255 << 16) | (channel << 8) | channel;
-    this.parts.get(id)?.setScale(PART_SCALE * (1 + pulse * .22)).setTint(tint);
-    this.inlet.setTint(tint);
   }
 
   houseSprite(): Phaser.GameObjects.Image | null {
@@ -337,11 +313,10 @@ export class EntityLayer {
         this.parts.delete(id);
       }
 
-    // Wires: connect to wires, parts and the inlet.
+    // Wires: connect to wires and parts.
     const wireSet = new Set(c.wires.map((w) => key(w.x, w.y)));
     const fixtureTiles = (this.day.fixtures ?? []).map((f) => ({ x: f.x, y: f.y }));
     const linkSet = new Set<number>([
-      key(this.day.inlet.x, this.day.inlet.y),
       ...c.parts.map((p) => key(p.x, p.y)),
       ...fixtureTiles.map((f) => key(f.x, f.y)),
     ]);
@@ -358,9 +333,9 @@ export class EntityLayer {
       s.setFrame(frame).setAngle(turns * 90).setDepth(DEPTH.wires + w.y);
     });
 
-    // Stubs: from each wire into a neighbouring part or the inlet.
+    // Stubs: from each wire into a neighbouring part.
     const want = new Map<string, { x: number; y: number; turns: number; from: number }>();
-    for (const t of [{ x: this.day.inlet.x, y: this.day.inlet.y }, ...c.parts, ...fixtureTiles])
+    for (const t of [...c.parts, ...fixtureTiles])
       for (const [dx, dy, turns] of SIDES) {
         const nx = t.x + dx;
         const ny = t.y + dy;
@@ -504,6 +479,15 @@ export class EntityLayer {
   /** Creates / removes the broken-machine sprites to match the day's fixtures. */
   private syncBroken(): void {
     const fixtures = this.day.fixtures ?? [];
+    // (gone, or moved: while tomorrow's being made, the machine can)
+    for (const [i, have] of this.broken) {
+      const f = fixtures[i];
+      const at = f && tileToWorld(f.x, f.y);
+      if (f && at && at.x === have.sprite.x && at.y === have.sprite.y && (partView(f.type).frame ?? f.type) === have.sprite.frame.name) continue;
+      have.sprite.destroy();
+      have.badge.destroy();
+      this.broken.delete(i);
+    }
     fixtures.forEach((f, i) => {
       const have = this.broken.get(i);
       if (!f.broken) {
@@ -563,7 +547,6 @@ export class EntityLayer {
     const out = new Set(gone);
     const set = new Set([
       ...c.wires.map((w) => key(w.x, w.y)).filter((k) => !out.has(k)),
-      key(this.day.inlet.x, this.day.inlet.y),
       ...c.parts.map((p) => key(p.x, p.y)),
       ...(this.day.fixtures ?? []).map((f) => key(f.x, f.y)),
     ]);
@@ -668,9 +651,7 @@ export class EntityLayer {
     this.updateBroken(time);
     this.drawCurrent(time, powerC, powerT);
 
-    // The inlet is always on: a slow breath so it reads as live.
-    this.inlet.setScale(PART_SCALE * (1 + 0.035 * Math.sin(time * 3)));
-    const loaded = new Set([...(this.preview?.loaded ?? []), ...(this.preview?.leverPowered ?? [])]);
+    const lit = new Set(this.preview?.leverPowered ?? []);
 
     const simParts = sim ? new Map(sim.parts.map((p) => [p.id, p])) : null;
     this.poweredIds.clear();
@@ -703,8 +684,8 @@ export class EntityLayer {
         s.setTint(0x55504c).setScale(PART_SCALE * 0.96);
         continue;
       }
-      // Build preview: an action only runs if it's one of the inlet's few parts.
-      const capped = !sp && def?.kind === 'action' && !loaded.has(part.id);
+      // Build preview: an action only shows powered if an on lever runs it.
+      const capped = !sp && def?.kind === 'action' && !lit.has(part.id);
       const powered = !def || def.kind !== 'action' || (!capped && Math.max(input.c, input.t) >= def.needs);
       if (powered && def?.kind === 'action') this.poweredIds.add(part.id);
       const view = partView(part.type);
@@ -867,7 +848,6 @@ export class EntityLayer {
     const g = this.zap;
     g.clear();
     const strength = (k: number) => Math.max(powerC?.[k] ?? 0, powerT?.[k] ?? 0);
-    const inletK = key(this.day.inlet.x, this.day.inlet.y);
     const live: number[] = [];
     const half = TILE / 2;
     const SEGS = 4;
@@ -895,7 +875,7 @@ export class EntityLayer {
       ] as const) {
         if (!(mask & bit)) continue;
         const nk = key(x + dx, y + dy);
-        const ns = nk === inletK ? 16 : this.wireMask.has(nk) ? strength(nk) : 0;
+        const ns = this.wireMask.has(nk) ? strength(nk) : 0;
         const dir = ns > s ? -1 : 1; // toward a stronger neighbour = back toward the source
         // Steady glow along the whole arm, strong near the source, gone at the far end.
         if (halo > 0.02) {
@@ -1022,7 +1002,7 @@ export class EntityLayer {
 
   /**
    * Selection glow: an additive copy of the sprite on the selected tile (part,
-   * house or inlet) that breathes bright, fade, bright.
+   * or house) that breathes bright, fade, bright.
    */
   highlight(tile: { x: number; y: number } | null, time: number): void {
     this.drawRanges(tile, time);
@@ -1033,7 +1013,6 @@ export class EntityLayer {
       if (part) s = this.parts.get(part.id);
       else if (bi >= 0) s = this.broken.get(bi)?.sprite;
       else if (this.c.house && this.c.house.x === tile.x && this.c.house.y === tile.y) s = this.house;
-      else if (this.day.inlet.x === tile.x && this.day.inlet.y === tile.y) s = this.inlet;
     }
     if (!s) {
       this.glow?.setVisible(false);
@@ -1069,6 +1048,5 @@ export class EntityLayer {
     for (const m of [this.parts, this.wires, this.walls]) for (const s of m.values()) s.destroy();
     for (const st of this.stubs.values()) st.sprite.destroy();
     this.house?.destroy();
-    this.inlet.destroy();
   }
 }

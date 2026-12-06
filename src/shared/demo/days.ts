@@ -3,6 +3,7 @@
 // Which of its three waves it is, the players voted on (setVariant, from the server).
 
 import type { DayConfig } from '../types/day';
+import { type Made, designedNight } from '../design';
 import { HOMES, PARS, SEEDS } from './calendar';
 import { leadsOf, makeNight } from './nightGen';
 
@@ -17,11 +18,32 @@ export function setVariant(n: number, v: number): void {
 }
 export const variantOf = (n: number): number => variants.get(n) ?? 0;
 
+const designs = new Map<number, Made>();
+const designed = new Map<number, DayConfig>();
+/** Night `n` was made by a player (null: it wasn't). */
+export function setDesign(n: number, m: Made | null): void {
+  designed.delete(n);
+  if (m) designs.set(n, m);
+  else designs.delete(n);
+}
+export const designOf = (n: number): Made | null => designs.get(n) ?? null;
+
 const at = (n: number) => (Math.max(1, n) - 1) % SEEDS.length;
 const made = new Map<string, DayConfig>();
 
 /** The day for a night's number (as it was voted, unless a variant is asked for). */
 export function dayForNight(n: number, variant = variantOf(n)): DayConfig {
+  const m = designs.get(n);
+  if (m) {
+    let d = designed.get(n);
+    if (!d) designed.set(n, (d = designedNight(generated(n, 0), m)));
+    return d;
+  }
+  return generated(n, variant);
+}
+
+/** Night `n` as the calendar makes it (no player's design). */
+function generated(n: number, variant: number): DayConfig {
   const i = at(n);
   const id = `${i}:${variant}`;
   let d = made.get(id);

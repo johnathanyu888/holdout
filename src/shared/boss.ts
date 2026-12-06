@@ -124,7 +124,6 @@ export function bossDay(week: number, parts: readonly BossPart[], variant = week
     scene: SCENES[(variant + 2) % SCENES.length] as DayConfig['scene'],
     grid: true,
     bossHp: bossHp(parts),
-    inlet: { x: 0, y: 0 },
     houseBand: 0,
     kit: {},
     materials: { wire: 0, wood: 0, stone: 0 },

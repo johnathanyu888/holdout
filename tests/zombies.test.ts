@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoDay } from '@shared/demo/demoDay';
 import { WEEK } from '@shared/demo/days';
-import { buildSchedule, createSim, hashState, powerPreview, spawnZombie, step, type SimEvent, type SimState, inletMax } from '@shared/sim';
+import { buildSchedule, createSim, hashState, powerPreview, spawnZombie, step, type SimEvent, type SimState } from '@shared/sim';
 import { key } from '@shared/grid';
 import { emptyContraption, type Contraption } from '@shared/types/build';
 
@@ -238,7 +238,6 @@ describe('the zombies', () => {
     expect(z('thick').hp).toBeGreaterThan(z().hp);
     expect(z('mud').speed).toBeLessThan(z().speed);
     expect(make('moonlit').spells).toEqual({ lightning: 2, freeze: 2 });
-    expect([inletMax(of()), inletMax(of('surge')), inletMax(of('blackout'))]).toEqual([3, 5, 0]);
   });
 });
 
@@ -288,17 +287,13 @@ describe('the new traps', () => {
     expect(s.dead).toBe(true);
   });
 
-  it('a crusher only works off a pressure plate: not a lever, a battery or the inlet', () => {
+  it('a crusher only works off a pressure plate: not a lever or a battery', () => {
     const c = { ...emptyContraption(), house: { x: 8, y: 8 }, ...powered('crusher', 4, 4) };
     expect(powerPreview(bare, c).otherFed).not.toContain(2);
     const st = world(powered('crusher', 4, 4));
     const z = at(st, 'shambler', 4, 4);
     hold(st, z, 4.5, 4.5, 20);
     expect(z.hp).toBe(z.maxHp);
-    // wired to the inlet: no
-    const { x, y } = bare.inlet;
-    const inlet = { ...emptyContraption(), house: { x: 8, y: 8 }, parts: [{ id: 1, type: 'crusher', x: x - 2, y, rot: 0 as const }], wires: [{ x: x - 1, y }], nextId: 2 };
-    expect(powerPreview(bare, inlet).loaded).toEqual([]);
     // through a repeater from a plate: yes
     const rep = {
       ...emptyContraption(),

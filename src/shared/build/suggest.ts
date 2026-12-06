@@ -3,7 +3,7 @@
 // the tiles round the sensor (or round the end of its wire).
 
 import { GRID, key } from '../grid';
-import { hasPartDef, inletMax, partDef, powerPreview } from '../sim';
+import { hasPartDef, partDef, powerPreview } from '../sim';
 import type { Contraption, PlacedPart } from '../types/build';
 import type { DayConfig } from '../types/day';
 import { workingFixtures } from './fixtures';
@@ -29,8 +29,6 @@ const D = [
 ] as const;
 /** The longest way that's suggested. */
 const FAR = 8;
-/** The inlet's power is gone any further than this. */
-const INLET_FAR = 5;
 
 export function suggestWires(day: DayConfig, c: Contraption, id: number): Suggestion | null {
   const me = c.parts.find((p) => p.id === id);
@@ -69,8 +67,6 @@ export function suggestWires(day: DayConfig, c: Contraption, id: number): Sugges
     if (kind === 'trigger') return d.kind === 'action' && !fed.has(p.id) && (!d.sensorOnly || !!mine.oneTrap);
     return d.kind === 'trigger' && (d.oneTrap ? pv.plateTrap[p.id] === undefined : !mine.sensorOnly);
   };
-  const inletFree = kind === 'action' && !mine.sensorOnly && pv.loaded.length < inletMax(day);
-  const isInlet = (t: At) => t.x === day.inlet.x && t.y === day.inlet.y;
   /** Wire that's on a source this could join (a trap's way can end at one). */
   const joins = new Set<number>();
   if (kind === 'action') {
@@ -89,16 +85,9 @@ export function suggestWires(day: DayConfig, c: Contraption, id: number): Sugges
       const k = key(n.x, n.y);
       if (wires.has(k)) return own.has(k) || joins.has(k);
       const p = at.get(k);
-      if (isInlet(n)) return inletFree;
       return !p || p.id === id || kindOf(p) === 'action' || wanted(p);
     });
-  const ends = (t: At): 'inlet' | 'part' | null => {
-    for (const n of near(t.x, t.y)) {
-      if (wanted(at.get(key(n.x, n.y))) || joins.has(key(n.x, n.y))) return 'part';
-      if (inletFree && isInlet(n)) return 'inlet';
-    }
-    return null;
-  };
+  const ends = (t: At): boolean => near(t.x, t.y).some((n) => wanted(at.get(key(n.x, n.y))) || joins.has(key(n.x, n.y)));
 
   // outward, tile by tile, to the nearest
   const before = new Map<number, number>();
@@ -112,8 +101,7 @@ export function suggestWires(day: DayConfig, c: Contraption, id: number): Sugges
     }
   for (let len = 1; len <= Math.min(FAR, stock) && edge.length; len++) {
     for (const t of edge) {
-      const e = ends(t);
-      if (!e || (e === 'inlet' && len > INLET_FAR)) continue;
+      if (!ends(t)) continue;
       const tiles: At[] = [];
       for (let k = key(t.x, t.y); k !== -1; k = before.get(k) as number) tiles.push({ x: k % GRID, y: Math.floor(k / GRID) });
       return { tiles: kind === 'trigger' ? tiles.reverse() : tiles, way: true };

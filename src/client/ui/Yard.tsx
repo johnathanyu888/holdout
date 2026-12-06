@@ -69,11 +69,12 @@ export function Yard() {
                   <button
                     key={b.id}
                     class={`yard-badge ${has ? '' : 'off'} ${at === b.id ? 'on' : ''}`}
-                    style={{ left: `${x}%`, top: `${y}%`, '--c': b.colour, animationDelay: `${120 + i * 55}ms` }}
+                    style={{ left: `${x}%`, top: `${y}%`, '--c': b.colour, animationDelay: `${200 + i * 140}ms` }}
                     aria-label={`${b.name}: ${has ? 'earned' : b.how}`}
                     onClick={() => setAt(at === b.id ? null : b.id)}
                   >
                     <img src={icon(b.icon)} alt="" />
+                    {b.id === 'maker' && has && (f.made ?? 0) > 1 && <i class="yard-count">{f.made}</i>}
                   </button>
                 );
               })}
@@ -86,7 +87,7 @@ export function Yard() {
                   <span>
                     {badge ? (
                       <>
-                        <em>{badge.name}.</em> {badgeEarned(badge, f) ? (badge.id === 'boss' && week ? `Brought down ${bossName(week)}` : badge.how.replace(/^Hold/, 'Held').replace(/^Earn/, 'Earned').replace(/^Win/, 'Won').replace(/^Find/, 'Found').replace(/^Help/, 'Helped')) : badge.how}
+                        <em>{badge.name}.</em> {badgeEarned(badge, f) ? (badge.id === 'boss' && week ? `Brought down ${bossName(week)}` : badge.id === 'maker' ? `Made ${f.made} ${f.made === 1 ? 'night' : 'nights'}` : badge.id === 'fair' ? `${Math.round((f.beatRate ?? 0) * 100)}% beat their nights` : badge.how.replace(/^Hold/, 'Held').replace(/^Earn/, 'Earned').replace(/^Win/, 'Won').replace(/^Find/, 'Found').replace(/^Help/, 'Helped')) : badge.id === 'maker' && f.made ? `Made ${f.made} of 5` : badge.how}
                       </>
                     ) : (
                       `${got} of ${BADGES.length} badges`
@@ -100,12 +101,8 @@ export function Yard() {
                   <span>night streak</span>
                 </div>
                 <div>
-                  <b>{f.duelsWon}</b>
-                  <span>challenges won</span>
-                </div>
-                <div>
-                  <b>{f.duelStreak}</b>
-                  <span>in a row</span>
+                  <b>{f.wins}</b>
+                  <span>nights held</span>
                 </div>
                 <div>
                   <b>{f.daysPlayed ?? 0}</b>

@@ -37,6 +37,13 @@ export interface BestBuild {
 }
 
 /** Tomorrow's vote: the kinds, how many for each, and the player's own (null: not voted). */
+/** Making tomorrow: whether they may (they hold tonight's top score), and what they've made. */
+export interface MakeInfo {
+  night: number;
+  can: boolean;
+  mine: import('../design').Made | null;
+}
+
 export interface VoteInfo {
   night: number;
   leads: [string, string, string];
@@ -74,6 +81,8 @@ export interface Standing extends Found {
   seen: number;
   /** A streak that's just been lost (a night was missed), to be shown once (0: none). */
   lost: number;
+  /** Last night's best build has been shown to them tonight. */
+  bestSeen?: boolean;
 }
 
 export interface InitResponse {
@@ -87,6 +96,9 @@ export interface InitResponse {
   /** Which of its three waves tonight turned out to be. */
   variant?: number;
   vote?: VoteInfo | null;
+  /** Nights players made: tonight's and last night's, by number. */
+  designs?: Record<number, import('../design').Made>;
+  make?: MakeInfo | null;
   /** The player's own win tonight, if they've won it: their best. */
   win?: Run | null;
   post?: PostInfo | null;
@@ -105,11 +117,11 @@ export interface ProgressEdit {
   tutorialSkipped?: boolean;
   tonightWon?: boolean;
   bossSeen?: boolean;
+  bestSeen?: boolean;
+  /** Tonight's score on the leaderboard (null: not on it). */
+  score?: number | null;
   assignedNight?: number | null;
   activeNight?: number;
-  duelsWon?: number;
-  duelStreak?: number;
-  duelBest?: number;
 }
 export type ProgressResponse = { ok: true; username: string; progress: ProgressEdit } | { ok: false; reason: string };
 
@@ -143,8 +155,6 @@ export interface WatchItem {
   stars: number;
   /** A night's Build of the Day. */
   best?: boolean;
-  /** How it stands as a challenge. */
-  beaten: Beaten;
   night: number;
 }
 
@@ -164,31 +174,8 @@ export interface SavedRun {
   result: RunResult;
   /** The veteran's build, or made from it (no stars). */
   veteran?: boolean;
-  /** Who's beaten it: how many, and the smallest. */
-  beaten?: Beaten;
-}
-
-/** A build as an open challenge, by everyone's first try at it. */
-export interface Beaten {
-  /** How many tried, and how many beat it (held with the same kit and fewer pieces). */
-  tries: number;
-  n: number;
-  /** The best of those who beat it, by points. */
-  best: { by: string; size: number; score: number } | null;
-  /** The player's own first try, if it's spent. */
-  mine?: 'won' | 'lost';
-}
-
-/** POST /api/beat: a try at someone's build, with their kit. */
-export interface BeatResponse {
-  ok: boolean;
-  /** This raid beat it. */
-  beaten: boolean;
-  /** It was their first try, so it counts. */
-  first: boolean;
-  stats: Beaten | null;
-  /** It settled a challenge sent to them. */
-  duel?: { won: boolean; streak: number };
+  /** The night was made by a player: their design. */
+  made?: import('../design').Made;
 }
 
 /** A tile of the boss's field: the part there, how many went into it, and who put it down. */
@@ -245,51 +232,6 @@ export interface Profile {
   feats: Feats;
   /** The house they show ('': the usual one). */
   skin: string;
-}
-
-/** Someone to challenge: a player who's played (or is looked up), and whether they've held tonight. */
-export interface StreetRow {
-  name: string;
-  held: boolean;
-  size?: number;
-  /** A challenge of the player's to them, tonight, and how it stands. */
-  sent?: 'open' | 'won' | 'lost';
-  /** Their Reddit avatar, if they have one. */
-  avatar?: string;
-  /** What a boss left them, if they show it. */
-  skin?: string;
-}
-export interface Street {
-  ok: boolean;
-  rows: StreetRow[];
-}
-/** POST /api/duel: sent, or why not. */
-export interface DuelResponse {
-  ok: boolean;
-  reason?: string;
-}
-/** A challenge waiting for the player: someone's win tonight, to be beaten. */
-export interface DuelIn {
-  id: string;
-  by: string;
-  size: number;
-  /** They've said not now to it: it isn't put to them again. */
-  later?: boolean;
-}
-/** One of the player's own that's been decided. */
-export interface DuelNews {
-  id: string;
-  who: string;
-  won: boolean;
-  streak: number;
-}
-/** The player's challenges: what's waiting, what's been decided, and their record. */
-export interface Duels {
-  open: DuelIn[];
-  news: DuelNews[];
-  won: number;
-  lost: number;
-  streak: number;
 }
 
 export interface BoardRow {

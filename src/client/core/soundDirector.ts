@@ -107,7 +107,7 @@ export function soundForEvents(events: readonly SimEvent[], sim: SimState): void
   // now and then a zombie groans or growls (more of them, more often)
   const n = sim.zombies.length;
   if (n && Math.random() < 0.0009 * Math.min(6, n))
-    sfx.play(Math.random() < 0.5 ? 'roar' : 'groan', { pitch: 0.85 + Math.random() * 0.3, vol: 0.8 });
+    sfx.play(Math.random() < 0.5 ? 'roar' : 'groan', { pitch: 0.85 + Math.random() * 0.3, vol: 0.5 });
 }
 
 /** A build edit's sound: placing a part, laying wire, raising a wall, or removing something. */

@@ -1,7 +1,7 @@
 // Flow field: integer Dijkstra distance from every tile to the house.
 // Costs 10 straight / 14 diagonal, 8 neighbours, no corner cutting (a diagonal
 // step needs both orthogonal neighbours open). Walls block; everything else
-// (parts, wires, the inlet) is walkable. Recomputed only when walls change.
+// (parts, wires) is walkable. Recomputed only when walls change.
 
 import { GRID, TILE_COUNT } from '../../grid';
 

@@ -5,7 +5,7 @@ import type { DayConfig } from '@shared/types/day';
 import type { SpawnEntry } from '@shared/sim';
 import type { Standing } from '@shared/types/api';
 
-export type PracticeStep = 'intro' | 'inlet-slot' | 'inlet' | 'limit' | 'card-power' | 'card-info' | 'card-demo' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'trap-wear' | 'wire-wear' | 'score-parts' | 'score-time' | 'score-veteran' | 'won';
+export type PracticeStep = 'intro' | 'place' | 'lever' | 'flip' | 'powered' | 'funnel' | 'house' | 'fight' | 'raid' | 'freeze' | 'lightning' | 'charge-wait' | 'overcharge' | 'watch' | 'trap-wear' | 'wire-wear' | 'score-parts' | 'score-time' | 'score-veteran' | 'won';
 
 export interface PracticeScore {
   stage: 'parts' | 'time' | 'veteran';
@@ -47,19 +47,19 @@ export const practiceDay = (): DayConfig => ({
   draft: undefined,
   fixtures: [],
   obstacles: [],
-  inlet: { x: 8, y: 7 },
-  kit: { saw_blade: 4, latch: 1 },
-  materials: { wire: 4, wood: 24, stone: 0 },
+  kit: { saw_blade: 3, latch: 1 },
+  materials: { wire: 3, wood: 24, stone: 0 },
   buildSeconds: 60,
   raidMaxSeconds: 40,
   spawns: { seed: 'first-night', zombies: [{ type: 'shambler', count: 6 }], firstStep: 10, groupGap: 40, groupMin: 3, groupMax: 3 },
 });
 
-export const PRACTICE_SAWS = [7, 6, 5, 4].map(x => ({ x, y: 8 }));
-export const PRACTICE_SAW = PRACTICE_SAWS[3]!;
+export const PRACTICE_SAWS = [6, 5, 4].map(x => ({ x, y: 8 }));
+/** The saw zombies reach first. */
+export const PRACTICE_SAW = PRACTICE_SAWS[2]!;
 export const PRACTICE_LEVER = { x: 4, y: 6 };
 export const PRACTICE_HOUSE = { x: 9, y: 8 };
-export const PRACTICE_WIRES = [7, 6, 5, 4].map(x => ({ x, y: 7 }));
+export const PRACTICE_WIRES = [6, 5, 4].map(x => ({ x, y: 7 }));
 export const PRACTICE_WALL_RUNS: Tile[][] = [
   [7, 6, 5].map(y => ({ x: 3, y })),
   [4, 5, 6, 7, 8, 9, 10].map(x => ({ x, y: 5 })),
@@ -67,10 +67,14 @@ export const PRACTICE_WALL_RUNS: Tile[][] = [
   [9, 8, 7, 6, 5, 4, 3].map(x => ({ x, y: 9 })),
 ];
 export const PRACTICE_WALLS = PRACTICE_WALL_RUNS.flat();
-export const PRACTICE_INLET_MS = 3500;
 
 export function practiceFunnelRun(c: Contraption): Tile[] | null {
   return PRACTICE_WALL_RUNS.find(run => run.some(tile => !c.walls.some(w => w.x === tile.x && w.y === tile.y))) ?? null;
+}
+
+/** The wire, laid in one drag along its row (null once it's all down). */
+export function practiceWireRun(c: Contraption): Tile[] | null {
+  return PRACTICE_WIRES.some(t => !c.wires.some(w => w.x === t.x && w.y === t.y)) ? PRACTICE_WIRES : null;
 }
 
 /** Leave a one-tile entrance in front of the first saw. */
@@ -78,17 +82,12 @@ export function practiceFunnelPlacement(c: Contraption): Tile | null {
   return PRACTICE_WALLS.find(tile => !c.walls.some(w => w.x === tile.x && w.y === tile.y)) ?? null;
 }
 
-/** The next placement, always performed by the player on an initially empty lawn. */
+/** The next placement, always performed by the player on an initially empty lawn: every wire, then every saw. */
 export function practicePlacement(c: Contraption): { tool: string; tile: Tile; text: string } | null {
-  for (let i = 0; i < PRACTICE_SAWS.length; i++) {
-    const wire = PRACTICE_WIRES[i]!;
-    const saw = PRACTICE_SAWS[i]!;
-    if (!c.wires.some(w => w.x === wire.x && w.y === wire.y))
-      return { tool: 'wire', tile: wire, text: 'Wire' };
-    if (!c.parts.some(p => p.x === saw.x && p.y === saw.y))
-      return { tool: 'part:saw_blade', tile: saw, text: i === 3 ? 'One more' : 'Add saw' };
-  }
-  return null;
+  const wire = PRACTICE_WIRES.find(t => !c.wires.some(w => w.x === t.x && w.y === t.y));
+  if (wire) return { tool: 'wire', tile: wire, text: 'Drag left.' };
+  const saw = PRACTICE_SAWS.find(t => !c.parts.some(p => p.x === t.x && p.y === t.y));
+  return saw ? { tool: 'part:saw_blade', tile: saw, text: 'Saw' } : null;
 }
 
 /** Reference layout for tests; the tutorial never loads a prebuilt circuit. */
@@ -96,11 +95,11 @@ export const practiceBuild = (): Contraption => ({
   house: { ...PRACTICE_HOUSE },
   parts: [
     ...PRACTICE_SAWS.map((tile, i) => ({ id: i + 1, type: 'saw_blade', ...tile, rot: 0 as const })),
-    { ...PRACTICE_LEVER, id: 5, type: 'latch', rot: 0, config: { on: 0 } },
+    { ...PRACTICE_LEVER, id: PRACTICE_SAWS.length + 1, type: 'latch', rot: 0, config: { on: 0 } },
   ],
   wires: PRACTICE_WIRES.map(w => ({ ...w })),
   walls: PRACTICE_WALLS.map(tile => ({ ...tile, material: 'wood' })),
-  nextId: 6,
+  nextId: PRACTICE_SAWS.length + 2,
 });
 
 /** An overbuilt, valid reference for the tutorial's scoring comparison. */

@@ -1,4 +1,4 @@
-// What powers what: every source (the inlet, plates, levers, batteries) and each trap it runs, with
+// What powers what: every source (plates, levers, batteries) and each trap it runs, with
 // the tiles between them, so the building screen can show which wire works which trap.
 
 import { GRID, key } from '../grid';
@@ -8,7 +8,7 @@ import type { DayConfig } from '../types/day';
 import { workingFixtures } from './fixtures';
 
 export interface Link {
-  /** The source's part id (-1: the inlet). */
+  /** The source's part id. */
   from: number;
   /** The trap's part id. */
   to: number;
@@ -24,7 +24,6 @@ const D = [
   [0, 1],
   [0, -1],
 ] as const;
-export const INLET = -1;
 
 export function powerLinks(day: DayConfig, c: Contraption): Link[] {
   const all = [...c.parts, ...workingFixtures(day)];
@@ -35,7 +34,7 @@ export function powerLinks(day: DayConfig, c: Contraption): Link[] {
   const out: Link[] = [];
 
   /** Every trap this can reach, by the shortest way: along wires and through chips (a part touches its neighbours without any). */
-  const reach = (sx: number, sy: number, touches: boolean): { trap: PlacedPart; path: { x: number; y: number }[] }[] => {
+  const reach = (sx: number, sy: number): { trap: PlacedPart; path: { x: number; y: number }[] }[] => {
     const start = key(sx, sy);
     const before = new Map<number, number>([[start, -1]]);
     const queue = [start];
@@ -52,8 +51,6 @@ export function powerLinks(day: DayConfig, c: Contraption): Link[] {
         if (before.has(n)) continue;
         const p = at.get(n);
         if (kind(p) === 'action') {
-          // (the inlet only runs traps along wire)
-          if (k === start && !touches) continue;
           before.set(n, k);
           const path: { x: number; y: number }[] = [];
           for (let q = n; q !== -1; q = before.get(q) as number) path.push({ x: q % GRID, y: (q - (q % GRID)) / GRID });
@@ -67,11 +64,10 @@ export function powerLinks(day: DayConfig, c: Contraption): Link[] {
     return got;
   };
 
-  for (const r of reach(day.inlet.x, day.inlet.y, false)) if (pv.loaded.includes(r.trap.id) && !pv.leverPowered.includes(r.trap.id)) out.push({ from: INLET, to: r.trap.id, path: r.path, live: true });
   for (const s of all) {
     if (kind(s) !== 'trigger') continue;
     const one = partDef(s.type).oneTrap;
-    for (const r of reach(s.x, s.y, true)) {
+    for (const r of reach(s.x, s.y)) {
       if (one ? pv.plateTrap[s.id] !== r.trap.id : partDef(r.trap.type).sensorOnly) continue;
       out.push({ from: s.id, to: r.trap.id, path: r.path, live: s.type !== 'latch' || (s.config?.on ?? 0) > 0 });
     }

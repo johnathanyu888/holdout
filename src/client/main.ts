@@ -8,6 +8,7 @@ import { sfx } from './core/audio';
 import { blockPageZoom } from './core/noZoom';
 import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
+import { BestViewScene } from './scenes/BestViewScene';
 import { App } from './ui/App';
 await Promise.all([import('./style.css'), import('./ui/ui.css')]);
 
@@ -49,7 +50,7 @@ const game = new Phaser.Game({
     keyboard: false,
   },
   disableContextMenu: true,
-  scene: [BootScene, WorldScene],
+  scene: [BootScene, WorldScene, BestViewScene],
 });
 
 game.registry.set('viewport', vp);

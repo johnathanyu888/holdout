@@ -1,4 +1,4 @@
-// Saw blade: spins whenever it has power, in build mode too (the inlet's constant
+// Saw blade: spins whenever it has power, in build mode too (an on lever's
 // power reaches it through the wires), and in the raid while the sim says it's
 // running. It spins up and winds down instead of starting and stopping dead.
 

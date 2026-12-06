@@ -153,7 +153,7 @@ const POWER: Record<string, DraftOffer> = {
   battery: p('battery', { battery: 3, latch: 1 }),
 };
 /** How many of each to kill with, before it's evened out (see AMOUNTS), and what it can't do without. */
-const KILL: Record<string, { n: number; plates?: number; stone?: number }> = {
+export const KILL: Record<string, { n: number; plates?: number; stone?: number }> = {
   saw_blade: { n: 10 },
   spike_floor: { n: 12 },
   flame_vent: { n: 3 },
@@ -215,9 +215,10 @@ export function draftAt(draft: Draft, level: number, picks: readonly Pick[] = []
   const available = without(deals[deal] as Deal, locked, unlocked !== undefined);
   // A granted future blueprint can be picked even while the player is on an earlier wave.
   const early = unlocked?.filter(type => PART_ORDER.indexOf(type) >= at * 2) ?? [];
+  const made = draft.kill?.filter(type => type in KILL && !locked.has(type));
   const d = {
     power: [...new Set([...available.power, ...early.filter(type => type in POWER)])],
-    kill: [...new Set([...available.kill, ...early.filter(type => type in KILL)])],
+    kill: made?.length ? made : [...new Set([...available.kill, ...early.filter(type => type in KILL)])],
     backup: [...new Set([...early.filter(type => type === 'piston' || type === 'delay'), ...available.backup])],
   };
   const pw = d.power[picks[0] ?? -1];
@@ -230,5 +231,5 @@ export function draftAt(draft: Draft, level: number, picks: readonly Pick[] = []
   const allowed = unlocked ? rounds.map(offers => offers.map(offer => offer.parts ? {
     ...offer, parts: Object.fromEntries(Object.entries(offer.parts).filter(([type]) => !locked.has(type))),
   } : offer)) : rounds;
-  return { base: BASE, rounds: allowed, asks: ASKS };
+  return { base: BASE, rounds: allowed, asks: ASKS, ...(draft.kill ? { kill: draft.kill } : {}) };
 }

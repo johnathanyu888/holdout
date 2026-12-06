@@ -60,7 +60,6 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
   const raid = useObs(session.raid);
   const result = useObs(session.result);
   const streak = useObs(session.streakUp);
-  const voting = useObs(session.voting);
   const waitingForSave = useObs(session.savingRaid);
   const ranked = useObs(session.rankedRerun);
   const queued = useObs(session.bossQueued);
@@ -111,7 +110,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
       toast(error instanceof Error ? error.message : 'Boss test failed.');
     } finally { setBusy(false); }
   };
-  const eligible = session.canTest && queued && !waitingForSave && !streak && !voting && !open &&
+  const eligible = session.canTest && queued && !waitingForSave && !streak && !open &&
     phase === 'result' && result?.outcome === 'won' && !!result.run && !!me?.won &&
     foundAt(me) <= me.seen && !session.trial && !practice;
   useEffect(() => {

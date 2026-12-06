@@ -2,13 +2,12 @@
 // the traps it works. Touch (or select) any piece of one and it stands out from the rest.
 
 import type Phaser from 'phaser';
-import { type Link, INLET, powerLinks } from '@shared/build/links';
+import { type Link, powerLinks } from '@shared/build/links';
 import { TILE, tileToWorld } from '@shared/grid';
 import type { Contraption } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 
-/** The inlet's colour, and the ones the sensors take in turn. */
-const INLET_COLOUR = 0xffd34d;
+/** The colours the sources take in turn. */
 const COLOURS = [0x35c8ff, 0xff6a3d, 0xb46bff, 0xff4fa0, 0x2fe0b0, 0xff3b3b, 0x4f7dff];
 /** How far apart the beads run, and how fast (world px). */
 const GAP = 84;
@@ -41,9 +40,9 @@ export class LinkLayer {
     if (c === this.of && sig === this.sig) return;
     this.of = c;
     this.sig = sig;
-    const colour = new Map<number, number>([[INLET, INLET_COLOUR]]);
+    const colour = new Map<number, number>();
     this.lines = powerLinks(this.day, c).map((link) => {
-      if (!colour.has(link.from)) colour.set(link.from, COLOURS[(colour.size - 1) % COLOURS.length] as number);
+      if (!colour.has(link.from)) colour.set(link.from, COLOURS[colour.size % COLOURS.length] as number);
       // (a few sharing a wire run side by side)
       const side = ((colour.size - 1) % 3) * 5 - 5;
       const raw = link.path.map((t) => tileToWorld(t.x, t.y));

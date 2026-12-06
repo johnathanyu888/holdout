@@ -230,7 +230,8 @@ export function StreakLost() {
   const phase = useObs(session.phase);
   const ref = useRef<HTMLCanvasElement>(null);
   const [n, setN] = useState(0);
-  const due = phase === 'briefing' && session.mode === 'demo' && !session.trial ? (me?.lost ?? 0) : 0;
+  const best = useObs(session.bestUp);
+  const due = !best && phase === 'briefing' && session.mode === 'demo' && !session.trial ? (me?.lost ?? 0) : 0;
   useEffect(() => {
     if (due && !n) setN(due);
   }, [due]);

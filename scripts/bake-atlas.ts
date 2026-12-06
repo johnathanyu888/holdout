@@ -6,7 +6,7 @@
 //   <scene>/map_<x>_<y>.webp  (one folder per place: scripts/scenes.ts) the map area at 2x, in overlapping chunks (layout: client/core/assets.ts)
 //   far_<x>_<y>.webp         the generated forest ring at 1x (scripts/forest.ts)
 //   parts.png / parts.json   parts, wire pieces, walls, materials at 2x (Phaser JSON-hash atlas)
-//   structures.png / .json   home, power inlet, entry edge at 2x
+//   structures.png / .json   home, entry edge at 2x
 //
 // Frames are keyed by file name without extension (e.g. "wall_wood_ew_a", "saw_blade").
 // Sprites are baked at ART_SCALE (2x), so the game draws them at scale 1/2.
@@ -54,7 +54,7 @@ function svgsIn(dir: string): string[] {
 }
 
 // Structures kept for the demo. Frozen Lake / Volcano terrain and salvage machines are cut.
-const STRUCTURES = ['home', 'power_inlet', 'entry_edge'];
+const STRUCTURES = ['home', 'entry_edge'];
 
 const atlases: AtlasSpec[] = [
   {
@@ -243,7 +243,6 @@ function copyIcons(): void {
     ...svgsIn(join(ART, 'materials')),
     ...svgsIn(join(ART, 'zombies')),
     join(ART, 'structures/home.svg'),
-    join(ART, 'structures/power_inlet.svg'),
     join(ART, 'parts/walls/wall_wood_ew_a.svg'),
     join(ART, 'parts/walls/wall_stone_ew_a.svg'),
   ];

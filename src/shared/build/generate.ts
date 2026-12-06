@@ -102,10 +102,10 @@ const floorTraps = (left: Record<string, number>): string[] => ['saw_blade', 'cr
 /** The floor trap to use next. */
 const floorTrap = (left: Record<string, number>, crushers = true): string | null => floorTraps(left).find((t) => crushers || t !== 'crusher') ?? null;
 
-/** Will this part get power (the inlet's slots, a lever, a plate that has power for it)? */
+/** Will this part get power (a lever, a plate that has power for it)? */
 function runs(day: DayConfig, c: Contraption, id: number): boolean {
   const pv = powerPreview(day, c);
-  return pv.loaded.includes(id) || pv.leverPowered.includes(id) || pv.otherFed.includes(id);
+  return pv.leverPowered.includes(id) || pv.otherFed.includes(id);
 }
 
 const N4: [number, number][] = [
@@ -231,11 +231,10 @@ function killLane(day: DayConfig, c: Contraption, side: number): Contraption | n
   return next;
 }
 
-/** Wire tiles joined (through other wire) to something that makes power: a plate, a lever, a battery or the inlet. */
+/** Wire tiles joined (through other wire) to something that makes power: a plate, a lever or a battery. */
 function feedingWires(day: DayConfig, c: Contraption): Set<number> {
   const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
   const sources = [
-    key(day.inlet.x, day.inlet.y),
     ...c.parts.filter((p) => p.type === 'pressure_plate' || p.type === 'latch' || p.type === 'battery').map((p) => key(p.x, p.y)),
   ];
   const out = new Set<number>();
@@ -490,76 +489,6 @@ function wiredLanes(day: DayConfig, base: Contraption): { name: string; c: Contr
     }
   }
   return out.sort((a, b) => b.len - a.len);
-}
-
-/**
- * Wired from the inlet (always on): every way to run 1 to 5 tiles of wire out from
- * the inlet to a trap on a tile zombies walk, busiest tiles first. Each is a candidate.
- */
-function inletTraps(day: DayConfig, c: Contraption, rep: RunReport): Contraption[] {
-  const left = remaining(day, c).parts;
-  const type = floorTrap(left, false);
-  if (!type) return [];
-  // shortest wire paths out from the inlet over open tiles
-  const prev = new Map<number, number>();
-  const dist = new Map<number, number>();
-  const queue: number[] = [];
-  for (const [dx, dy] of N4) {
-    const x = day.inlet.x + dx;
-    const y = day.inlet.y + dy;
-    if (!isEmpty(day, c, x, y)) continue;
-    const k = key(x, y);
-    dist.set(k, 1);
-    prev.set(k, -1);
-    queue.push(k);
-  }
-  for (let i = 0; i < queue.length; i++) {
-    const k = queue[i] as number;
-    const d = dist.get(k) as number;
-    if (d >= 5) continue;
-    const x = k % GRID;
-    const y = (k - x) / GRID;
-    for (const [dx, dy] of N4) {
-      const nk = key(x + dx, y + dy);
-      if (dist.has(nk) || !isEmpty(day, c, x + dx, y + dy)) continue;
-      dist.set(nk, d + 1);
-      prev.set(nk, k);
-      queue.push(nk);
-    }
-  }
-  const options: { trap: number; end: number; score: number }[] = [];
-  for (const end of queue) {
-    const ex = end % GRID;
-    const ey = (end - ex) / GRID;
-    for (const [dx, dy] of N4) {
-      const t = key(ex + dx, ey + dy);
-      const traffic = rep.traffic[t] ?? 0;
-      if (traffic <= 0 || !isEmpty(day, c, ex + dx, ey + dy)) continue;
-      // busy tiles first, and a real run of wire (2+ tiles) before a single one
-      const len = dist.get(end) as number;
-      options.push({ trap: t, end, score: traffic * (len >= 2 ? 1 : 0.25) });
-    }
-  }
-  options.sort((a, b) => b.score - a.score);
-  const out: Contraption[] = [];
-  const seen = new Set<number>();
-  for (const o of options) {
-    if (seen.has(o.trap) || out.length >= 12) continue;
-    seen.add(o.trap);
-    const path: { x: number; y: number }[] = [];
-    for (let k = o.end; k !== -1; k = prev.get(k) as number) {
-      if (k === o.trap) break;
-      const x = k % GRID;
-      path.push({ x, y: (k - x) / GRID });
-    }
-    if (path.some((p) => key(p.x, p.y) === o.trap)) continue;
-    const w = placeWires(day, c, path);
-    if (!w.ok) continue;
-    const tx = o.trap % GRID;
-    const p = placePart(day, w.c, type, tx, (o.trap - tx) / GRID);
-    if (p.ok) out.push(p.c);
-  }
-  return out;
 }
 
 /**

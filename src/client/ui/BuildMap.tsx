@@ -4,8 +4,10 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import { GRID, LAWN_END, LAWN_ORIGIN, LAWN_PX, MAP_PX, TILE, key } from '@shared/grid';
-import { type Run, dayForRun } from '@shared/run';
-import type { Obstacle } from '@shared/types/day';
+import { type Run, dayForRun, feed } from '@shared/run';
+import { createSim, step } from '@shared/sim';
+import type { DayConfig, Obstacle } from '@shared/types/day';
+import type { Contraption } from '@shared/types/build';
 import { ASSET_FILES, FAR_SCALE, JOIN_SCALE, MAP_SCALE, PART_SCALE, SPRITE_SCALE, canopyChunks, farChunks, mapChunks } from '../core/assets';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
@@ -118,11 +120,13 @@ function viewOf(run: Run, ratio: number): { x: number; y: number; w: number; h: 
   return { x: keep(x, w), y: keep(y, h), w, h };
 }
 
-async function draw(g: G, run: Run, live: () => boolean): Promise<void> {
-  const day = dayForRun(run);
+function draw(g: G, run: Run, live: () => boolean): Promise<void> {
+  return drawLawn(g, dayForRun(run), run.build, viewOf(run, g.canvas.width / g.canvas.height), live);
+}
+
+/** A day's lawn with a build on it, as the game draws them, `v` (world px) filling the canvas. */
+export async function drawLawn(g: G, day: DayConfig, c: Contraption, v: { x: number; y: number; w: number; h: number }, live: () => boolean): Promise<void> {
   const scene = day.scene ?? 'meadow';
-  const c = run.build;
-  const v = viewOf(run, g.canvas.width / g.canvas.height);
   const seen = (k: { x: number; y: number; width: number; height: number }, scale = MAP_SCALE) => k.x < v.x + v.w && k.y < v.y + v.h && k.x + k.width / scale > v.x && k.y + k.height / scale > v.y;
   const ground = mapChunks(scene).filter((k) => seen(k));
   const trees = canopyChunks(scene).filter((k) => seen(k));
@@ -166,7 +170,7 @@ async function draw(g: G, run: Run, live: () => boolean): Promise<void> {
   // wires, joined to each other and to what they run into
   const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < GRID && y < GRID;
   const wires = new Set(c.wires.map((w) => key(w.x, w.y)));
-  const ends = [...c.parts, ...(day.fixtures ?? []), day.inlet];
+  const ends = [...c.parts, ...(day.fixtures ?? [])];
   const linked = new Set([...wires, ...ends.map((p) => key(p.x, p.y))]);
   for (const t of ends)
     for (const [dx, dy, turns] of [[-1, 0, 0], [0, -1, 1], [1, 0, 2], [0, 1, 3]] as const)
@@ -187,7 +191,6 @@ async function draw(g: G, run: Run, live: () => boolean): Promise<void> {
     else sprite(structures, o.type === 'tree' ? `obs_${scene}_tree` : `obs_${scene}_rock_${w}x${h}`, x, y, (o.type === 'tree' ? Math.min(w, h) : 1) * SPRITE_SCALE);
   };
   for (const o of day.obstacles ?? []) block(o);
-  sprite(structures, 'power_inlet', mid(day.inlet.x), mid(day.inlet.y), PART_SCALE);
   for (const f of day.fixtures ?? []) part(f.type, f.x, f.y, f.rot, f.broken ? 0.5 : 1, f.broken ? -8 : 0);
   for (const p of [...c.parts].sort((a, b) => a.y - b.y)) part(p.type, p.x, p.y, p.rot);
   if (c.house) sprite(structures, 'home', mid(c.house.x), mid(c.house.y), PART_SCALE);
@@ -197,25 +200,117 @@ async function draw(g: G, run: Run, live: () => boolean): Promise<void> {
   });
 }
 
-export function BuildMap(p: { run: Run }) {
+export function BuildMap(p: { run: Run; live?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let on = true;
     const el = ref.current;
     const g = el?.getContext('2d');
+    // (live: the board's drawn once, off screen, and the raid plays over it)
+    const board = p.live ? document.createElement('canvas') : null;
+    let raf = 0;
     const paint = () => {
       if (!el || !g || !el.clientWidth || !el.clientHeight) return;
       const k = Math.min(2, window.devicePixelRatio || 1);
       el.width = Math.round(el.clientWidth * k);
       el.height = Math.round(el.clientHeight * k);
-      void draw(g, p.run, () => on);
+      if (!board) return void draw(g, p.run, () => on);
+      board.width = el.width;
+      board.height = el.height;
+      const bg = board.getContext('2d');
+      if (bg) void draw(bg, p.run, () => on).then(() => { if (on && !raf) raf = requestAnimationFrame(play); });
+    };
+    // the raid, played again and again: 10 steps a second, a moment's pause at the end
+    const day = dayForRun(p.run);
+    let st = createSim(day, p.run.build);
+    let last = 0;
+    let over = 0;
+    const puffs: { x: number; y: number; at: number }[] = [];
+    const play = (t: number) => {
+      raf = requestAnimationFrame(play);
+      if (!el || !g || !board) return;
+      if (!last) last = t;
+      while (t - last >= 100) {
+        last += 100;
+        if (st.outcome === 'running') {
+          feed(st, p.run.inputs);
+          for (const e of step(st)) if (e.type === 'death') puffs.push({ x: e.x, y: e.y, at: t });
+        } else if (!over) over = t;
+        else if (t - over > 1500) {
+          st = createSim(day, p.run.build);
+          over = 0;
+          puffs.length = 0;
+        }
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(board, 0, 0);
+      const v = viewOf(p.run, el.width / el.height);
+      const k = el.width / v.w;
+      g.setTransform(k, 0, 0, k, -v.x * k, -v.y * k);
+      for (const z of st.zombies) {
+        if (z.dead || z.ext.enter) continue;
+        const im = zombiePic(z.type);
+        if (!im.complete || !im.naturalWidth) continue;
+        const size = TILE * 0.85;
+        g.drawImage(im, LAWN_ORIGIN + z.x * TILE - size / 2, LAWN_ORIGIN + z.y * TILE - size / 2, size, size);
+      }
+      for (const f of puffs) {
+        const a = (t - f.at) / 450;
+        if (a >= 1) continue;
+        g.globalAlpha = 1 - a;
+        g.strokeStyle = '#ffd34d';
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(LAWN_ORIGIN + f.x * TILE, LAWN_ORIGIN + f.y * TILE, TILE * (0.3 + a * 0.6), 0, 7);
+        g.stroke();
+        g.globalAlpha = 1;
+      }
     };
     const ro = new ResizeObserver(paint);
     if (el) ro.observe(el);
     return () => {
       on = false;
+      cancelAnimationFrame(raf);
       ro.disconnect();
     };
   }, [p.run]);
   return <canvas ref={ref} class="build-map" role="img" aria-label="The build, from above" />;
+}
+
+const zombiePics = new Map<string, HTMLImageElement>();
+function zombiePic(type: string): HTMLImageElement {
+  let im = zombiePics.get(type);
+  if (!im) {
+    im = new Image();
+    im.src = `assets/icons/${type}.svg`;
+    zombiePics.set(type, im);
+  }
+  return im;
+}
+
+/** The whole of a day's lawn, with a build on it (redrawn as either changes). */
+export function LawnPic(p: { day: DayConfig; c: Contraption }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const sig = JSON.stringify([p.day.scene, p.day.obstacles, p.day.fixtures, p.c]);
+  useEffect(() => {
+    const el = ref.current;
+    const g = el?.getContext('2d');
+    let n = 0;
+    const paint = () => {
+      if (!el || !g || !el.clientWidth) return;
+      const k = Math.min(2, window.devicePixelRatio || 1);
+      el.width = Math.round(el.clientWidth * k);
+      el.height = Math.round(el.clientHeight * k);
+      const mine = ++n;
+      void drawLawn(g, p.day, p.c, { x: LAWN_ORIGIN, y: LAWN_ORIGIN, w: LAWN_PX, h: LAWN_PX }, () => mine === n);
+    };
+    paint();
+    const ro = new ResizeObserver(paint);
+    if (el) ro.observe(el);
+    return () => {
+      n = -1;
+      ro.disconnect();
+    };
+  }, [sig]);
+  return <canvas ref={ref} class="lawn-pic" aria-hidden="true" />;
 }
