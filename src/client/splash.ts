@@ -6,7 +6,7 @@ import { context, requestExpandedMode } from '@devvit/web/client';
 import { dayForNight, nightDate, nightNumber, setDesign } from '@shared/demo/days';
 import { zombiesAt } from '@shared/unlocks';
 import { num } from '@shared/report';
-import type { Board, Boss, InitResponse, PostInfo, Profile } from '@shared/types/api';
+import type { Boss, InitResponse, PostInfo } from '@shared/types/api';
 import { sfx } from './core/audio';
 import { setSceneZombies, startScene } from './splashScene';
 
@@ -173,88 +173,17 @@ try {
   // no Devvit context
 }
 
-// The community, at a glance, as three rings: the boss on its way (the ring fills toward raid night), tonight's #1, and how many won.
-// Each opens the game.
-const DAY = 86_400_000;
-const WEEK = 7 * DAY; // (a boss comes every seven nights: shared/boss.ts has it, but that file's too heavy for the light card)
-function ring(cls: string, label: string, ...disc: (Node | string)[]): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = `ring ${cls}`;
-  const dial = el('span', 'dial');
-  dial.append(...disc);
-  b.append(dial, ...(label ? [el('span', 'lab', label)] : []));
-  b.addEventListener('click', (event) => openGame(event, 'game'));
-  return b;
+// The report posts also say when the next boss comes.
+const DAY = 86_400_000; // (shared/boss.ts has the boss rules, but that file's too heavy for the light card)
+function showTimer(boss: Boss): void {
+  if (!boss.ok || !document.body.classList.contains('has-news') || document.body.classList.contains('has-boss')) return;
+  const left = (boss.raidNight - night) * DAY + (DAY - (Date.now() % DAY));
+  const days = Math.floor(left / DAY);
+  const hours = Math.floor((left % DAY) / 3_600_000);
+  const when = boss.raidNight <= night ? 'tonight' : days > 0 ? `${days}d ${hours}h` : `${hours}h`;
+  document.getElementById('news')?.append(row('colossus', boss.name, when));
 }
-const SVG = 'http://www.w3.org/2000/svg';
-/** The ring round the boss: a track, and an arc of how much of the week has gone. */
-function arc(fraction: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 96 96');
-  svg.setAttribute('class', 'arc');
-  const R = 44;
-  const C = 2 * Math.PI * R;
-  for (const [cls, f] of [['tr', 1], ['fg', Math.max(0.04, Math.min(1, fraction))]] as const) {
-    const c = document.createElementNS(SVG, 'circle');
-    c.setAttribute('class', cls);
-    c.setAttribute('cx', '48');
-    c.setAttribute('cy', '48');
-    c.setAttribute('r', String(R));
-    c.setAttribute('stroke-dasharray', `${C * f} ${C}`);
-    svg.append(c);
-  }
-  return svg;
-}
-const crown = (): SVGSVGElement => {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'crown');
-  svg.innerHTML = '<path d="M3.5 18.5 L2 7 L8 11.5 L12 4 L16 11.5 L22 7 L20.5 18.5 Z" fill="#ffd34d" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>';
-  return svg;
-};
-function showPulse(boss: Boss | null, board: Board | null, avatar: string | undefined): void {
-  const box = document.getElementById('pulse') as HTMLElement;
-  const rings: HTMLElement[] = [];
-  if (boss?.ok) {
-    const left = (boss.raidNight - night) * DAY + (DAY - (Date.now() % DAY));
-    const days = Math.floor(left / DAY);
-    const hours = Math.floor((left % DAY) / 3_600_000);
-    const when = boss.raidNight <= night ? 'tonight' : days > 0 ? `${days}d ${hours}h` : `${hours}h`;
-    const icon = document.createElement('img');
-    icon.src = './assets/icons/colossus.svg';
-    icon.alt = '';
-    rings.push(ring('boss', when, arc(1 - left / WEEK), icon));
-  }
-  const top = board?.ok ? board.tonight[0] : undefined;
-  if (top) {
-    const face = avatar ? Object.assign(document.createElement('img'), { src: avatar, alt: '', className: 'face' }) : el('span', 'face');
-    const b = ring('lead', top.by, crown(), face);
-    b.append(el('span', 'rank', '#1'));
-    rings.push(b);
-  }
-  if (board?.ok && board.tonight.length) rings.push(ring('won', 'won', el('b', '', num(board.tonight.length))));
-  if (!rings.length) return;
-  box.replaceChildren(...rings);
-  box.hidden = false;
-}
-void (async () => {
-  try {
-    const [boss, board] = await Promise.all([
-      fetch('/api/boss').then((r) => r.json() as Promise<Boss>).catch(() => null),
-      fetch('/api/board').then((r) => r.json() as Promise<Board>).catch(() => null),
-    ]);
-    const lead = board?.ok ? board.tonight[0]?.by : undefined;
-    const profile = lead ? await fetch(`/api/profile?name=${encodeURIComponent(lead)}`).then((r) => r.json() as Promise<Profile>).catch(() => null) : null;
-    showPulse(boss, board, profile?.avatar);
-  } catch {
-    // no server (or not on Reddit): the card stands as it is
-  }
-})();
+void fetch('/api/boss').then((r) => r.json() as Promise<Boss>).then(showTimer).catch(() => {});
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('pulse')) {
-  showPulse(
-    { ok: true, week: 1, night, raidNight: night + 2, name: 'The Colossus', parts: [{ x: 1, y: 1, type: 'saw_blade', n: 120, by: 'a' }], players: 9, mine: 0, given: false, raid: null },
-    { ok: true, night, tonight: [{ by: 'some_player', score: 1288 }, ...Array.from({ length: 311 }, () => ({ by: 'x', score: 1 }))], stars: [], mine: { tonight: null, stars: null } },
-    undefined,
-  );
+  showTimer({ ok: true, week: 1, night, raidNight: night + 2, name: 'The Colossus', parts: [], players: 9, mine: 0, given: false, raid: null });
 }
