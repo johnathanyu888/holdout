@@ -9,7 +9,7 @@ import type { SimState } from '@shared/sim';
 import { sfx } from './audio';
 import type { CoachStep } from './coach';
 import type { Pick } from '@shared/build/draft';
-import { dayForNight, designOf, nightNumber, setDesign, setVariant, variantOf } from '@shared/demo/days';
+import { dayForNight, designOf, homeOf, nightNumber, setDesign, setVariant, variantOf } from '@shared/demo/days';
 import { sandboxDay } from '@shared/demo/demoDay';
 import { bossBuild, bossDay } from '@shared/boss';
 import { HOUSE_FIXED } from '@shared/build/home';
@@ -20,6 +20,7 @@ import type { InitResponse, MakeInfo, SavedRun, Standing, VoteInfo, Boss, BossRa
 import type { Contraption, Rot } from '@shared/types/build';
 import type { DayConfig } from '@shared/types/day';
 import type { Design } from '@shared/design';
+import { type ChallengeDraft, type ChallengeInfo, challengeDay, homeFor } from '@shared/challenge';
 import { type ApiClient, createApi, local } from './api';
 import { Obs } from './observable';
 import { PhaseClock } from './phaseClock';
@@ -256,6 +257,17 @@ function createSession() {
     making: new Obs<Design | null>(null),
     /** What a tap on the lawn puts down while making: 'gate:<kind>', 'rock', 'tree' or 'machine:<type>'. */
     makerTool: new Obs('gate:shambler'),
+    /** An open challenge being made (null: none). While `making` is set too, its ways in are being placed on the lawn. */
+    draft: new Obs<ChallengeDraft | null>(null),
+    /** The open challenge being played (null: none). */
+    challenge: new Obs<ChallengeInfo | null>(null),
+    /** How its raid was counted: null till the server says, false if it couldn't. */
+    challengeRun: new Obs<import('@shared/types/api').ChallengeRunResponse | null | false>(null),
+    /** Where the house stands on the lawn that's being made. */
+    homeNow(): readonly [number, number] {
+      const d = this.making.value;
+      return this.draft.value && d ? homeFor(d.map) : homeOf(this.night);
+    },
     /** Just published: the night's name, for the card that says so. */
     madeNow: new Obs<string | null>(null),
     /** Results whose big show has played (coming back from watching someone doesn't play it again; a reload does). */
@@ -418,6 +430,12 @@ function createSession() {
       this.watching.set({ id: 'boss', by: 'Everyone', run: { ...this.runOf([]), build }, result: { outcome: r.outcome, killed: 0, spawned: 0, seconds: 0, size: 0, breach: null } });
       this.bossRaid = r;
     },
+    /** An open challenge, ready to be played with its maker's kit (no night's streak, stars or board are touched: it's a trial). */
+    loadChallenge(i: ChallengeInfo): void {
+      this.loadNight(this.tonight, challengeDay(i.ch), true);
+      this.challenge.set(i);
+      this.challengeRun.set(null);
+    },
     bossRaid: null as BossRaid | null,
     /** They've been asked for a part this visit. */
     bossAsked: false,
@@ -485,6 +503,7 @@ function createSession() {
     /** Swaps in another night (everything holds the same `day` object, so it's refilled in place) with nothing built. */
     loadNight(n: number, next: DayConfig, trial: boolean): void {
       runVersion = RUN_VERSION;
+      this.challenge.set(null);
       this.loads++;
       this.openingPending = false;
       this.sharing.set(false);
@@ -612,6 +631,8 @@ export type Session = typeof session;
 export function repairFixture(index: number): string | null {
   const f = session.day.fixtures?.[index];
   if (!f || !f.broken) return null;
+  // (a challenge is its maker's wave as it stands: the server plays it again without any of this)
+  if (session.challenge.value) return 'Not in a challenge';
   if (session.phase.value !== 'build') return 'You can only repair while building';
   if (session.mode === 'demo') {
     if (session.clock.left.value - f.repairSeconds < MIN_LEFT) return 'Not enough time left';
@@ -629,6 +650,7 @@ const MIN_LEFT = 5;
 export function clearRock(x: number, y: number): string | null {
   const r = (session.day.obstacles ?? []).find((o) => covers(o, x, y));
   if (!r) return null;
+  if (session.challenge.value) return 'Not in a challenge';
   if (session.phase.value !== 'build') return 'You can only clear rocks while building';
   if (session.mode === 'demo') {
     if (session.clock.left.value - r.clearSeconds < MIN_LEFT) return 'Not enough time left';

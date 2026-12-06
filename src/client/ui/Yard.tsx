@@ -12,16 +12,10 @@ import { Face } from './Face';
 import { IconClose, icon } from './icons';
 
 /** Where the badges stand, round the house (per cent across and down). */
-const SPOTS: readonly [number, number][] = [
-  [50, 13],
-  [80, 22],
-  [89, 50],
-  [80, 78],
-  [50, 87],
-  [20, 78],
-  [11, 50],
-  [20, 22],
-];
+const SPOTS: readonly [number, number][] = Array.from({ length: BADGES.length }, (_, i) => {
+  const a = (-90 + (360 * i) / BADGES.length) * (Math.PI / 180);
+  return [Math.round(50 + 39 * Math.cos(a)), Math.round(50 + 37 * Math.sin(a))];
+});
 
 export function Yard() {
   const whose = useObs(session.yard);

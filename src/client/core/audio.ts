@@ -6,6 +6,8 @@
 // resumed) on the first pointer or key press. Mute is remembered across visits.
 // Rapid repeats (a saw hitting every step) are throttled per sound.
 
+import { type Music, createMusic } from './music';
+
 type Wave = OscillatorType;
 
 /** Every sound the game can make. */
@@ -80,7 +82,9 @@ export type SoundId =
   | 'chestLand'
   | 'chestKnock'
   | 'chestOpen'
-  | 'scribble';
+  | 'scribble'
+  | 'leaves'
+  | 'rockHit';
 
 /** Minimum gap (ms) between two plays of the same sound. */
 const THROTTLE: Partial<Record<SoundId, number>> = {
@@ -92,6 +96,8 @@ const THROTTLE: Partial<Record<SoundId, number>> = {
   combo: 120,
   hit: 70,
   punch: 140,
+  leaves: 120,
+  rockHit: 120,
   groan: 4500,
   flame: 500,
   ignite: 200,
@@ -130,6 +136,7 @@ class Sound {
   private last = new Map<SoundId, number>();
   private ambience: { stop(): void } | null = null;
   private ambienceKind: 'none' | 'build' | 'night' = 'none';
+  private music: Music | null = null;
   muted = false;
   /** Sound can play now (a phone only allows it after a tap). */
   get ready(): boolean {
@@ -162,7 +169,9 @@ class Sound {
       this.ambBus = this.ctx.createGain();
       this.ambBus.gain.value = 0.55;
       this.ambBus.connect(this.master);
+      this.music = createMusic(this.ctx, this.master);
       if (this.ambienceKind !== 'none') this.startAmbience(this.ambienceKind, true);
+      this.setMusic();
     }
     if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
   }
@@ -393,6 +402,37 @@ class Sound {
     src.stop(t + dur + 0.02);
   }
 
+  /** Rubbing leaves: continuous noise whose level flutters at random every 16 ms, swelling in the middle and fading out. */
+  private rustle(delay: number, dur: number, vol: number, lo: number, hi: number): void {
+    const c = this.ctx;
+    const bus = this.sfxBus;
+    if (!c || !bus) return;
+    if (!this.noiseBuf) this.noise(0.01, { vol: 0.0001 });
+    const t0 = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = lo;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = (lo + hi) / 2;
+    bp.Q.value = 0.45;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    let lvl = 0.5;
+    for (let t = 0.016; t < dur; t += 0.016) {
+      lvl = Math.max(0.05, Math.min(1, lvl + (Math.random() - 0.5) * 0.9));
+      const u = t / dur;
+      g.gain.linearRampToValueAtTime(vol * lvl * Math.sin(Math.PI * u) ** 0.8 * (1 - 0.35 * u) + 0.0001, t0 + t);
+    }
+    g.gain.linearRampToValueAtTime(0.0001, t0 + dur + 0.05);
+    src.connect(hp).connect(bp).connect(g).connect(bus);
+    src.start(t0, Math.random());
+    src.stop(t0 + dur + 0.1);
+  }
+
   // ---- the sounds ------------------------------------------------------------------
 
   play(id: SoundId, opts: { vol?: number; pitch?: number } = {}): void {
@@ -406,9 +446,12 @@ class Sound {
     switch (id) {
       // (the field manual: the UI sounds like pencil, paper and a rubber stamp)
       case 'click':
-        // a soft rounded tap: a short falling blip with a faint ping on top
-        this.tone(660 * p, 0.06, { wave: 'sine', vol: 0.14 * v, to: 480 * p, attack: 0.003 });
-        this.tone(1320 * p, 0.03, { wave: 'sine', vol: 0.03 * v, attack: 0.003 });
+        // a bubble pop: a soft note that rises, a hair different each press so it never tires
+        {
+          const q = p * (0.96 + Math.random() * 0.08);
+          this.tone(380 * q, 0.07, { wave: 'sine', vol: 0.22 * v, to: 880 * q, attack: 0.002 });
+          this.tone(1760 * q, 0.025, { wave: 'sine', vol: 0.02 * v, attack: 0.002 });
+        }
         break;
       case 'select':
         // two quick pencil ticks, a check mark
@@ -705,6 +748,22 @@ class Sound {
         // "uuuhhh": a long, low moan
         this.voice('groan', { vol: 0.16 * v, pitch: p });
         break;
+      case 'leaves':
+        // a tree shaken: leaves rubbing (a flutter of random levels, not a swish), a bright fizz above, a branch swaying, a twig, and the last leaves settling
+        this.rustle(0, 0.75, 0.22 * v, 2400 * p, 7500 * p);
+        this.rustle(0.04, 0.6, 0.1 * v, 5200 * p, 11000 * p);
+        this.noise(0.55, { vol: 0.09 * v, type: 'bandpass', freq: 420, to: 950, q: 0.6, attack: 0.18 });
+        this.noise(0.006, { vol: 0.16 * v, type: 'highpass', freq: 2600, attack: 0.0005, delay: 0.1 });
+        this.noise(0.005, { vol: 0.1 * v, type: 'highpass', freq: 3200, attack: 0.0005, delay: 0.31 });
+        for (let i = 0; i < 7; i++) this.noise(0.012 + Math.random() * 0.012, { vol: 0.12 * v * (1 - i / 8), type: 'bandpass', freq: (3500 + Math.random() * 4500) * p, q: 1, attack: 0.002, delay: 0.7 + i * 0.07 + Math.random() * 0.04 });
+        break;
+      case 'rockHit':
+        // a fist into a boulder: a deep thump, a hard crack, and rubble settling after
+        this.tone(72 * p, 0.16, { wave: 'sine', vol: 0.55 * v, to: 44 * p, attack: 0.002 });
+        this.noise(0.12, { vol: 0.22 * v, type: 'lowpass', freq: 650, to: 140, attack: 0.002 });
+        this.noise(0.008, { vol: 0.28 * v, type: 'bandpass', freq: 2200 * p, q: 1.6, attack: 0.0005 });
+        for (let i = 0; i < 6; i++) this.noise(0.005, { vol: 0.06 * v, type: 'bandpass', freq: 900 + Math.random() * 1600, q: 2, attack: 0.0005, delay: 0.05 + Math.random() * 0.15 });
+        break;
       case 'punch':
         this.tone(95, 0.09, { wave: 'sine', vol: 0.35 * v, to: 55 });
         this.noise(0.05, { vol: 0.1 * v, type: 'lowpass', freq: 900 });
@@ -913,6 +972,13 @@ class Sound {
     this.ambience?.stop();
     this.ambience = null;
     if (kind !== 'none') this.startAmbience(kind, false);
+    this.setMusic();
+  }
+
+  /** The music follows the ambience: full (and quiet) while building, lower at night so the fight is heard; off when there's none. */
+  private setMusic(): void {
+    if (this.ambienceKind === 'none') this.music?.stop();
+    else this.music?.play(this.ambienceKind === 'night' ? 0.55 : 1);
   }
 
   private startAmbience(kind: 'build' | 'night', resumed: boolean): void {

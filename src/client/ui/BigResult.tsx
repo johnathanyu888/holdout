@@ -5,18 +5,17 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { parSize } from '@shared/run';
 import { session } from '../core/session';
+import { nextNightAt } from '@shared/demo/days';
 import { sfx } from '../core/audio';
 import { type Fx, countUp, fxOn, midOf, pop, shake, wait } from './fx';
 
 /** Fewer players than this tonight, and a percentile isn't fair yet: par instead. */
-const FEW = 20;
 
 function Letters(p: { text: string; cls: string }) {
   return (
     <span class={`big-word ${p.cls}`} aria-label={p.text}>
-      {[...p.text].map((ch, i) => (ch === ' ' ? <i key={i} class="gap" /> : <b key={i} aria-hidden="true">{ch}</b>))}
+      {[...p.text].map((ch, i) => (ch === ' ' ? <i key={i} class="gap" /> : <b key={i} aria-hidden="true" data-t={ch} style={{ '--i': i }}>{ch}</b>))}
     </span>
   );
 }
@@ -63,12 +62,32 @@ function useShow(show: (host: HTMLElement, f: Fx, alive: () => boolean) => Promi
   return ref;
 }
 
-export function HeldOut(p: { stars: ComponentChildren; size: number; night: number; level: number; par?: number; instant?: boolean; ring?: boolean }) {
-  const [place, setPlace] = useState<{ top: boolean; n: number } | null>(p.par !== undefined ? { top: false, n: p.par - p.size } : null);
+/** Time to tomorrow's wave, ticking (h:mm:ss). */
+function NextWave() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.ceil((nextNightAt(now) - now) / 1000));
+  const two = (n: number) => String(n).padStart(2, '0');
+  return (
+    <p class="held-next" aria-label="Time to tomorrow's wave">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7 V12 L15.5 14" />
+      </svg>
+      <span>Tomorrow:</span>
+      <b>{Math.floor(left / 3600)}:{two(Math.floor(left / 60) % 60)}:{two(left % 60)}</b>
+    </p>
+  );
+}
+
+export function HeldOut(p: { stars: ComponentChildren; instant?: boolean; practice?: boolean }) {
   const [rank, setRank] = useState(0);
   // (where they came, when the board says)
   useEffect(() => {
-    if (p.par !== undefined) return;
+    if (p.practice) return;
     let on = true;
     // (once the raid's saved, so the board has it)
     void (async () => { while (on && session.savingRaid.value) await wait(150); })().then(() => on ? session.api.board() : null).then((b) => {
@@ -76,9 +95,7 @@ export function HeldOut(p: { stars: ComponentChildren; size: number; night: numb
       const mine = b.ok ? b.mine.tonight : null;
       // (-1: a win that isn't on the board, as after seeing the winning build)
       setRank(b.ok ? (mine?.rank ?? -1) : 0);
-      if (mine && mine.of >= FEW) setPlace({ top: true, n: Math.max(1, Math.ceil((mine.rank / mine.of) * 100)) });
-      else setPlace({ top: false, n: parSize(p.night, p.level) - p.size });
-    }, () => on && setPlace({ top: false, n: parSize(p.night, p.level) - p.size }));
+    }, () => {});
     return () => void (on = false);
   }, []);
   const ref = useShow(async (host, f, alive) => {
@@ -119,38 +136,6 @@ export function HeldOut(p: { stars: ComponentChildren; size: number; night: numb
     host.classList.add('held-in');
     for (let k = 0; k < 4; k++) setTimeout(() => alive() && f.firework(host.clientWidth * (0.15 + Math.random() * 0.7), host.clientHeight * (0.12 + Math.random() * 0.3), [['#ffd34d', '#ff8a7a'], ['#7fe6f0', '#fff'], ['#c7a6ff', '#8fe89d'], ['#ffd34d', '#fff']][k] as string[]), k * 350);
   }, p.instant);
-  // the ring: it spins in, fills to their place, the number counts up, and it thumps
-  const medal = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = medal.current;
-    if (!el || !place) return;
-    let on = true;
-    void (async () => {
-      while (on && !el.closest('.held-in')) await wait(100);
-      if (!on) return;
-      const v = el.querySelector('b') as HTMLElement;
-      const fill = place.top ? 100 - place.n : Math.max(8, Math.min(100, 50 + place.n * 8));
-      const last = place.top ? `${place.n}%` : place.n === 0 ? '=' : `${Math.abs(place.n)}`;
-      if (p.instant || el.closest('.instant')) {
-        el.style.opacity = '1';
-        el.style.setProperty('--fill', `${fill}%`);
-        v.textContent = last;
-        return;
-      }
-      pop(el, [{ opacity: 0, transform: 'scale(.2) rotate(-90deg)' }, { opacity: 1, transform: 'none' }], { duration: 520 });
-      el.animate([{ '--fill': '0%' }, { '--fill': `${fill}%` }] as unknown as Keyframe[], { duration: 1200, fill: 'forwards', easing: 'cubic-bezier(.2,.8,.3,1)' });
-      if (place.top) await countUp(v, 100 - place.n, 1200, (x) => `${Math.max(place.n, Math.round(100 - x))}%`);
-      else if (place.n) await countUp(v, Math.abs(place.n), 1200);
-      v.textContent = last;
-      if (!on) return;
-      pop(el, [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 380 });
-      sfx.play('powerOn');
-      const host = el.closest<HTMLElement>('.bf');
-      if (host) shake(host, 8);
-    })();
-    return () => void (on = false);
-  }, [place]);
-  const top = place?.top;
   return (
     <div class="held" ref={ref}>
       <div class="big-rays" aria-hidden="true" />
@@ -159,17 +144,8 @@ export function HeldOut(p: { stars: ComponentChildren; size: number; night: numb
         <Letters text="OUT!" cls="green" />
       </h1>
       <div class="held-stars">{p.stars}</div>
-      {place && p.ring !== false && (
-        <div class="held-ring" ref={medal}>
-          <div>
-            {/* (too few players for a fair place: pieces against the 3-star mark) */}
-            <small>{top ? 'TOP' : place.n === 0 ? 'RIGHT ON' : 'PIECES'}</small>
-            <b>{top ? '100%' : '0'}</b>
-            <small>{top ? 'TONIGHT' : place.n > 0 ? 'TO SPARE' : place.n < 0 ? 'TOO MANY' : 'TARGET'}</small>
-          </div>
-        </div>
-      )}
-      {rank !== 0 && <p class={`held-first${rank === 1 ? '' : ' not-first'}`}>{rank > 0 ? `You're #${rank} tonight` : 'Not ranked tonight'}</p>}
+      {rank !== 0 && <p class={`held-first${rank > 0 ? '' : ' not-first'}`} data-t={rank > 0 ? `You're #${rank} tonight` : 'Not ranked tonight'}>{rank > 0 ? <>You're <b>#{rank}</b> tonight</> : 'Not ranked tonight'}</p>}
+      {!p.practice && <NextWave />}
     </div>
   );
 }

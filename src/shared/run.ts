@@ -132,7 +132,7 @@ function cleanPart(raw: unknown): PlacedPart | null {
   return { id, type: raw.type, ...t, rot: rot as Rot, ...(config ? { config } : {}) };
 }
 
-function cleanBuild(raw: unknown): Contraption | null {
+export function cleanBuild(raw: unknown): Contraption | null {
   if (!isObj(raw)) return null;
   const house = tile(raw.house);
   const parts = all(raw.parts, 200, cleanPart);
@@ -146,7 +146,7 @@ function cleanBuild(raw: unknown): Contraption | null {
   return { house, parts, wires, walls, nextId: parts.reduce((n, p) => Math.max(n, p.id + 1), 1) };
 }
 
-function cleanInput(raw: unknown): RunInput | null {
+export function cleanInput(raw: unknown): RunInput | null {
   if (!isObj(raw)) return null;
   const t = int(raw.t, 0, 20_000);
   if (t === null) return null;

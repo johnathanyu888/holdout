@@ -10,11 +10,44 @@ export type ApiMode = 'mock' | 'reddit';
 
 /** What the post is, beside tonight's game: last night's results, or its Build of the Day. */
 export interface PostInfo {
-  kind: 'report' | 'best' | 'boss';
+  kind: 'report' | 'best' | 'boss' | 'challenge';
   night: number;
   report?: NightReport;
+  /** An open challenge's post: what the card shows, and which one it opens. */
+  challenge?: ChallengePost;
   /** A boss post: who's coming, and what the town built for it. */
   boss?: { name: string; week: number; players: number; parts: number };
+}
+
+/** What an open challenge's post carries (small: it's the post's data). */
+export interface ChallengePost {
+  id: string;
+  by: string;
+  name: string;
+  place?: string;
+  zombies: { type: string; count: number }[];
+  /** How many ways in. */
+  ways: number;
+  /** The most of the kit, with counts. */
+  kit: { type: string; n: number }[];
+  /** How many have won it, when it was posted. */
+  wins: number;
+}
+
+/** POST /api/challenge/:id/run: how a raid on it went. */
+export interface ChallengeRunResponse {
+  ok: boolean;
+  outcome?: 'won' | 'lost';
+  /** The player's own wave: cleared, but it doesn't count. */
+  own?: boolean;
+  /** Which win it is, with them being that one (null: it didn't count). */
+  n?: number | null;
+  /** How many have won it. */
+  wins?: number;
+  /** How many open challenges they've won now. */
+  won?: number;
+  /** This win earned the Challenger badge. */
+  badge?: true;
 }
 
 /** How a night went for everyone, by first tries. */

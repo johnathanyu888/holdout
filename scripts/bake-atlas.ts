@@ -242,6 +242,7 @@ function copyIcons(): void {
     ...svgsIn(join(ART, 'parts')),
     ...svgsIn(join(ART, 'materials')),
     ...svgsIn(join(ART, 'zombies')),
+    join(ART, 'ui/shield.svg'),
     join(ART, 'structures/home.svg'),
     join(ART, 'parts/walls/wall_wood_ew_a.svg'),
     join(ART, 'parts/walls/wall_stone_ew_a.svg'),

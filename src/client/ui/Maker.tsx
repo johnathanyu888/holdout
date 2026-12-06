@@ -234,7 +234,7 @@ function Meter(p: { h: number }) {
   );
 }
 
-function MapStep(p: { d: Design; pick: (i: number) => void }) {
+export function MapStep(p: { d: Design; pick: (i: number) => void }) {
   const list = useRef<HTMLDivElement>(null);
   // (more below, till they've scrolled to the end)
   const [more, setMore] = useState(true);
@@ -259,21 +259,25 @@ function MapStep(p: { d: Design; pick: (i: number) => void }) {
   );
 }
 
-/** While tomorrow's on the lawn: what a tap puts down, the traps, the meter, and Save. */
+/** While tomorrow's on the lawn: what a tap puts down, the traps, the meter, and Save. (An open challenge's lawn is the same, with its own kinds and a Next.) */
 export function MakerHud() {
   const d = useObs(session.making);
   const tool = useObs(session.makerTool);
+  const draft = useObs(session.draft);
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState(false);
   if (!d) return null;
-  const home = homeOf(session.night);
+  const home = session.homeNow();
   // (the bars slide away, then it's back to tonight)
   const leave = (name: string | null) => {
     if (out) return;
     setOut(true);
     window.setTimeout(() => session.actions.endMaking(name), 260);
   };
-  const ok = !!checkDesign(d, home);
+  // (a challenge: the kinds they chose, each needing a way in)
+  const kinds = draft ? DESIGN_KINDS.filter((k) => (draft.zombies[k] ?? 0) > 0) : DESIGN_KINDS;
+  const missing = draft ? kinds.find((k) => !d.gates.some((g) => g.type === k)) : undefined;
+  const ok = draft ? !missing : !!checkDesign(d, home);
   const machine = tool.startsWith('machine:') ? tool.slice(8) : (d.machine?.type ?? (DESIGN_MACHINES[0] as string));
   const choose = (t: string) => {
     // (the machine again: the next kind of machine)
@@ -282,6 +286,14 @@ export function MakerHud() {
     sfx.play('pick');
   };
   const save = async () => {
+    if (draft) {
+      if (missing) {
+        session.makerTool.set(`gate:${missing}`);
+        return toast(`A way in for ${label(missing)}`);
+      }
+      session.draft.set({ ...draft, design: { ...d, kinds: [...kinds] }, step: 'name' });
+      return leave(null);
+    }
     const checked = checkDesign(d, home);
     if (!checked || busy) return toast(d.gates.length ? 'Too hard to beat' : 'Add a way in');
     setBusy(true);
@@ -294,22 +306,22 @@ export function MakerHud() {
   return (
     <>
       <div class={`mk-top${out ? ' out' : ''}`}>
-        <button class="watch-x" aria-label="Leave" onClick={() => leave(null)}>
+        <button class="watch-x" aria-label="Leave" onClick={() => { if (draft) session.draft.set(null); leave(null); }}>
           <IconClose />
         </button>
         <div class="mk-name">
-          <small>TOMORROW</small>
+          <small>{draft ? 'CHALLENGE' : 'TOMORROW'}</small>
           <b>{d.name}</b>
         </div>
-        <Meter h={hardness(d)} />
+        {!draft && <Meter h={hardness(d)} />}
       </div>
       <div class={`mk-bottom${out ? ' out' : ''}`}>
         <p class="mk-hint">{tool.startsWith('gate:') ? 'Tap an edge tile' : 'Tap the lawn'}</p>
         <div class="mk-tools" role="toolbar" aria-label="Put down">
-          {DESIGN_KINDS.map((k) => {
+          {kinds.map((k) => {
             const n = d.gates.filter((g) => g.type === k).length;
             return (
-              <button key={k} class={tool === `gate:${k}` ? 'on' : ''} title={label(k)} aria-pressed={tool === `gate:${k}`} onClick={() => choose(`gate:${k}`)}>
+              <button key={k} class={`${tool === `gate:${k}` ? 'on' : ''}${draft && !n ? ' need' : ''}`} title={label(k)} aria-pressed={tool === `gate:${k}`} onClick={() => choose(`gate:${k}`)}>
                 <img src={icon(k)} alt={label(k)} />
                 {n > 0 && <small>{n}</small>}
               </button>
@@ -326,7 +338,7 @@ export function MakerHud() {
           </button>
         </div>
         <button class={`big-btn mk-save ${ok ? '' : 'off'}`} disabled={busy} onClick={() => void save()}>
-          {busy ? 'Saving...' : 'Save'}
+          {busy ? 'Saving...' : draft ? 'Next' : 'Save'}
         </button>
       </div>
     </>

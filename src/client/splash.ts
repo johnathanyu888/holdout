@@ -70,6 +70,9 @@ const countUp = (e: HTMLElement, to: number, fmt: (v: number) => string, delay: 
 const figure = (to: number, fmt: (v: number) => string, what: string, cls = '', delay = 350) => {
   const d = el('div', `fig ${cls}`);
   const b = el('b', '');
+  // (a long number gets smaller, so it never spills out of its box)
+  const len = fmt(to).length;
+  if (len > 5) b.style.fontSize = `${Math.max(14, Math.floor(140 / len))}px`;
   countUp(b, to, fmt, delay);
   d.append(b, el('span', '', what));
   return d;
@@ -140,16 +143,59 @@ function showBoss(p: PostInfo): void {
   watch.textContent = 'Watch the raid';
   watch.addEventListener('click', (event) => openGame(event, 'watch'));
 }
+/** Menu icons that differ from the lawn sprite (as in ui/icons.tsx). */
+const MENU_ICON: Record<string, string> = { piston: 'piston_icon', wrecking_ball: 'wrecking_ball_icon' };
+
+/** An open challenge's post: a poster of what's in it (it must stay light: no sim, no kit rules). */
+function showChallenge(p: PostInfo): void {
+  const c = p.challenge;
+  if (!c) return;
+  const box = document.getElementById('news') as HTMLElement;
+  box.hidden = false;
+  document.body.classList.add('has-news', 'has-challenge');
+  terrain.style.backgroundImage = `url(./assets/${c.place ?? 'meadow'}/map_1_1.webp)`;
+  const figs = el('div', 'figs');
+  const won = figure(c.wins, whole, 'won');
+  figs.append(figure(c.zombies.reduce((n, z) => n + z.count, 0), whole, 'zombies'), figure(c.ways, whole, 'ways in'), won);
+  // (the same figure, up to date: more may have won it since the post went up)
+  void fetch(`/api/challenge/${encodeURIComponent(c.id)}`).then((r) => r.json() as Promise<{ wins?: number }>).then((i) => {
+    const b = won.querySelector('b');
+    if (b && typeof i.wins === 'number' && i.wins !== c.wins) b.textContent = whole(i.wins);
+  }).catch(() => {});
+  const chips = (cls: string, items: { type: string; n: number }[]) => {
+    const row = el('div', `chal-row ${cls}`);
+    for (const it of items) {
+      const chip = el('span', 'chal-chip');
+      const img = document.createElement('img');
+      img.src = `./assets/icons/${MENU_ICON[it.type] ?? it.type}.svg`;
+      img.alt = cap(it.type.replace(/_/g, ' '));
+      chip.append(img, el('b', '', whole(it.n)));
+      row.append(chip);
+    }
+    return row;
+  };
+  const name = el('h2', 'chal-title', c.name);
+  box.append(el('p', 'news-eyebrow', 'Open challenge'), name, el('p', 'chal-by', `by u/${c.by}`), figs, chips('z', c.zombies.map((z) => ({ type: z.type, n: z.count }))), chips('k', c.kit));
+  wave.hidden = true;
+  roster.hidden = true;
+  play.textContent = 'Take it on';
+}
 try {
   const p = (context?.postData ?? null) as unknown as PostInfo | null;
-  if (p?.kind === 'boss') showBoss(p);
+  if (p?.kind === 'challenge') showChallenge(p);
+  else if (p?.kind === 'boss') showBoss(p);
   else if (p?.report) showNews(p);
 } catch {
   // no Devvit context, or not one of those posts
 }
 if (import.meta.env.DEV) {
-  const kind = new URLSearchParams(location.search).get('news') as PostInfo['kind'] | null;
-  if (kind) showNews({ kind, night: 2, report: { night: 2, name: 'Amber Rush', held: 312, overrun: 1204, killed: 21850, deadliest: { type: 'sprinter', n: 640 }, best: { runId: 'abc123', by: 'some_player_name', score: 1184, size: 31, seconds: 44.2 } } });
+  const q = new URLSearchParams(location.search);
+  const kind = q.get('news') as PostInfo['kind'] | null;
+  // (?news=challenge, with &big for a long name and big numbers)
+  if (kind === 'challenge') {
+    const big = q.has('big');
+    showChallenge({ kind, night: 2, challenge: { id: 'demo', by: big ? 'a_very_long_user_nm' : 'some_player', name: big ? 'Wwwwwwwwwwwwwwwwww' : 'Saw Storm 1000', place: q.get('place') ?? 'meadow', zombies: [{ type: 'shambler', count: big ? 1_000_000 : 880 }, { type: 'brute', count: big ? 100_000 : 100 }, { type: 'sprinter', count: big ? 12_345 : 20 }], ways: big ? 6 : 6, kit: [{ type: 'saw_blade', n: big ? 1000 : 12 }, { type: 'pressure_plate', n: 6 }, { type: 'crusher', n: 2 }, { type: 'tesla_coil', n: 4 }, { type: 'battery', n: 3 }, { type: 'latch', n: 1 }], wins: big ? 123_456 : 7 } });
+  } else if (kind) showNews({ kind, night: 2, report: { night: 2, name: 'Amber Rush', held: 312, overrun: 1204, killed: 21850, deadliest: { type: 'sprinter', n: 640 }, best: { runId: 'abc123', by: 'some_player_name', score: 1184, size: 31, seconds: 44.2 } } });
 }
 
 // (after the midnight posts have had their say: they hide the lawn)
@@ -176,7 +222,7 @@ try {
 // The report posts also say when the next boss comes.
 const DAY = 86_400_000; // (shared/boss.ts has the boss rules, but that file's too heavy for the light card)
 function showTimer(boss: Boss): void {
-  if (!boss.ok || !document.body.classList.contains('has-news') || document.body.classList.contains('has-boss')) return;
+  if (!boss.ok || !document.body.classList.contains('has-news') || document.body.classList.contains('has-boss') || document.body.classList.contains('has-challenge')) return;
   const left = (boss.raidNight - night) * DAY + (DAY - (Date.now() % DAY));
   const days = Math.floor(left / DAY);
   const hours = Math.floor((left % DAY) / 3_600_000);

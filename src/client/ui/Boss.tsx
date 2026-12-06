@@ -5,7 +5,7 @@ import type { RefObject } from 'preact';
 import { leaveCard, outro } from './outro';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { foundAt, unlockedParts } from '@shared/unlocks';
-import { BOSS_HOUSE, BOSS_PARTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossOffers, bossSpot, boostWords } from '@shared/boss';
+import { BOSS_HOUSE, BOSS_PARTS, WEEK_NIGHTS, bossLevelLimit, bossSeenKey, bossBoostable, bossHp, bossOffers, bossSpot, boostWords } from '@shared/boss';
 import { GRID } from '@shared/grid';
 import { nightStartsAt } from '@shared/demo/days';
 import { hasPartDef, partDef } from '@shared/sim';
@@ -130,7 +130,8 @@ export function BossAutoRaid() {
 export function bossWaits(): boolean {
   const b = session.boss.value;
   if (!b) return false;
-  if (b.raid && b.raid.mine > 0 && !b.raid.claimed) return true;
+  // (a raid they've watched has nothing left on this card to do: its prize is claimed when it ends)
+  if (b.raid && b.raid.mine > 0 && !b.raid.claimed && !hasWatchedBoss(b.raid.week)) return true;
   return !(b.night === b.raidNight) && !b.given && !!session.me.value?.won;
 }
 
@@ -501,6 +502,7 @@ export function BossBuild() {
           <div>
             <h1>{b.name}</h1>
             <span>{when}</span>
+            {come && <span class="boss-next">Next boss in {bossCountdown(nightStartsAt(b.raidNight + WEEK_NIGHTS), now)}</span>}
           </div>
           <button class="watch-x" aria-label="Close" onClick={close}>
             <IconClose />

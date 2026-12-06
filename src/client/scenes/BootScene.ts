@@ -95,6 +95,16 @@ export class BootScene extends Phaser.Scene {
           return;
         }
       }
+      // (an open challenge's post: its wave, with its maker's kit)
+      if (session.init?.post?.kind === 'challenge') {
+        const c = await session.api.challenge(session.init.post.challenge?.id ?? '').catch(() => null);
+        if (c) {
+          session.loadChallenge(c);
+          this.scene.restart();
+          return;
+        }
+        toast('That challenge is gone');
+      }
       const id = await session.api.openedTo(session.init).catch(() => null);
       const got = id ? await session.api.getRun(id) : null;
       if (got?.ok) {

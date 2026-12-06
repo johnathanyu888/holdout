@@ -2,6 +2,9 @@
 
 import { ALL_FOUND, MAX_LEVEL } from './unlocks';
 
+/** Open challenges won for the Challenger badge. */
+export const CHALLENGER_AT = 3;
+
 export interface Feats {
   /** Nights held in all, in a row now, and the most in a row. */
   wins: number;
@@ -18,6 +21,8 @@ export interface Feats {
   /** Nights they made that everyone played, and how many of the players beat them (0 to 1, on average). */
   made?: number;
   beatRate?: number;
+  /** Open challenges they've won (one each). */
+  challenges?: number;
   badgeOverrides?: Record<string, boolean>;
 }
 
@@ -39,6 +44,7 @@ export const BADGES: readonly Badge[] = [
   { id: 'parts', name: 'Every part', how: 'Find all the parts', icon: 'mortar', colour: '#5f6b76', got: (r) => r.partsFound === undefined ? r.level >= MAX_LEVEL : r.partsFound >= ALL_FOUND },
   { id: 'maker', name: 'Night maker', how: 'Make 5 nights everyone plays', icon: 'crusher', colour: '#b0843a', got: (r) => (r.made ?? 0) >= 5 },
   { id: 'fair', name: 'Fair fight', how: 'Make nights most players beat first try', icon: 'saw_blade', colour: '#4f86c6', got: (r) => (r.made ?? 0) >= 1 && (r.beatRate ?? 0) > 0.5 },
+  { id: 'challenger', name: 'Challenger', how: `Win ${CHALLENGER_AT} open challenges`, icon: 'shield', colour: '#2f9ea0', got: (r) => (r.challenges ?? 0) >= CHALLENGER_AT },
   { id: 'boss', name: 'Giant killer', how: 'Help bring down a boss', icon: 'colossus', colour: '#7a3f38', got: (r) => r.bosses.length >= 1 },
 ];
 

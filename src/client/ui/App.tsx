@@ -20,6 +20,7 @@ import { BuildMap } from './BuildMap';
 import { BestBuild, BestFrame } from './BestBuild';
 import { nightfall } from './nightfall';
 import { Maker, MakerHud } from './Maker';
+import { ChallengeFlow, ChallengeOpen, ChallengeResult } from './Challenge';
 import { Hold } from './Hold';
 import { HeldOut, Overrun } from './BigResult';
 import { houseRun } from '../core/houseRun';
@@ -28,12 +29,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { configurePart } from '@shared/build/rules';
 import { hasPartDef, partDef, powerMul, powerPreview, zombieDef } from '@shared/sim';
 
-import { useObs } from '../core/observable';
+import { Obs, useObs } from '../core/observable';
 import type { CoachStep } from '../core/coach';
 import { clearRock, readFlag, repairFixture, session, setFlag, toast } from '../core/session';
 import { FIXTURE_ID_BASE, fixtureAt, workingFixtures } from '@shared/build/fixtures';
 import { covers, obstacleYield } from '@shared/build/rocks';
-import { WAVE_MAX, WAVE_MAX_KIND, dayForNight, nextNightAt, nightDate, nightWith, variantOf } from '@shared/demo/days';
+import { WAVE_MAX, WAVE_MAX_KIND, dayForNight, nightDate, nightWith, variantOf } from '@shared/demo/days';
 import type { DayConfig } from '@shared/types/day';
 import { type Contraption, emptyContraption } from '@shared/types/build';
 import { HOUSE } from '@shared/demo/house';
@@ -82,6 +83,7 @@ export function App() {
   const sharing = useObs(session.sharing);
   const boardOpen = useObs(session.boardOpen);
   const making = useObs(session.making);
+  const challenge = useObs(session.challenge);
   const partsOpen = useObs(session.partsOpen);
   const bossOpen = useObs(session.bossOpen);
   const practice = useObs(session.practice);
@@ -166,7 +168,7 @@ export function App() {
       {phase === 'opening' && <MapIntro />}
       <AudioGate />
       <BossWarn />
-      {phase === 'briefing' && <Briefing />}
+      {phase === 'briefing' && (challenge ? <ChallengeOpen /> : <Briefing />)}
       {phase === 'build' && !placing && (!practice || ['place', 'lever', 'funnel'].includes(practice)) && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
       {phase === 'build' && !practice && <CoachSpotlight />}
@@ -185,9 +187,9 @@ export function App() {
       {phase === 'build' && !practice && <CardHint />}
       {(phase === 'build' || phase === 'raid') && <CoachFinger />}
       {phase === 'build' && !practice && <CoachSkip />}
-      {phase === 'build' && session.mode === 'demo' && !practice && <TimeWarning />}
+      {phase === 'build' && session.mode === 'demo' && !practice && !challenge && <TimeWarning />}
       {phase === 'raid' && !practice?.startsWith('score-') && <RaidBar />}
-      {phase === 'result' && <Result />}
+      {phase === 'result' && (challenge ? <ChallengeResult /> : <Result />)}
       {session.mode === 'sandbox' && (phase === 'build' || phase === 'raid') && <SandboxPanel />}
       {picking && <NightPicker />}
       {listing && <Watch />}
@@ -205,6 +207,8 @@ export function App() {
       <BestBuild />
       <BestFrame />
       <Maker />
+      <ChallengeFlow />
+      <Forfeit />
       <Crates />
       <Toast />
       <AdminPanel winningBuild={phase === 'build' && !practice && !placing ? <VeteranButton /> : null} />
@@ -217,15 +221,15 @@ function slotKind(id: string, hasHouse: boolean): { tag: string; cls: string; te
   if (id === 'select') return { tag: 'Select', cls: 'k-neutral', text: 'tap to pick, drag to move' };
   if (id === 'erase') return { tag: 'Remove', cls: 'k-neutral', text: 'tap or drag over things' };
   if (id === 'house') return { tag: 'Home', cls: 'k-home', text: hasHouse ? 'drag it to move' : 'place it first' };
-  if (id === 'wire') return { tag: 'Connect', cls: 'k-connect', text: session.simple ? 'carries power' : 'carries power, −1 strength a tile' };
-  if (id.startsWith('wall:')) return { tag: 'Defense', cls: 'k-defense', text: 'blocks zombies, they path round' };
+  if (id === 'wire') return { tag: 'Connect', cls: 'k-connect', text: session.simple ? 'carries power' : 'carries power, −1 a tile' };
+  if (id.startsWith('wall:')) return { tag: 'Defense', cls: 'k-defense', text: 'blocks zombies, they go round' };
   const type = id.slice(5);
   if (!hasPartDef(type)) return null;
   const d = partDef(type);
-  if (type === 'battery') return { tag: 'Power', cls: 'k-power', text: 'stored power, switch it on in the raid' };
-  if (type === 'latch') return { tag: 'Power', cls: 'k-power', text: 'a lever: flip it on for power' };
-  if (d.kind === 'trigger') return { tag: 'Power', cls: 'k-power', text: 'a sensor, makes power when zombies trip it' };
-  if (d.kind === 'chip') return { tag: 'Logic', cls: 'k-logic', text: type === 'latch' ? 'a switch with memory' : 'shapes power on its way' };
+  if (type === 'battery') return { tag: 'Power', cls: 'k-power', text: 'one burst, switch on in the raid' };
+  if (type === 'latch') return { tag: 'Power', cls: 'k-power', text: 'flip it on for power' };
+  if (d.kind === 'trigger') return { tag: 'Power', cls: 'k-power', text: 'powers a trap when stepped on' };
+  if (d.kind === 'chip') return { tag: 'Logic', cls: 'k-logic', text: type === 'latch' ? 'a switch with memory' : 'shapes power' };
   if (type === 'piston') return { tag: 'Steer', cls: 'k-steer', text: 'pushes zombies, needs power' };
   return { tag: 'Attack', cls: 'k-attack', text: session.simple ? 'deals damage, needs power' : `deals damage, needs power ${d.needs}+` };
 }
@@ -321,6 +325,25 @@ function StarMeter() {
   );
 }
 
+/** The forfeit button's own question, over everything (the top bar can't hold a card). */
+const forfeitAsk = new Obs<boolean>(false);
+function Forfeit() {
+  const on = useObs(forfeitAsk);
+  if (!on) return null;
+  return (
+    <div class="modal-wrap mk-wrap ch-forfeit" role="alertdialog" aria-label="Forfeit the challenge" onClick={(e) => e.target === e.currentTarget && outro(() => forfeitAsk.set(false))}>
+      <div class="card mk-card">
+        <b class="ch-fq">Forfeit?</b>
+        <p class="ch-fs">You give up this challenge</p>
+        <div class="mk-btns">
+          <button class="big-btn ghost" onClick={() => outro(() => forfeitAsk.set(false))}>Keep going</button>
+          <button class="big-btn mk-go ch-fgo" onClick={() => outro(() => { forfeitAsk.set(false); session.actions.home(); })}>Forfeit</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function TopBar() {
   const phase = useObs(session.phase);
   const left = useObs(session.clock.left);
@@ -335,7 +358,7 @@ function TopBar() {
   const building = phase === 'build';
 
   let clock: preact.ComponentChildren = null;
-  if (building && session.mode === 'demo' && !practiceOn)
+  if (building && session.mode === 'demo' && !practiceOn && !session.challenge.value)
     clock = (
       <div class="clock-group">
         <div class={`pill clock ${left <= 30 ? 'warn' : ''} ${warping ? 'warping' : ''}`} title="Build time left">
@@ -356,14 +379,14 @@ function TopBar() {
     <div class="topbar">
       <div class="chip night">
         <span class="chip-eyebrow">
-          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.calendarTonight ? 'Tonight' : `NIGHT ${session.night}`}
+          {session.mode === 'sandbox' ? 'SANDBOX' : practiceOn ? 'FIRST NIGHT' : session.challenge.value ? 'CHALLENGE' : session.watching.value?.id === 'boss' ? 'THE BOSS' : session.watching.value ? `WATCHING, NIGHT ${session.night}` : session.night === session.calendarTonight ? 'Tonight' : `NIGHT ${session.night}`}
         </span>
         <span class="chip-title">
-          {practiceOn ? 'Tutorial' : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
+          {practiceOn ? 'Tutorial' : session.challenge.value ? session.challenge.value.ch.design.name : session.watching.value?.id === 'boss' ? session.day.mutationName : session.watching.value ? who(session.watching.value.by) : session.day.mutationName}
         </span>
       </div>
       {clock}
-      {phase === 'briefing' && <StreakChip />}
+      {phase === 'briefing' && !session.challenge.value && <StreakChip />}
       <div class="btn-row">
         {building && (!placingNow || practiceOn) && (
           <>
@@ -385,9 +408,14 @@ function TopBar() {
         >
           <IconSound muted={muted} />
         </IconBtn>
-        {watchingNow && phase !== 'raid' && (
+        {watchingNow && !session.challenge.value && phase !== 'raid' && (
           <IconBtn title={homeLabel()} onClick={() => session.actions.home()}>
             <IconHome />
+          </IconBtn>
+        )}
+        {!!session.challenge.value && phase !== 'result' && (
+          <IconBtn title="Forfeit the challenge" onClick={() => { sfx.play('click'); forfeitAsk.set(true); }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21 V4 M6 5 H18 L15 9 L18 13 H6" /></svg>
           </IconBtn>
         )}
         <IconBtn title="Zoom out (-)" class="zoom-btn" onClick={() => session.actions.zoomBy(0.8)}>
@@ -892,7 +920,7 @@ function Tray() {
             Parts
           </button>
         )}
-        {session.mode === 'demo' && !guided && !session.isVeteran && <StarMeter />}
+        {session.mode === 'demo' && !guided && !session.isVeteran && !session.challenge.value && <StarMeter />}
         <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
@@ -1850,20 +1878,25 @@ function RockCard() {
           </span>
         </div>
         <div class="insp-sub">
-          Blocks zombies and building. Clear it for {obstacleYield(rock).n} {obstacleYield(rock).material}.
+          Blocks everything. Gives {obstacleYield(rock).n} {obstacleYield(rock).material}.
         </div>
-        <button
-          class="repair-btn"
-          disabled={!can}
-          onClick={() => {
-            const why = clearRock(rock.x, rock.y);
-            if (why) toast(why);
-          }}
-        >
-          <IconWrench />
-          {rock.type === 'tree' ? 'Cut down' : 'Clear'} (−{fmtClock(rock.clearSeconds)})
-        </button>
-        {!can && <div class="insp-note">Not enough build time left</div>}
+        {/* (a challenge is its maker's wave as it stands) */}
+        {session.challenge.value ? (
+          <div class="insp-note">Part of the wave</div>
+        ) : (
+          <button
+            class="repair-btn"
+            disabled={!can}
+            onClick={() => {
+              const why = clearRock(rock.x, rock.y);
+              if (why) toast(why);
+            }}
+          >
+            <IconWrench />
+            {rock.type === 'tree' ? 'Cut down' : 'Clear'} (−{fmtClock(rock.clearSeconds)})
+          </button>
+        )}
+        {!can && !session.challenge.value && <div class="insp-note">Not enough build time left</div>}
       </div>
     </div>
   );
@@ -1906,11 +1939,15 @@ function Inspector() {
             <span class="insp-power bad">Broken</span>
           </div>
           <div class="insp-sub">???</div>
-          <button class="repair-btn" disabled={!can || session.phase.value !== 'build'} onClick={() => repairFixture(fxIndex)}>
-            <IconWrench />
-            Repair (−{fmtClock(cost)})
-          </button>
-          {!can && <div class="insp-note">Not enough build time left</div>}
+          {session.challenge.value ? (
+            <div class="insp-note">Part of the wave</div>
+          ) : (
+            <button class="repair-btn" disabled={!can || session.phase.value !== 'build'} onClick={() => repairFixture(fxIndex)}>
+              <IconWrench />
+              Repair (−{fmtClock(cost)})
+            </button>
+          )}
+          {!can && !session.challenge.value && <div class="insp-note">Not enough build time left</div>}
         </div>
       </div>
     );
@@ -2131,7 +2168,7 @@ function BatteryControl(p: { id: number; charge: number; on: boolean; full: numb
 }
 
 const DELAY_STEPS = [5, 10, 20];
-const BLINK_INFO = 'Pulses steady power on and off.';
+const BLINK_INFO = 'Blinks power on and off.';
 
 /**
  * Pressing Fight early: the clock races down to zero like time skipping ahead,
@@ -2155,18 +2192,18 @@ function TimeWarp() {
 
 /** One line on what each part does (the inspector card). */
 const PART_INFO: Record<string, string> = {
-  pressure_plate: 'Zombies trigger trap power.',
-  battery: 'Switch on for a burst of power.',
-  delay: 'Delays power without weakening it.',
-  tesla_coil: 'Zaps zombies in a chain.',
-  mortar: 'Shells the biggest crowd.',
-  flame_vent: 'Burns zombies over walls.',
-  crusher: 'Crushes zombies beneath it.',
-  wrecking_ball: 'Swings to hit and knock back zombies.',
+  pressure_plate: 'Powers a trap when stepped on.',
+  battery: 'Switch on for one burst of power.',
+  delay: 'Passes power on, a beat later.',
+  tesla_coil: 'Zaps a chain of zombies.',
+  mortar: 'Shells crowds from afar. Uses stone.',
+  flame_vent: 'Burns zombies, even over walls.',
+  crusher: 'Crushes what it lands on. Needs a plate.',
+  wrecking_ball: 'Swings hard and knocks back.',
   saw_blade: 'Cuts zombies that cross it.',
   spike_floor: 'Stabs and slows zombies.',
   piston: 'Pushes and stuns zombies.',
-  latch: 'Switch on to power wires and nearby traps.',
+  latch: 'Flip it to power nearby traps.',
 };
 
 // ---- raid -----------------------------------------------------------------------
@@ -2371,9 +2408,9 @@ function Won({ r }: { r: RaidResult }) {
       </div>
       <div class="bf-top">
         {practice && r.size !== undefined ? (
-          <HeldOut stars={starRow(3)} size={r.size} night={0} level={0} par={PRACTICE_VETERAN_SIZE} ring={false} />
+          <HeldOut stars={starRow(3)} practice />
         ) : big && r.run && r.size !== undefined ? (
-          <HeldOut stars={starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))} size={r.size} night={r.run.night} level={r.run.level} instant={instant} ring={!r.veteran} />
+          <HeldOut stars={starRow(r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level))} instant={instant} />
         ) : (<>
         <div class="eyebrow">
           {practice ? 'FIRST NIGHT SURVIVED' : seen?.id === 'boss' ? 'RAID NIGHT' : `NIGHT ${session.night} ${seen ? 'WON' : 'SURVIVED'}`}
@@ -2595,15 +2632,9 @@ function WonActions(p: { r: RaidResult }) {
 /** The streak as a week of nights: the held ones burn, and the next is waiting. */
 function Week() {
   const me = useObs(session.me);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
   if (!me || me.streak < 1) return null;
   const lit = ((me.streak - 1) % 7) + 1;
   const first = me.streak - lit; // (nights before this week)
-  const mins = Math.max(0, Math.ceil((nextNightAt(now) - now) / 60_000));
   return (
     <div class={`week ${first + 7 >= 30 ? 'violet' : first >= 6 ? 'blue' : ''}`}>
       <div class="week-row" role="img" aria-label={`${me.streak} night streak`}>
@@ -2613,13 +2644,6 @@ function Week() {
           </i>
         ))}
       </div>
-      <b>
-        Come back in{' '}
-        <em>
-          {mins >= 60 ? `${Math.floor(mins / 60)}h ` : ''}
-          {mins % 60}m
-        </em>
-      </b>
     </div>
   );
 }
@@ -2680,11 +2704,19 @@ const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 
 
 /** Every part there is, on a blueprint: the ones not found yet are black shapes. */
 const ALL_PARTS = ['saw_blade', 'latch', ...CRATES.flat()];
+/** The parts page's tabs: what each part is for. */
+const PART_GROUPS: readonly (readonly [string, readonly string[]])[] = [
+  ['Attack', ['saw_blade', 'spike_floor', 'flame_vent', 'crusher', 'tesla_coil', 'mortar', 'wrecking_ball']],
+  ['Power', ['latch', 'pressure_plate', 'battery']],
+  ['Control', ['delay', 'piston']],
+];
 function Parts() {
   const me = useObs(session.me);
+  const [group, setGroup] = useState(0);
   // (a part found in a chest that's not been opened isn't given away)
   const locked = me?.parts ? new Set(PART_ORDER.filter(type => (me.parts?.[type] ?? 0) < 100)) : lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
   const [on, setOn] = useState(ALL_PARTS[0] as string);
+  const shown = PART_GROUPS[group]?.[1] ?? [];
   const close = () => outro(() => session.partsOpen.set(false));
   useEffect(() => {
     session.clock.hold(true);
@@ -2712,8 +2744,15 @@ function Parts() {
             <IconClose />
           </button>
         </div>
-        <div class="parts-grid" onScroll={(e) => e.currentTarget.parentElement?.classList.toggle('scrolled', e.currentTarget.scrollTop > 2)}>
-          {ALL_PARTS.map((t) => (
+        <div class="ch-tabs parts-tabs" role="tablist">
+          {PART_GROUPS.map(([label, list], i) => (
+            <button key={label} role="tab" aria-selected={group === i} class={group === i ? 'on' : ''} onClick={() => { setGroup(i); setOn(list[0] as string); sfx.play('pick', { vol: 0.5 }); }}>
+              {label} <b>{list.filter((t) => !locked.has(t)).length}/{list.length}</b>
+            </button>
+          ))}
+        </div>
+        <div class="parts-grid" key={group}>
+          {shown.map((t) => (
             <button key={t} class={`${locked.has(t) ? 'locked' : ''} ${on === t ? 'on' : ''}`} aria-pressed={on === t} onClick={() => setOn(t)}>
               <img src={icon(t)} alt="" />
               <span>{name(t)}</span>
@@ -2868,7 +2907,8 @@ function NextStar() {
   const n = r.stars ?? starsFor(r.run.night, 'won', r.size, r.run.level);
   if (n === 1 && starsFor(r.run.night, 'won', r.size, r.run.level) > 1) return <p class="bf-line">Hold without abilities for more stars.</p>;
   if (n === 3) return null;
-  return <p class="bf-line">{n === 2 ? `Under ${par} pieces for 3 stars` : `${twoStarSize(par)} pieces or fewer for 2 stars`}</p>;
+  // (the 2-star size isn't said any more: the rank and the clock are what matter here)
+  return n === 2 ? <p class="bf-line">{`Under ${par} pieces for 3 stars`}</p> : null;
 }
 
 

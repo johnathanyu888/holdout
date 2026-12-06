@@ -62,7 +62,8 @@ export function hardness(d: Design): number {
 }
 
 /** The design, if it's one that can be played (anything sent to the server goes through this). */
-export function checkDesign(raw: unknown, home: readonly [number, number]): Design | null {
+/** `fair` false: any hardness will do (an open challenge has no cap). */
+export function checkDesign(raw: unknown, home: readonly [number, number], fair = true): Design | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   const map = r.map;
@@ -103,7 +104,7 @@ export function checkDesign(raw: unknown, home: readonly [number, number]): Desi
     blocks: blocks.map((b) => ({ type: (b as unknown as { type: 'rock' | 'tree' }).type, x: b.x, y: b.y })),
     machine,
   };
-  return hardness(d) < FAIR ? d : null;
+  return !fair || hardness(d) < FAIR ? d : null;
 }
 
 /** How many of each kind come: the night's own total, shamblers taking what's left (with none, a smaller night). */

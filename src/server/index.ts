@@ -19,9 +19,11 @@ import { dayForNight, nightNumber, nightStartsAt, setVariant, variantOf } from '
 import { bossTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun, playRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
-import type { Board, Boss, BossGive, Profile, InitResponse, NightReport, PostInfo, MakeInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
+import type { Board, Boss, ChallengePost, ChallengeRunResponse, BossGive, Profile, InitResponse, NightReport, PostInfo, MakeInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
 import { boss, claimBoss, claimTestBoss, giveBoss, editBoss, markBossSeen, startBoss } from './boss';
 import { completeTutorial } from './nights';
+import { challengeRun, dropChallenge, getChallenge, makeChallenge, postOf, validId } from './challenges';
+import { challengeTitle } from '../shared/challenge';
 import { isTestingAdmin } from '../shared/admin';
 import { playerProgress, testAccount } from './admin';
 import { type Player, type Store, board, castVote, designsNow, markBestSeen, makeInfo, makeNight, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, playerReplays, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, userKey, voteInfo, watchList, winOf } from './nights';
@@ -319,6 +321,50 @@ api.post('/boss/claim', async (c) => {
   }
 });
 
+// Open challenges: a player's own wave, posted by the app; played by anyone, a win counted once each.
+api.post('/challenge', async (c) => {
+  const who = await player().catch(() => null);
+  if (!who) return c.json({ ok: false, reason: 'Log in to Reddit to post a challenge.' }, 401);
+  const body = (await c.req.json().catch(() => null)) as { challenge?: unknown } | null;
+  const now = Date.now();
+  try {
+    const made = await makeChallenge(db, who, body?.challenge, now, () => Math.random().toString(36).slice(2, 10).padEnd(8, '0'));
+    if (!made.ok) return c.json({ ok: false, reason: made.reason }, made.status);
+    try {
+      const post = await postChallenge(made.info.by, made.info.ch.design.name, postOf(made.info));
+      return c.json({ ok: true, id: made.info.id, url: `https://www.reddit.com${post.permalink}` });
+    } catch (error) {
+      console.error(`Posting a challenge failed: ${error}`);
+      await dropChallenge(db, who, made.info.id, now).catch(() => {});
+      return c.json({ ok: false, reason: "That didn't post. Try again in a moment." }, 500);
+    }
+  } catch (error) {
+    console.error(`Making a challenge failed: ${error}`);
+    return c.json({ ok: false, reason: "That didn't post. Try again in a moment." }, 500);
+  }
+});
+api.get('/challenge/:id', async (c) => {
+  try {
+    const info = validId(c.req.param('id')) ? await getChallenge(db, c.req.param('id')) : null;
+    return info ? c.json({ ok: true, ...info }) : c.json({ ok: false, reason: 'That challenge is gone.' }, 404);
+  } catch (error) {
+    console.error(`Loading a challenge failed: ${error}`);
+    return c.json({ ok: false, reason: "That didn't load. Try again in a moment." }, 500);
+  }
+});
+api.post('/challenge/:id/run', async (c) => {
+  const no = (status: 400 | 401 | 404 | 429 | 500) => c.json<ChallengeRunResponse>({ ok: false }, status);
+  try {
+    const who = await player().catch(() => null);
+    if (!who) return no(401);
+    const r = await challengeRun(db, who, c.req.param('id'), await c.req.json().catch(() => null));
+    return r === 'slow' ? no(429) : r ? c.json<ChallengeRunResponse>(r) : no(404);
+  } catch (error) {
+    console.error(`A challenge raid failed: ${error}`);
+    return no(500);
+  }
+});
+
 // A player, and all they've done.
 api.get('/profile', async (c) => {
   try {
@@ -415,6 +461,11 @@ const postBoss = (b: Boss) => {
   const parts = b.parts.reduce((n, t) => n + t.n, 0);
   const info: PostInfo = { kind: 'boss', night: b.raidNight, boss: { name: b.name, week: b.week, players: b.players, parts } };
   return approved(reddit.submitCustomPost({ title: bossTitle(b.name, parts), postData: asData(info), textFallback: { text: `${b.name} is here. ${b.players} players built for it: ${parts} parts.` } }));
+};
+
+const postChallenge = (by: string, name: string, challenge: ChallengePost) => {
+  const info: PostInfo = { kind: 'challenge', night: nightNumber(Date.now()), challenge };
+  return approved(reddit.submitCustomPost({ title: challengeTitle(by, name), postData: asData(info), textFallback: { text: `u/${by} challenges you: ${name}. ${challenge.zombies.reduce((n, z) => n + z.count, 0)} zombies.` } }));
 };
 
 /** Posts a night's results (the Build of the Day is on that post) and the boss thread, each once (unless it's a moderator trying it out). */

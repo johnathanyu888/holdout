@@ -169,6 +169,10 @@ async function madeFeats(db: Store, id: string, u: Record<string, string>, tonig
   return { made: nights.length, ...(rates.length ? { beatRate: rates.reduce((a, b) => a + b, 0) / rates.length } : {}) };
 }
 
+/** The open challenges a player has won (id to their number), and how many. */
+export const wonKey = (userId: string) => `chwon:${userId}`;
+export const challengesWon = async (db: Store, userId: string): Promise<number> => Object.keys(await db.hGetAll(wonKey(userId))).length;
+
 /** A player and all they've done, by name (null: nobody's played by it). */
 export async function profile(db: Store, name: string, now: number): Promise<Profile | null> {
   const id = await db.hGet('ids', name.toLowerCase().replace(/^u\//, ''));
@@ -195,6 +199,7 @@ export async function profile(db: Store, name: string, now: number): Promise<Pro
         .filter((f) => /^boss\d+$/.test(f))
         .map((f) => Number(f.slice(4))),
       ...(await madeFeats(db, id, u, night)),
+      challenges: await challengesWon(db, id),
     },
   };
 }

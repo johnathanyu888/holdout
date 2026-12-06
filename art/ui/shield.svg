@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Challenger badge: a heater shield, steel blue with a gold rim and a gold chevron. The count is drawn on it by the game. -->
+  <!-- 1. shadow -->
+  <g transform="translate(3 4)" fill="#000" opacity=".22"><path d="M48 9 L80 19 V46 C80 66 66 80 48 88 C30 80 16 66 16 46 V19 Z"/></g>
+  <!-- 2. gold rim (the silhouette) -->
+  <path d="M48 9 L80 19 V46 C80 66 66 80 48 88 C30 80 16 66 16 46 V19 Z" fill="#F2C14E" stroke="#25282C" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- 3. the face, inset -->
+  <path d="M48 17 L73 25 V46 C73 62 62 73 48 80 C34 73 23 62 23 46 V25 Z" fill="#4F86C6" stroke="#25282C" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- 4. one darker shade on the side away from the light -->
+  <path d="M48 17 L73 25 V46 C73 62 62 73 48 80 Z" fill="#3A6AA6"/>
+  <path d="M48 17 L73 25 V46 C73 62 62 73 48 80 C34 73 23 62 23 46 V25 Z" fill="none" stroke="#25282C" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- 5. chevron -->
+  <path d="M30 28 L48 36 L66 28" fill="none" stroke="#25282C" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M30 28 L48 36 L66 28" fill="none" stroke="#FFD34D" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 6. rivets and highlight -->
+  <g fill="#25282C"><circle cx="48" cy="13" r="2"/><circle cx="20" cy="24" r="2"/><circle cx="76" cy="24" r="2"/></g>
+  <path d="M29 36 L29 48 C29 53 31 57 35 61" fill="none" stroke="#9DC3EE" stroke-width="3" stroke-linecap="round"/>
+</svg>

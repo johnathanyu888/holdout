@@ -24,6 +24,7 @@ import { completeTutorial } from '../src/server/nights';
 import { playerProgress, testAccount } from '../src/server/admin';
 import { nightNumber as NIGHT_OF } from '../src/shared/demo/days';
 import { needsPractice } from '../src/client/core/practice';
+import { fakeDb } from './fakeDb';
 import { type Store, getRun, giveBack, profile, board, castVote, loadVariants, makeNight, maySee, nightEnding, mourned, nightReport, openCrates, recordRun, shareRun, standing, takeOnce, unshareRun, watchList, winOf } from '../src/server/nights';
 
 const DAY = 86_400_000;
@@ -107,43 +108,6 @@ it('lets only the admin update a selected player and reconciles their stars and 
 });
 
 /** Redis, in memory. */
-function fakeDb(): Store {
-  const s = new Map<string, string>();
-  const h = new Map<string, Map<string, string>>();
-  const z = new Map<string, Map<string, number>>();
-  const of = <T>(m: Map<string, Map<string, T>>, k: string) => m.get(k) ?? m.set(k, new Map()).get(k)!;
-  return {
-    get: async (k) => s.get(k),
-    set: async (k, v) => s.set(k, v),
-    del: async (...ks) => ks.forEach((k) => { s.delete(k); h.delete(k); z.delete(k); }),
-    incrBy: async (k, n) => (s.set(k, String(Number(s.get(k) ?? 0) + n)), Number(s.get(k))),
-    expire: async () => {},
-    hGet: async (k, f) => of(h, k).get(f),
-    hSet: async (k, fs) => (Object.entries(fs).forEach(([f, v]) => of(h, k).set(f, v)), 1),
-    hSetNX: async (k, f, v) => (of(h, k).has(f) ? 0 : (of(h, k).set(f, v), 1)),
-    hDel: async (k, fs) => (fs.forEach((f) => of(h, k).delete(f)), fs.length),
-    hGetAll: async (k) => Object.fromEntries(of(h, k)),
-    // (two pages, with a repeat, as a scan can)
-    hScan: async (k, cursor) => {
-      const all = [...of(h, k)].map(([field, value]) => ({ field, value }));
-      return cursor === 0 ? { cursor: 7, fieldValues: all.slice(0, 2) } : { cursor: 0, fieldValues: all.slice(1) };
-    },
-    zAdd: async (k, ...ms) => (ms.forEach((m) => of(z, k).set(m.member, m.score)), ms.length),
-    zRange: async (k, a, b, o) => {
-      const l = [...of(z, k)].map(([member, score]) => ({ member, score })).sort((p, q) => p.score - q.score || (p.member < q.member ? -1 : 1));
-      if (o?.reverse) l.reverse();
-      return l.slice(a, b + 1);
-    },
-    zScore: async (k, m) => of(z, k).get(m),
-    zRank: async (k, m) => {
-      const i = [...of(z, k)].sort((p, q) => p[1] - q[1]).findIndex(([x]) => x === m);
-      return i < 0 ? undefined : i;
-    },
-    zCard: async (k) => of(z, k).size,
-    zRem: async (k, ms) => (ms.forEach((m) => of(z, k).delete(m)), ms.length),
-  };
-}
-
 const PICKS: Run['picks'] = [2, 1, 1];
 const run = (night: number, build: Contraption, over: Partial<Run> = {}): Run => ({ v: 6, night, variant: 0, level: MAX_LEVEL, picks: PICKS, repaired: [], cleared: [], build, inputs: [], left: 100, ...over });
 const NIGHT = 2;

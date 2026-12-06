@@ -7,7 +7,8 @@ import { watchedBossKey } from '../ui/Boss';
 import { edgeDistance, edgeTiles, GRID, TILE, type Tile, key, pickTile, worldToTile, tileOrigin, tileToWorld } from '@shared/grid';
 import { homeFor } from '@shared/build/home';
 import { checkHouse, occupantAt, placeWires, rotatePart } from '@shared/build/rules';
-import { dayForNight, homeOf } from '@shared/demo/days';
+import { dayForNight } from '@shared/demo/days';
+import { homeFor as challengeHome } from '@shared/challenge';
 import { type Design, designedNight, tapDesign } from '@shared/design';
 import { INTRO_MS } from '../ui/MapIntro';
 import { nearMiss } from '@shared/near';
@@ -47,7 +48,7 @@ import { hotbarTools } from '../ui/slots';
 import { workingFixtures } from '@shared/build/fixtures';
 import { buildSize } from '@shared/build/generate';
 import type { SpawnEntry } from '@shared/sim';
-import { playerDay, starsForRun } from '@shared/run';
+import { type RunInput, playerDay, starsForRun } from '@shared/run';
 import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
@@ -188,7 +189,12 @@ export class WorldScene extends Phaser.Scene {
       }),
     );
     // A new selection gets a soft blip.
-    this.on(session.selected.subscribe((t) => t && sfx.play('select')));
+    // (a tree rustles and a rock thuds; anything else just blips)
+    this.on(session.selected.subscribe((t) => {
+      if (!t) return;
+      const o = (session.day.obstacles ?? []).find((b) => t.x >= b.x && t.x < b.x + (b.w ?? 1) && t.y >= b.y && t.y < b.y + (b.h ?? 1));
+      sfx.play(o ? (o.type === 'tree' ? 'leaves' : 'rockHit') : 'select', o ? { pitch: 0.92 + Math.random() * 0.16 } : undefined);
+    }));
     // The ambience follows the phase: wind while building, the night bed in the raid.
     this.on(
       session.phase.subscribe((ph) => {
@@ -386,7 +392,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   private beginNight(): void {
     if (session.making.value) {
       // making tomorrow: its lawn, the house where it'll stand, nothing on a clock
-      const [x, y] = homeOf(session.night);
+      const [x, y] = session.homeNow();
       session.store.load({ house: { x, y }, parts: [], wires: [], walls: [], nextId: 1 });
       this.intro();
       session.phase.set('build');
@@ -402,6 +408,11 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     } else if (session.watching.value?.id === 'boss') {
       this.cameras.main.fadeIn(900, 6, 10, 14);
       this.beginOpening();
+    } else if (session.challenge.value) {
+      // an open challenge: the house is down already; its name card comes up (see ui/Challenge.tsx), then building
+      this.putHouse();
+      this.intro();
+      session.phase.set('briefing');
     } else if (session.watching.value) {
       // someone's raid: straight into it
       this.intro();
@@ -744,6 +755,12 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
 
   // ---- phases -----------------------------------------------------------------
 
+  /** An open challenge's house, where its map has it. */
+  private putHouse(): void {
+    const [x, y] = challengeHome(session.challenge.value?.ch.design.map ?? 0);
+    session.store.load({ house: { x, y }, parts: [], wires: [], walls: [], nextId: 1 });
+  }
+
   /** Briefing -> Build. */
   private startBuild(): void {
     if (session.phase.value !== 'briefing') return; // (it's moved on meanwhile: another night)
@@ -753,7 +770,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     session.phase.set('build');
     // ease back out to the whole lawn (after a lost night the camera is still on the wreck)
     this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS);
-    if (session.mode === 'demo') session.clock.start();
+    // (a challenge has no build clock)
+    if (session.mode === 'demo' && !session.challenge.value) session.clock.start();
   }
 
   // ---- the first-night guide --------------------------------------------------------
@@ -993,7 +1011,10 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   private backToBuild(): void {
     this.endRaidVisuals();
     session.result.set(null);
-    if (session.mode === 'demo') {
+    session.challengeRun.set(null);
+    // (a challenge keeps what was built, to try again)
+    if (session.challenge.value) this.camera.fitSmooth(this.time.now, 700);
+    else if (session.mode === 'demo') {
       this.clearNight();
       session.clock.start();
     }
@@ -1089,7 +1110,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   private makerTap(t: Tile): void {
     const d = session.making.value;
     if (!d) return;
-    const r = tapDesign(d, homeOf(session.night), session.makerTool.value, t.x, t.y);
+    const r = tapDesign(d, session.homeNow(), session.makerTool.value, t.x, t.y);
     if (typeof r === 'string') return toast(r);
     if (!r) return;
     session.making.set(r);
@@ -1145,7 +1166,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   private endMaking(published: string | null): void {
     session.making.set(null);
     this.drawMakerGates(null);
-    session.madeNow.set(published);
+    // (a challenge's lawn has its own card to come back to)
+    if (!session.draft.value) session.madeNow.set(published);
     this.home();
   }
 
@@ -1223,7 +1245,10 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     session.clock.stop();
     // (the lawn comes back to the middle behind the card)
     this.camera.fitSmooth(this.time.now, 700);
-    session.phase.set(session.mode === 'sandbox' ? 'build' : 'briefing');
+    // (a challenge goes straight back to building, with its house down)
+    if (session.challenge.value) this.putHouse();
+    session.challengeRun.set(null);
+    session.phase.set(session.mode === 'sandbox' || session.challenge.value ? 'build' : 'briefing');
   }
 
   private clearNight(): void {
@@ -1706,8 +1731,9 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       showPaths: session.mode === 'sandbox' && session.showPaths.value,
       spawns: this.gateSpawns(),
       // (the tutorial shows every way in and its path all the time)
-      pathFor: session.practice.value || session.making.value ? { i: -1, k: 0 } : this.pathTap ? { i: this.pathTap.i, k: (this.time.now - this.pathTap.at) / PATH_SHOW_MS } : null,
-      placing: phase === 'build' && !!this.hover?.tile && /^(part|wall):/.test(session.tool.value),
+      // (an open challenge's maker says whether its paths show: all the time, or not at all)
+      pathFor: session.practice.value || session.making.value || session.challenge.value?.ch.paths ? { i: -1, k: 0 } : session.challenge.value ? null : this.pathTap ? { i: this.pathTap.i, k: (this.time.now - this.pathTap.at) / PATH_SHOW_MS } : null,
+      placing: session.challenge.value?.ch.paths === false ? false : phase === 'build' && !!this.hover?.tile && /^(part|wall):/.test(session.tool.value),
       housing: phase === 'build' && session.placingHouse.value,
       coachTile: session.coach.value?.step.tile ?? null,
       tutorial: !!session.practice.value,
@@ -2130,7 +2156,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     const lost = r.sim.outcome === 'lost';
     const kept = !lost ? this.victoryShot : null;
     this.victoryShot = null;
-    const near = lost ? nearMiss(r.sim) : null;
+    const near = lost && !session.challenge.value ? nearMiss(r.sim) : null;
     const nearest = session.nearest.get(session.night) ?? 0;
     if (near) session.nearest.set(session.night, Math.max(nearest, near.pct));
     const outcome = lost ? 'lost' : 'won';
@@ -2149,12 +2175,25 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       ...(run ? { run, size, veteran, stars: veteran ? 0 : starsForRun(run, { outcome, size }) } : {}),
     });
     this.tell('end');
+    this.tellChallenge(lost, r.inputs);
     if (!lost && session.mode === 'demo' && !session.watching.value) this.tagIdle();
     session.rookie = false;
     session.phase.set('result');
     session.danger.set(0);
     sfx.setAmbience('none');
     sfx.play(lost ? 'lose' : 'win');
+  }
+
+  /** An open challenge's raid is over: a win is told to the server, which plays it again and counts it. */
+  private tellChallenge(lost: boolean, inputs: RunInput[]): void {
+    const c = session.challenge.value;
+    if (!c) return;
+    session.challengeRun.set(null);
+    if (lost) return;
+    const on = session.loads;
+    void session.api.challengeRun(c.id, { build: structuredClone(session.store.current), inputs: structuredClone(inputs) as RunInput[] }).then((r) => {
+      if (session.loads === on) session.challengeRun.set(r ?? false);
+    });
   }
 
   /** After a win: every trap that never hit anything gets a little "idle" badge (it could go). */

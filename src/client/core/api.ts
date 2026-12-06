@@ -14,6 +14,8 @@ import type { ProgressEdit, ProgressResponse } from '@shared/types/api';
 import type { ApiMode, Boss, BossEdit, BossGive, BossRaid, BossTile, Profile, Board, BoardRow, InitResponse, MakeInfo, RunRequest, RunResponse, SavedRun, ShareResponse, Standing, VoteInfo, WatchItem, WatchList } from '@shared/types/api';
 import { type Design, checkDesign } from '@shared/design';
 import { homeOf } from '@shared/demo/days';
+import { CHALLENGER_AT, type Challenge, type ChallengeInfo, type ChallengeRun, checkChallenge, cleanChallengeRun, playChallenge } from '@shared/challenge';
+import type { ChallengeRunResponse } from '@shared/types/api';
 
 export type GotRun = { ok: true; saved: SavedRun } | { ok: false; reason: string };
 
@@ -53,6 +55,12 @@ export interface ApiClient {
   vote(choice: number): Promise<VoteInfo | null>;
   /** Tonight's leader makes tomorrow (null: it didn't take). */
   make(design: Design): Promise<MakeInfo | null>;
+  /** An open challenge (null: it's gone, or didn't load). */
+  challenge(id: string): Promise<ChallengeInfo | null>;
+  /** Posts the player's challenge as an open challenge. */
+  makeChallenge(ch: Challenge): Promise<{ ok: true; id: string; url: string } | { ok: false; reason: string }>;
+  /** A raid on a challenge, for the server to play again (null: it didn't go through). */
+  challengeRun(id: string, run: ChallengeRun): Promise<ChallengeRunResponse | null>;
   /** A link to a saved run (the phone's share sheet, or the clipboard). */
   sendLink(id: string, title: string): Promise<void>;
   /** Opens a page on Reddit. */
@@ -237,6 +245,28 @@ class RedditApi implements ApiClient {
     }
   }
 
+  async challenge(id: string): Promise<ChallengeInfo | null> {
+    try {
+      const res = await fetch('/api/challenge/' + encodeURIComponent(id));
+      return res.ok ? ((await res.json()) as ChallengeInfo) : null;
+    } catch { return null; }
+  }
+
+  async makeChallenge(ch: Challenge): Promise<{ ok: true; id: string; url: string } | { ok: false; reason: string }> {
+    try {
+      const res = await postJson('/api/challenge', { challenge: ch });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; id?: string; url?: string; reason?: string } | null;
+      return res.ok && body?.id ? { ok: true, id: body.id, url: body.url ?? '' } : { ok: false, reason: body?.reason ?? LOST };
+    } catch { return { ok: false, reason: LOST }; }
+  }
+
+  async challengeRun(id: string, run: ChallengeRun): Promise<ChallengeRunResponse | null> {
+    try {
+      const res = await postJson('/api/challenge/' + encodeURIComponent(id) + '/run', { run });
+      return res.ok ? ((await res.json()) as ChallengeRunResponse) : null;
+    } catch { return null; }
+  }
+
   async sendLink(id: string, title: string): Promise<void> {
     const { showShareSheet } = await import('@devvit/web/client');
     await showShareSheet({ data: id, title, text: title });
@@ -260,6 +290,18 @@ class RedditApi implements ApiClient {
 }
 
 /** Plays the server's part in this browser: stars, the streak, and the builds shared here. */
+/** A made-up challenge for the dev server (?challenge=demo). */
+const DEMO_CHALLENGE: ChallengeInfo = {
+  id: 'demo', by: 'some_player', wins: 7,
+  ch: {
+    design: { map: 0, place: 'meadow', name: 'Saw Storm 1000', kinds: ['shambler', 'brute'], gates: [{ x: 0, y: 5, type: 'shambler' }, { x: 15, y: 9, type: 'shambler' }, { x: 7, y: 0, type: 'brute' }], blocks: [], machine: null },
+    zombies: [{ type: 'shambler', count: 40 }, { type: 'brute', count: 4 }],
+    kit: { saw_blade: 12, pressure_plate: 6, battery: 2, latch: 1 },
+    materials: { wire: 60, wood: 12, stone: 6 },
+    paths: true,
+  },
+};
+
 /** The made-up players' scores on the mock's board. */
 const FAKE_SCORES = [1288, 1251, 1207, 1190, 1144, 1102, 1080, 1033, 990, 954];
 
@@ -389,7 +431,14 @@ class MockApi implements ApiClient {
   private saved: SavedRun[] = local.load<SavedRun[]>('saved-runs') ?? [];
 
   async init(): Promise<InitResponse> {
-    return { admin: import.meta.env.DEV, userName: 'mock-user', postId: null, me: { ...this.me, bestSeen: local.load('best-seen-night') === nightNumber(Date.now()), daysPlayed: (local.load<number[]>('days-played') ?? []).length, buildDays: (local.load<number[]>('days-played') ?? []).filter(day => day !== nightNumber(Date.now())).length }, post: null, variant: 0, vote: this.votes, win: this.win(), make: this.makeInfo(), designs: local.load('designs') ?? {} };
+    return { admin: import.meta.env.DEV, userName: 'mock-user', postId: null, me: { ...this.me, bestSeen: local.load('best-seen-night') === nightNumber(Date.now()), daysPlayed: (local.load<number[]>('days-played') ?? []).length, buildDays: (local.load<number[]>('days-played') ?? []).filter(day => day !== nightNumber(Date.now())).length }, post: this.openedChallenge(), variant: 0, vote: this.votes, win: this.win(), make: this.makeInfo(), designs: local.load('designs') ?? {} };
+  }
+
+  /** (?challenge=<id> opens that challenge, as its post does; ?challenge=demo is a made-up one) */
+  private openedChallenge(): InitResponse['post'] {
+    const id = new URLSearchParams(location.search).get('challenge');
+    if (!id) return null;
+    return { kind: 'challenge', night: nightNumber(Date.now()), challenge: { id, by: '', name: '', zombies: [], ways: 0, kit: [], wins: 0 } };
   }
 
   async run(r: RunRequest): Promise<RunResponse | null> {
@@ -566,7 +615,7 @@ class MockApi implements ApiClient {
         ok: true,
         name: 'mock-user',
         skin: skins[skins.length - 1] ?? '',
-        feats: { badgeOverrides: local.load<Record<string, boolean>>('badge-overrides') ?? {}, partsFound: this.me.got, wins: this.me.wins, streak: this.me.streak, best: Math.max(this.me.streak, local.load<number>('best-night-streak') ?? 0), stars: this.me.stars, furthest: this.me.won ? nightNumber(Date.now()) : 0, daysPlayed: (local.load<number[]>('days-played') ?? []).length, level: this.me.level, bosses: skins.map((s) => Number(s.slice(4))) },
+        feats: { badgeOverrides: local.load<Record<string, boolean>>('badge-overrides') ?? {}, partsFound: this.me.got, wins: this.me.wins, streak: this.me.streak, best: Math.max(this.me.streak, local.load<number>('best-night-streak') ?? 0), stars: this.me.stars, furthest: this.me.won ? nightNumber(Date.now()) : 0, daysPlayed: (local.load<number[]>('days-played') ?? []).length, level: this.me.level, bosses: skins.map((s) => Number(s.slice(4))), challenges: Object.keys(local.load('challenge-won') ?? {}).length },
       };
     const k = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
     return { ok: true, name, skin: k % 3 ? '' : 'boss1', feats: { wins: k % 9, streak: k % 5, best: (k % 5) + 2, stars: k % 19, furthest: 1 + (k % 2), level: k % 6, bosses: k % 3 ? [] : [1] } };
@@ -613,6 +662,36 @@ class MockApi implements ApiClient {
     const made = { by: 'mock-user', design: d };
     local.save('made', { night: info.night, made });
     return { ...info, mine: made };
+  }
+
+  /** (the dev server: challenges are kept in this browser, with a made-up crowd of winners, and your own wave counts only as the maker's own) */
+  private challenges(): Record<string, ChallengeInfo> { return { demo: DEMO_CHALLENGE, ...local.load<Record<string, ChallengeInfo>>('challenges') }; }
+  async challenge(id: string): Promise<ChallengeInfo | null> {
+    const c = this.challenges()[id];
+    return c ? { ...c, wins: this.base(id) + (local.load<Record<string, number>>('challenge-won')?.[id] ? 1 : 0) } : null;
+  }
+  private base(id: string): number { return 2 + ([...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 20); }
+  async makeChallenge(ch: Challenge): Promise<{ ok: true; id: string; url: string } | { ok: false; reason: string }> {
+    const c = checkChallenge(ch);
+    if (!c.ok) return { ok: false, reason: c.reason };
+    const id = `mock${Math.random().toString(36).slice(2, 8)}`;
+    local.save('challenges', { ...local.load<Record<string, ChallengeInfo>>('challenges'), [id]: { id, by: 'mock-user', ch: c.ch, wins: 0 } });
+    return { ok: true, id, url: `${location.origin}/?challenge=${id}` };
+  }
+  async challengeRun(id: string, run: ChallengeRun): Promise<ChallengeRunResponse | null> {
+    const info = this.challenges()[id];
+    const clean = info && cleanChallengeRun(run, info.ch);
+    if (!info || !clean) return null;
+    const r = playChallenge(info.ch, clean);
+    const wins = this.base(id);
+    if (r.outcome !== 'won') return { ok: true, outcome: 'lost', wins };
+    if (info.by === 'mock-user') return { ok: true, outcome: 'won', own: true, n: null, wins };
+    const mine = local.load<Record<string, number>>('challenge-won') ?? {};
+    const had = Object.keys(mine).length;
+    const n = mine[id] ?? wins + 1;
+    local.save('challenge-won', { ...mine, [id]: n });
+    const won = Object.keys({ ...mine, [id]: n }).length;
+    return { ok: true, outcome: 'won', own: false, n, wins: Math.max(wins + 1, n), won, ...(had < CHALLENGER_AT && won >= CHALLENGER_AT ? { badge: true as const } : {}) };
   }
 
   async sendLink(id: string): Promise<void> {
