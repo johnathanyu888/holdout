@@ -10,7 +10,6 @@
 //
 // Purely cosmetic: client-side randomness is fine here (none of it touches the sim).
 
-import { isLite } from '../core/lite';
 import type Phaser from 'phaser';
 import { LAWN_END, LAWN_ORIGIN } from '@shared/grid';
 import { DEPTH } from './layers';
@@ -88,7 +87,7 @@ export class AmbientLayer {
     this.air = AIRS[place] ?? MEADOW;
     this.makeTextures();
     this.g = scene.add.graphics().setDepth(DEPTH.canopy + 3);
-    this.calm = (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isLite();
+    this.calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const n = this.calm ? Math.round(this.air.count / 3) : this.air.count;
     for (let i = 0; i < n; i++) {
       const leaf = this.spawn(scene.add.image(0, 0, LEAF_KEYS[i % LEAF_KEYS.length] as string));

@@ -11944,12 +11944,5 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 
 .tutorial-shade i { position: absolute; background: rgba(12, 17, 22, 0.58); }
 
-/* the clear patch: its edge is a 16px soft frame picture (feather.ts) stretched to fit, the shade's panels lie beyond it */
-.tutorial-shade .hole { position: absolute; box-sizing: content-box; background: none; border: 16px solid transparent; border-image: var(--feather) 16 / 16px stretch; }
-
-/* ---- lite mode (core/lite.ts): a weak device keeps the game and drops the decoration ---- */
-.lite *, .lite *::before, .lite *::after { filter: none !important; animation-iteration-count: 1 !important; }
-.lite .big-rays, .lite .bb-rays, .lite .bf-confetti { display: none !important; }
-/* (the loading bar still moves) */
-.lite .load-veil i::before, .lite #boot-splash i::before { animation-iteration-count: infinite !important; }
-.lite .danger { animation: none !important; }
+/* the clear patch: its edge is a 30px frame picture, 16 soft and 14 of corner curve (feather.ts) stretched to fit, the shade's panels lie beyond it */
+.tutorial-shade .hole { position: absolute; box-sizing: content-box; background: none; border: 30px solid transparent; border-image: var(--feather) 30 / 30px stretch; }

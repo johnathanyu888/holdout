@@ -5,7 +5,7 @@ import { leaveCard, outro } from './outro';
 import { TutorialReward } from './TutorialReward';
 import { AdminPanel } from './AdminPanel';
 import { wearCrack } from '../render/wearCracks';
-import { FEATHER } from './feather';
+import { FEATHER, RADIUS } from './feather';
 import { PRACTICE_VETERAN_SIZE, practiceFunnelRun, practicePlacement, practiceWireRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
@@ -1718,7 +1718,7 @@ function TutorialFocus() {
       <i style={{ left: 0, top: `${hy + hh + F}px`, right: 0, bottom: 0 }} />
       <i style={{ left: 0, top: `${hy - F}px`, width: `${Math.max(0, hx - F)}px`, height: `${hh + 2 * F}px` }} />
       <i style={{ left: `${hx + hw + F}px`, top: `${hy - F}px`, right: 0, height: `${hh + 2 * F}px` }} />
-      <b class="hole" style={{ left: `${hx - F}px`, top: `${hy - F}px`, width: `${hw}px`, height: `${hh}px` }} />
+      <b class="hole" style={{ left: `${hx - F}px`, top: `${hy - F}px`, width: `${Math.max(0, hw - 2 * RADIUS)}px`, height: `${Math.max(0, hh - 2 * RADIUS)}px` }} />
     </div>
     {coach?.step.slot && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && pulse && <div class="tutorial-pulse" style={{ left: `${pulse.x}px`, top: `${pulse.y}px`, width: `${pulse.size}px`, height: `${pulse.size}px` }} aria-hidden="true"><i /><i /></div>}
