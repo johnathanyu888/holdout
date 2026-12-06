@@ -2,9 +2,9 @@
 // seconds, the canvas draws at a lower resolution (the art is flat, so it barely shows).
 // If that doesn't help (the slowness is elsewhere), it goes back and stops trying.
 
-import { getDprCap, setDprCap } from './viewport';
+import { getDprCap, getDrawDpr, setDprCap } from './viewport';
 
-const STEPS = [2, 1.5, 1.25, 1];
+const STEPS = [2, 1.5, 1.25, 1, 0.8, 0.65];
 /** Slower than this (ms a frame, about 50 a second) is slow. */
 const SLOW_MS = 20;
 const WINDOW = 100;
@@ -31,7 +31,7 @@ export class Quality {
     const kept = [...this.times].sort((a, b) => a - b).slice(0, WINDOW - 6);
     const mid = kept.reduce((a, b) => a + b, 0) / kept.length;
     this.times = [];
-    const now = Math.min(getDprCap(), Math.max(1, window.devicePixelRatio || 1));
+    const now = getDrawDpr();
     if (this.before !== null) {
       const helped = mid < this.before * 0.92;
       this.before = null;

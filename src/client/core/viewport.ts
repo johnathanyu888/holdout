@@ -10,6 +10,9 @@ export const MAX_DPR = 2;
 // (a phone starts a step lower: the flat art barely shows it, and the tutorial's the first thing it has to run)
 let dprCap = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1.5 : MAX_DPR;
 let reapply: () => void = () => {};
+let drawing = 1;
+/** The resolution the canvas draws at right now. */
+export const getDrawDpr = (): number => drawing;
 
 export function getDprCap(): number {
   return dprCap;
@@ -26,14 +29,17 @@ export interface ViewportSize {
   dpr: number;
 }
 
+/** The most pixels the canvas draws (about 1920x1250): a big monitor draws a little softer, not slower. */
+const MAX_PIXELS = 2_400_000;
+
 export function measure(container: HTMLElement): ViewportSize {
-  const dpr = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
-  return {
-    // (rounded up: a fraction of a pixel short leaves a line of the page showing down the edge)
-    w: Math.max(1, Math.ceil(container.getBoundingClientRect().width)),
-    h: Math.max(1, Math.ceil(container.getBoundingClientRect().height)),
-    dpr,
-  };
+  // (rounded up: a fraction of a pixel short leaves a line of the page showing down the edge)
+  const w = Math.max(1, Math.ceil(container.getBoundingClientRect().width));
+  const h = Math.max(1, Math.ceil(container.getBoundingClientRect().height));
+  const sharp = Math.min(dprCap, Math.max(1, window.devicePixelRatio || 1));
+  // (the flat art barely shows it; a phone-sized screen never gets near this)
+  const dpr = Math.max(0.5, Math.min(sharp, Math.sqrt(MAX_PIXELS / (w * h))));
+  return { w, h, dpr };
 }
 
 /** Sizes the game now and on every container resize / DPR change. */
@@ -44,6 +50,7 @@ export function trackViewport(game: Phaser.Game, container: HTMLElement): void {
     const sig = `${s.w}x${s.h}@${s.dpr}`;
     if (sig === last) return;
     last = sig;
+    drawing = s.dpr;
     game.scale.resize(Math.ceil(s.w * s.dpr), Math.ceil(s.h * s.dpr));
     game.scale.setZoom(1 / s.dpr);
     game.registry.set('viewport', s);

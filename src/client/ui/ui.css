@@ -11961,3 +11961,21 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 #ui .boss-warn.leaving { animation: boss-warn-out 280ms cubic-bezier(0.5, 0, 0.75, 0) forwards; }
 @keyframes boss-warn-in { from { opacity: 0; transform: translateX(-50%) translateY(-18px) scale(0.9); } }
 @keyframes boss-warn-out { to { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(0.94); } }
+
+/* ---- a big monitor (1440p and up): the end card grows with the window, as it does on a laptop ---- */
+@media (min-height: 861px) and (min-width: 560px) {
+  .big-word b { font-size: clamp(72px, 8.4vh, 130px); }
+  .big-word.red b { font-size: clamp(64px, 7.4vh, 115px); }
+  .held-stars .star-row svg { width: clamp(64px, 7.6vh, 100px); }
+  .held-ring { width: clamp(176px, 20vh, 280px); }
+  .held-ring b { font-size: clamp(40px, 5vh, 64px); }
+  .held-ring small { font-size: clamp(9.5px, 1.1vh, 14px); }
+  .held-first { font-size: clamp(17px, 2vh, 26px); }
+  .bf-top, .bf-bottom { width: min(clamp(460px, 52vh, 680px), 100%); }
+  .bf-line { font-size: clamp(13.5px, 1.6vh, 20px); }
+  .bf-stats b { font-size: clamp(23px, 2.6vh, 34px); }
+  .bf-stats span { font-size: clamp(12.5px, 1.4vh, 17px); }
+  #ui .bf .big-btn, #ui .bf-round { min-height: clamp(56px, 6.2vh, 80px); }
+  #ui .bf-round { width: clamp(56px, 6.2vh, 80px); height: clamp(56px, 6.2vh, 80px); }
+  #ui .replay-btn { font-size: clamp(14.5px, 1.7vh, 21px); }
+}

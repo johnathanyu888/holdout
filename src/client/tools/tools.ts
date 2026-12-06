@@ -8,11 +8,11 @@
 //   Tapping off the lawn puts any tool away (back to select).
 //   house        tap to place or move the house
 //   part:<type>  tap to place a part at the current rotation
-//   wire         tap one tile, or drag an L-shaped path (one undo step)
-//   wall:<mat>   tap, or drag a straight-ish line of walls (one undo step)
+//   wire         tap one tile, or drag a path along the finger (one undo step)
+//   wall:<mat>   tap, or drag walls along the finger, tile by tile (one undo step)
 //   erase        tap or drag over things to remove them (refunds)
 
-import { extendPath, lPath } from '@shared/build/path';
+import { extendPath } from '@shared/build/path';
 import {
   WALL_COST,
   checkHouse,
@@ -253,8 +253,6 @@ function pathTool(
   env: ToolEnv,
   id: string,
   opts: {
-    /** How the drag extends: wires follow the finger, walls snap to one L from the start. */
-    follow: boolean;
     commit(path: Tile[]): string | null;
     preview(path: Tile[], c: Contraption): GhostTile[];
     /** Nothing left to lay: a tap puts the tool away instead. */
@@ -293,7 +291,7 @@ function pathTool(
         path = [raw];
         return;
       }
-      path = opts.follow ? extendPath(path ?? [start], raw) : lPath(start, raw);
+      path = extendPath(path ?? [start], raw);
     },
     onDragEnd: () => {
       if (path?.length) report(env, opts.commit(path));
@@ -315,7 +313,6 @@ function pathTool(
 
 function wireTool(env: ToolEnv): BuildTool {
   return pathTool(env, 'wire', {
-    follow: true,
     outOfStock: () => env.store.inventory.materials.wire <= 0,
     commit: (path) => {
       // the guide wants one square of wire: only that square is laid (anything else is refused)
@@ -360,7 +357,6 @@ function wallTool(env: ToolEnv, material: WallMaterial): BuildTool {
     return { c: cur, ok, reason };
   };
   return pathTool(env, `wall:${material}`, {
-    follow: false,
     outOfStock: () => env.store.inventory.materials[material] < WALL_COST,
     commit: (path) => {
       const { c, ok, reason } = placeAll(env.store.current, path);
@@ -404,7 +400,6 @@ function eraseTool(env: ToolEnv): BuildTool {
     return { c: cur, n, reason };
   };
   return pathTool(env, 'erase', {
-    follow: true,
     commit: (path) => {
       const { c, n, reason } = eraseAll(env.store.current, path);
       if (n) env.store.commit(c);
