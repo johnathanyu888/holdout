@@ -29,6 +29,11 @@ export class NightLight {
     this.blue = rect(0x2448a8);
   }
 
+  /** How dark it is now, 0 to 1. */
+  get level(): number {
+    return this.night;
+  }
+
   /** Eases toward how it should look now. */
   update(to: { night: number; warm: number }, dt: number): void {
     const f = 1 - Math.exp(-dt / 400);

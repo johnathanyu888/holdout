@@ -87,9 +87,13 @@ export class GhostLayer {
       }
       used++;
       const c = tileToWorld(t.x, t.y);
+      // it glides onto the tile it's over (and swells a touch on the way), instead of jumping
+      const was = s.visible;
+      const dist = was ? Math.hypot(c.x - s.x, c.y - s.y) : 0;
+      const at = was && dist < TILE * 4 ? { x: s.x + (c.x - s.x) * 0.45, y: s.y + (c.y - s.y) * 0.45 } : c;
       s.setTexture(t.tex, t.frame)
-        .setScale(scaleFor(t.frame))
-        .setPosition(c.x, c.y)
+        .setScale(scaleFor(t.frame) * (1 + 0.1 * Math.min(1, dist / TILE)))
+        .setPosition(at.x, at.y)
         .setAngle(t.angle)
         .setAlpha(0.72)
         .setTint(t.valid ? 0xffffff : BAD)

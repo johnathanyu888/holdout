@@ -289,9 +289,25 @@ function zombiePic(type: string): HTMLImageElement {
 }
 
 /** The whole of a day's lawn, with a build on it (redrawn as either changes). */
-export function LawnPic(p: { day: DayConfig; c: Contraption }) {
+/** The part of the lawn a build covers, with a margin, in the shape (w by h) of the picture it's drawn in. */
+function buildView(c: Contraption, aspect: number): { x: number; y: number; w: number; h: number } {
+  const pts = [...c.parts, ...c.walls, ...c.wires, ...(c.house ? [c.house] : [])];
+  if (!pts.length) return { x: LAWN_ORIGIN, y: LAWN_ORIGIN, w: LAWN_PX, h: LAWN_PX / aspect };
+  const x0 = Math.min(...pts.map((q) => q.x)) - 2;
+  const x1 = Math.max(...pts.map((q) => q.x)) + 3;
+  const y0 = Math.min(...pts.map((q) => q.y)) - 2;
+  const y1 = Math.max(...pts.map((q) => q.y)) + 5; // (the name sits over the bottom of the picture)
+  const w = Math.min(LAWN_PX, Math.max((x1 - x0) * TILE, (y1 - y0) * TILE * aspect, 8 * TILE));
+  const h = w / aspect;
+  const cx = LAWN_ORIGIN + ((x0 + x1) / 2) * TILE;
+  const cy = LAWN_ORIGIN + ((y0 + y1) / 2) * TILE;
+  const clamp = (v: number, size: number) => Math.min(Math.max(v - size / 2, LAWN_ORIGIN), Math.max(LAWN_ORIGIN, LAWN_ORIGIN + LAWN_PX - size));
+  return { x: clamp(cx, w), y: clamp(cy, h), w, h };
+}
+
+export function LawnPic(p: { day: DayConfig; c: Contraption; focus?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const sig = JSON.stringify([p.day.scene, p.day.obstacles, p.day.fixtures, p.c]);
+  const sig = JSON.stringify([p.day.scene, p.day.obstacles, p.day.fixtures, p.c, p.focus]);
   useEffect(() => {
     const el = ref.current;
     const g = el?.getContext('2d');
@@ -302,7 +318,8 @@ export function LawnPic(p: { day: DayConfig; c: Contraption }) {
       el.width = Math.round(el.clientWidth * k);
       el.height = Math.round(el.clientHeight * k);
       const mine = ++n;
-      void drawLawn(g, p.day, p.c, { x: LAWN_ORIGIN, y: LAWN_ORIGIN, w: LAWN_PX, h: LAWN_PX }, () => mine === n);
+      const view = p.focus ? buildView(p.c, el.clientWidth / el.clientHeight) : { x: LAWN_ORIGIN, y: LAWN_ORIGIN, w: LAWN_PX, h: LAWN_PX };
+      void drawLawn(g, p.day, p.c, view, () => mine === n);
     };
     paint();
     const ro = new ResizeObserver(paint);

@@ -26,6 +26,7 @@ import { VIEWPORT_EVENT, type ViewportSize } from '../core/viewport';
 import { DebugOverlay } from '../render/debugOverlay';
 import { EntityLayer } from '../render/entities';
 import { FxLayer } from '../render/fx';
+import { Juice } from '../render/juice';
 import { GhostLayer } from '../render/ghost';
 import { GuideLayer, footprint } from '../render/guides';
 import { HousingLayer } from '../render/housing';
@@ -92,6 +93,7 @@ export class WorldScene extends Phaser.Scene {
   private poweredBefore = new Set<number>();
   private ambient!: AmbientLayer;
   private light!: NightLight;
+  private juice!: Juice;
   private shells!: ShellLayer;
   private readonly quality = new Quality();
   /** The last sim step the raid bar was told about. */
@@ -168,6 +170,15 @@ export class WorldScene extends Phaser.Scene {
     this.entities.sync(store.current);
 
     this.camera = new CameraController(this.cameras.main, { w: vp.w, h: vp.h }, vp.dpr);
+    this.juice = new Juice(this, this.camera, this.entities, () => this.light.level, () => session.danger.value);
+    this.entities.onAdded = (ids) => session.phase.value === 'build' && this.juice.placed(ids);
+    this.entities.onLaid = (kind, sprites) => session.phase.value === 'build' && this.juice.laid(kind, sprites);
+    this.juice.zombies = this.zombies;
+    this.entities.onGone = (items) => session.phase.value === 'build' && this.juice.removed(items);
+    this.juice.late = () => {
+      const l = session.clock.left.value;
+      return session.phase.value === 'build' && session.mode === 'demo' && !session.practice.value && !session.challenge.value && l > 0 && l <= 10 ? (11 - l) / 10 : 0;
+    };
     this.router = new InputRouter(this.game.canvas, this.camera, { hover: (p) => (this.hover = p) });
     this.debug = new DebugOverlay(document.getElementById('app') ?? document.body);
 
@@ -192,6 +203,11 @@ export class WorldScene extends Phaser.Scene {
     // (a tree rustles and a rock thuds; anything else just blips)
     this.on(session.selected.subscribe((t) => {
       if (!t) return;
+      // (a part picked up lifts a little)
+      if (session.phase.value === 'build') {
+        const p = this.entities.placedParts.find((q) => q.x === t.x && q.y === t.y);
+        if (p) this.juice.lift(p.id);
+      }
       const o = (session.day.obstacles ?? []).find((b) => t.x >= b.x && t.x < b.x + (b.w ?? 1) && t.y >= b.y && t.y < b.y + (b.h ?? 1));
       sfx.play(o ? (o.type === 'tree' ? 'leaves' : 'rockHit') : 'select', o ? { pitch: 0.92 + Math.random() * 0.16 } : undefined);
     }));
@@ -200,8 +216,13 @@ export class WorldScene extends Phaser.Scene {
       session.phase.subscribe((ph) => {
         if (ph === 'raid') {
           sfx.setAmbience('night');
+          sfx.refreshMusic();
           sfx.play('raidStart');
-        } else if (ph === 'build' || ph === 'briefing' || ph === 'opening') sfx.setAmbience('build');
+        } else if (ph === 'build' || ph === 'briefing' || ph === 'opening') {
+          sfx.setAmbience('build');
+          sfx.refreshMusic();
+        } else if (ph === 'result') sfx.holdSong();
+        else sfx.endMusic();
       }),
     );
     // Repairing a map machine changes what's on the board too.
@@ -352,6 +373,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       this.cleanup.length = 0;
       this.router.destroy();
       this.debug.destroy();
+      this.juice.destroy();
       // (the same scene object runs again for another night)
       this.told = -1;
       this.raid = null;
@@ -940,6 +962,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       session.watching.value?.run.inputs,
     ];
     this.raid = new RaidRunner(...this.raidArgs);
+    this.juice.reset();
     this.fired.clear();
     this.tell('start');
     session.raidSim = this.raid.sim;
@@ -954,8 +977,18 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     if (zoom) {
       const h = tileToWorld(store.current.house!.x, store.current.house!.y);
       const fit = fittedView(this.camera.size);
-      this.camera.set({ cx: h.x, cy: h.y, zoom: fit.zoom * 2.3 });
-      this.camera.fitSmooth(this.time.now + 0, RAID_ZOOM_MS);
+      // the first ones to come: the camera starts over their way in, then swings to the house
+      const first = practice || (session.mode === 'sandbox' && wave === 0) ? [] : buildSchedule(raidDay.spawns).slice(0, 6);
+      if (first.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const g = first.map((e) => tileToWorld(Math.round(e.x), Math.round(e.y)));
+        const raid = this.raid;
+        this.camera.set({ cx: g.reduce((a, p) => a + p.x, 0) / g.length, cy: g.reduce((a, p) => a + p.y, 0) / g.length, zoom: fit.zoom * 1.5 });
+        this.camera.easeTo({ cx: h.x, cy: h.y, zoom: fit.zoom * 2.3 }, this.time.now, 1000, 'in-out');
+        this.time.delayedCall(1000, () => this.raid === raid && session.phase.value === 'raid' && this.camera.fitSmooth(this.time.now, RAID_ZOOM_MS));
+      } else {
+        this.camera.set({ cx: h.x, cy: h.y, zoom: fit.zoom * 2.3 });
+        this.camera.fitSmooth(this.time.now + 0, RAID_ZOOM_MS);
+      }
     }
     this.publishRaid();
   }
@@ -1648,9 +1681,16 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
 
     if (session.practice.value && !this.skippingRaid) this.tickPractice();
     if (this.raid) {
-      const events = this.raid.update(delta);
+      // (hit-stop and slow-mo only in a live night: never in practice, a replay or a skip)
+      const live = !this.why && !this.after && !this.skippingRaid;
+      // (the freeze and slow-mo bend the raid clock: only at normal speed, and not in the tutorial, which runs on it)
+      const normal = this.raid.speed === 1 && !session.practice.value;
+      const events = this.raid.update(live && normal ? delta * this.juice.scale(time) : delta);
       if (session.practice.value) this.practiceSpells(events);
-      if (events.length) this.fx.consume(events, time);
+      if (events.length) {
+        this.fx.consume(events, time);
+        this.juice.consume(events, this.raid.sim, time, live, normal);
+      }
       soundForEvents(events, this.raid.sim);
       if (!this.why && events.some((e) => e.type === 'wireBroken')) this.findCutOff();
       if (!this.why) for (const e of events) if (e.type === 'spawn') this.sight(e.zombieType);
@@ -1677,7 +1717,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       if (this.raid.done && phase === 'raid' && session.practice.value === 'watch') this.showResult();
       if (this.raid.done && phase === 'raid' && !session.practice.value) {
         if (this.raid.sim.outcome === 'lost' && this.raid.sim.stats.breachBy !== null) this.runBreach(time, delta);
-        else {
+        else if (time >= this.juice.holdUntil) {
           if (this.resultAt === null && this.raid.sim.outcome === 'won') {
             this.resultAt = time + VICTORY_SHOT_MS + VICTORY_ZOOM_MS + (session.watching.value ? 0 : VICTORY_PARTY_MS);
             // The end-card photo: the camera closes in on the build (just enough to hold
@@ -1714,6 +1754,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     if (phase === 'result') sfx.setNearby(0, 0, 0);
     else this.listenNearby();
     this.ambient.update(t);
+    this.juice.update(time, phase === 'raid' || phase === 'result' ? (this.after?.sim ?? this.raid?.sim ?? null) : null, phase === 'result' ? 'result' : phase);
     this.entities.update(t, this.after?.sim ?? this.raid?.sim ?? null, this.after ? Math.min(1, this.after.acc / 100) : this.raid && !this.raid.done ? this.raid.alpha : 1);
     if (this.raid && !this.raid.done) this.fx.storm(time);
     this.guides.draw({

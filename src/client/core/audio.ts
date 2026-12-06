@@ -7,6 +7,7 @@
 // Rapid repeats (a saw hitting every step) are throttled per sound.
 
 import { type Music, createMusic } from './music';
+import { createRaidSong } from './raidSong';
 
 type Wave = OscillatorType;
 
@@ -137,6 +138,9 @@ class Sound {
   private ambience: { stop(): void } | null = null;
   private ambienceKind: 'none' | 'build' | 'night' = 'none';
   private music: Music | null = null;
+  private raidSong: Music | null = null;
+  /** The night just ended: its song plays on until the result card is left (endMusic). */
+  private keepSong = false;
   muted = false;
   /** Sound can play now (a phone only allows it after a tap). */
   get ready(): boolean {
@@ -170,6 +174,7 @@ class Sound {
       this.ambBus.gain.value = 0.55;
       this.ambBus.connect(this.master);
       this.music = createMusic(this.ctx, this.master);
+      this.raidSong = createRaidSong(this.ctx, this.master);
       if (this.ambienceKind !== 'none') this.startAmbience(this.ambienceKind, true);
       this.setMusic();
     }
@@ -968,6 +973,7 @@ class Sound {
   /** A looping bed: soft wind while building; wind and a low drone at night. */
   setAmbience(kind: 'none' | 'build' | 'night'): void {
     if (kind === this.ambienceKind) return;
+    this.keepSong = kind === 'none' && (this.ambienceKind === 'night' || this.keepSong);
     this.ambienceKind = kind;
     this.ambience?.stop();
     this.ambience = null;
@@ -975,10 +981,38 @@ class Sound {
     this.setMusic();
   }
 
+  /** A result card is up (including one brought back after watching a raid): the raid song plays under it. */
+  holdSong(): void {
+    this.keepSong = true;
+    this.music?.stop();
+    this.raidSong?.play(1);
+  }
+
+  /** The result card's been left: the song ends. */
+  endMusic(): void {
+    this.keepSong = false;
+    this.raidSong?.stop();
+    if (this.ambienceKind === 'none') this.music?.stop();
+  }
+
+  /** Make sure the music matches the ambience (a screen coming back to the same ambience it left). */
+  refreshMusic(): void {
+    this.setMusic();
+  }
+
   /** The music follows the ambience: full (and quiet) while building, lower at night so the fight is heard; off when there's none. */
   private setMusic(): void {
-    if (this.ambienceKind === 'none') this.music?.stop();
-    else this.music?.play(this.ambienceKind === 'night' ? 0.55 : 1);
+    // building has the quiet castle theme; the raid (night) has Dragon Fire
+    if (this.ambienceKind === 'night') {
+      this.music?.stop();
+      this.raidSong?.play(1);
+    } else if (this.ambienceKind === 'none' && this.keepSong) {
+      // (the night's over: the song carries on under the result card)
+    } else {
+      this.raidSong?.stop();
+      if (this.ambienceKind === 'none') this.music?.stop();
+      else this.music?.play(1);
+    }
   }
 
   private startAmbience(kind: 'build' | 'night', resumed: boolean): void {

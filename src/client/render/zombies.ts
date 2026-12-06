@@ -124,6 +124,8 @@ export class ZombieLayer {
     const body = s.add.image(0, 0, TEX.parts, `${z.type}_body`);
     const k = SIZE[z.type] ?? 1;
     const root = s.add.container(0, 0, [armL, armR, body]).setScale(ZOMBIE_SCALE * k);
+    // it pops up as it appears
+    s.tweens.add({ targets: root, scaleX: { from: ZOMBIE_SCALE * k * 0.5, to: ZOMBIE_SCALE * k }, scaleY: { from: ZOMBIE_SCALE * k * 0.5, to: ZOMBIE_SCALE * k }, duration: 320, ease: 'Back.easeOut' });
     const shadow = s.add.image(0, 0, SHADOW_KEY).setAlpha(0.22).setScale(0.62 * k);
     const facing = Math.atan2(GRID / 2 - z.y, GRID / 2 - z.x); // start facing the lawn's centre
     const track = s.add.image(-HP_W / 2 - 1.5, -40 - 1.5, HP_TRACK_KEY).setOrigin(0, 0);

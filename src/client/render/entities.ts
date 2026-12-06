@@ -183,6 +183,16 @@ function fillStar(g: Phaser.GameObjects.Graphics, x: number, y: number, inner: n
   g.fillPoints(pts, true);
 }
 
+export interface Gone {
+  kind: 'part' | 'wall' | 'wire';
+  x: number;
+  y: number;
+  tex: string;
+  frame: string;
+  angle: number;
+  scale: number;
+}
+
 export class EntityLayer {
   private readonly parts = new Map<number, Phaser.GameObjects.Image>();
   private readonly wires = new Map<number, Phaser.GameObjects.Image>();
@@ -249,6 +259,45 @@ export class EntityLayer {
   }
 
   /** Sprite of a placed part (for effects). */
+  /** Told which parts were just put down (not the first load of a build). */
+  onAdded?: (ids: number[]) => void;
+  private synced = false;
+  /** Parts just picked up (when), for the lift. */
+  private readonly lifts = new Map<number, number>();
+  liftPart(id: number): void {
+    this.lifts.set(id, performance.now());
+  }
+  /** Told about walls, wires and the house just put down (after they're styled), few at a time. */
+  onLaid?: (kind: 'wall' | 'wire' | 'house', sprites: Phaser.GameObjects.Image[]) => void;
+  private fresh: { kind: 'wall' | 'wire' | 'house'; s: Phaser.GameObjects.Image }[] = [];
+  /** Told about parts, walls and wires just taken away (a copy of how each looked). */
+  onGone?: (items: Gone[]) => void;
+  private gone: Gone[] = [];
+  private goneOf(kind: Gone['kind'], s: Phaser.GameObjects.Image): void {
+    if (this.synced) this.gone.push({ kind, x: s.x, y: s.y, tex: s.texture.key, frame: s.frame.name, angle: s.angle, scale: s.scaleX });
+  }
+
+  /** Is this trap getting the power it needs right now (as drawn last frame)? */
+  isPowered(id: number): boolean {
+    return this.poweredIds.has(id);
+  }
+
+  /** A random live wire tile's centre in the world (for sparks), or null. */
+  livePoint(sim: SimState | null): { x: number; y: number } | null {
+    const c = sim ? sim.powerC : this.preview?.powerC;
+    const t = sim ? sim.powerT : this.preview?.powerT;
+    if (!c || this.wires.size === 0) return null;
+    const keys = [...this.wires.keys()];
+    for (let i = 0; i < 6; i++) {
+      const k = keys[Math.floor(Math.random() * keys.length)] as number;
+      if (Math.max(c[k] ?? 0, t?.[k] ?? 0) > 0) {
+        const s = this.wires.get(k) as Phaser.GameObjects.Image;
+        return { x: s.x, y: s.y };
+      }
+    }
+    return null;
+  }
+
   partSprite(id: number): Phaser.GameObjects.Image | undefined {
     return this.parts.get(id);
   }
@@ -274,7 +323,10 @@ export class EntityLayer {
     // House
     if (c.house) {
       const p = tileToWorld(c.house.x, c.house.y);
-      this.house ??= this.scene.add.image(0, 0, TEX.structures, 'home').setScale(PART_SCALE);
+      if (!this.house) {
+        this.house = this.scene.add.image(0, 0, TEX.structures, 'home').setScale(PART_SCALE);
+        if (this.synced) this.fresh.push({ kind: 'house', s: this.house });
+      }
       this.house.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y);
       this.houseGlow ??= this.scene.add.image(0, 0, glowTexture(this.scene)).setTint(0xe8281c);
       this.houseGlow.setPosition(p.x, p.y).setDepth(DEPTH.parts + p.y - 1);
@@ -287,6 +339,7 @@ export class EntityLayer {
 
     // Parts (keyed by id)
     const seen = new Set<number>();
+    const added: number[] = [];
     for (const part of this.allParts) {
       seen.add(part.id);
       const p = tileToWorld(part.x, part.y);
@@ -300,6 +353,7 @@ export class EntityLayer {
       if (!s) {
         s = this.scene.add.image(p.x, p.y, TEX.parts, frame).setScale(PART_SCALE).setData('type', part.type);
         this.parts.set(part.id, s);
+        added.push(part.id);
       }
       const rotatable = hasPartDef(part.type) && partDef(part.type).rotatable;
       // The frame is set once at creation: views may swap it (e.g. spikes up/down).
@@ -309,9 +363,12 @@ export class EntityLayer {
     }
     for (const [id, s] of this.parts)
       if (!seen.has(id)) {
+        this.goneOf('part', s);
         s.destroy();
         this.parts.delete(id);
       }
+    if (this.synced && added.length) this.onAdded?.(added);
+    this.synced = true;
 
     // Wires: connect to wires and parts.
     const wireSet = new Set(c.wires.map((w) => key(w.x, w.y)));
@@ -326,7 +383,7 @@ export class EntityLayer {
     this.wireJoins = 'all';
     this.snapped.clear();
     this.cut.clear();
-    this.syncTiles(this.wires, c.wires, (w, s) => {
+    this.syncTiles('wire', this.wires, c.wires, (w, s) => {
       const mask = maskOf(w.x, w.y, linked);
       this.wireMask.set(key(w.x, w.y), mask);
       const { frame, turns } = wireSprite(mask);
@@ -361,14 +418,23 @@ export class EntityLayer {
     this.wallJoins = 'all';
     const wallSet = new Set(c.walls.map((w) => key(w.x, w.y)));
     const walled = (x: number, y: number) => inGrid(x, y) && wallSet.has(key(x, y));
-    this.syncTiles(this.walls, c.walls, (w, s) => {
+    this.syncTiles('wall', this.walls, c.walls, (w, s) => {
       s.setFrame(wallSprite(w.material, maskOf(w.x, w.y, walled), w.x, w.y)).setDepth(
         DEPTH.walls + tileToWorld(w.x, w.y).y,
       );
     });
+    const gone = this.gone.splice(0);
+    if (gone.length && gone.length <= 40) this.onGone?.(gone);
+    // (a few at a time: loading a whole build isn't "putting it down")
+    const fresh = this.fresh.splice(0);
+    for (const kind of ['house', 'wall', 'wire'] as const) {
+      const of = fresh.filter((f) => f.kind === kind).map((f) => f.s);
+      if (of.length && of.length <= (kind === 'house' ? 1 : 80)) this.onLaid?.(kind, of);
+    }
   }
 
   private syncTiles<T extends { x: number; y: number }>(
+    kind: 'wall' | 'wire',
     map: Map<number, Phaser.GameObjects.Image>,
     items: readonly T[],
     style: (item: T, s: Phaser.GameObjects.Image) => void,
@@ -382,11 +448,13 @@ export class EntityLayer {
         const p = tileToWorld(it.x, it.y);
         s = this.scene.add.image(p.x, p.y, TEX.parts, '__DEFAULT').setScale(JOIN_SCALE);
         map.set(k, s);
+        if (this.synced) this.fresh.push({ kind, s });
       }
       style(it, s);
     }
     for (const [k, s] of map)
       if (!seen.has(k)) {
+        this.goneOf(kind, s);
         s.destroy();
         map.delete(k);
       }
@@ -689,8 +757,19 @@ export class EntityLayer {
       const powered = !def || def.kind !== 'action' || (!capped && Math.max(input.c, input.t) >= def.needs);
       if (powered && def?.kind === 'action') this.poweredIds.add(part.id);
       const view = partView(part.type);
+      // (a part just picked up lifts: its own view sets its size, then the lift swells that)
+      const lifted = this.lifts.get(part.id);
+      const lk = lifted === undefined ? 1 : (performance.now() - lifted) / 260;
+      if (lk >= 1) {
+        this.lifts.delete(part.id);
+        s.setScale(PART_SCALE);
+      } else if (lifted !== undefined) s.setScale(PART_SCALE);
       if (view.update) view.update(s, { time, powered, sim: sp, alpha, on: sp ? sp.active : blinkOn.has(part.id) });
       else s.setTint(powered || sp?.active ? 0xffffff : 0xb8b8b8);
+      if (lk < 1 && lifted !== undefined) {
+        const f = 1 + Math.sin(lk * Math.PI) * 0.18;
+        s.setScale(s.scaleX * f, s.scaleY * f);
+      }
       this.showWear(part.id, s, sp && def?.durability ? (sp.s.wear ?? 0) / def.durability : 0, time);
       // on a cut circuit: red with it
       if (cutParts.has(part.id) && !powered) s.setTint(RED);

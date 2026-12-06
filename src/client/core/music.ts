@@ -4,7 +4,7 @@
 const mtof = (m: number): number => 440 * 2 ** ((m - 69) / 12);
 
 /** How loud it is at level 1 (the sound effects sit well above it). */
-const BASE = 0.3;
+const BASE = 0.07;
 const BPM = 76;
 const STEP = 60 / BPM / 2;
 const STEPS = 64;

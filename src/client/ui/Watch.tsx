@@ -18,7 +18,7 @@ function ReplayRow(p: { night: number; variant?: number; by?: string; size: numb
   return <button class="player-replay" type="button" disabled={p.busy}
     aria-label={'Watch ' + (p.by ? (p.by === HOUSE ? 'the house' : 'u/' + p.by) + ' on ' : '') + nightDate(p.night)} onClick={p.onWatch}>
     {/* (the build itself, on its night's lawn, when there is one) */}
-    <div class={'replay-thumb' + (p.build ? ' built' : '')}>{p.build ? <LawnPic day={day} c={p.build} /> : <img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" />}</div>
+    <div class={'replay-thumb' + (p.build ? ' built' : '')}>{p.build ? <LawnPic day={day} c={p.build} focus /> : <img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" />}</div>
     <span><small>{nightDate(p.night)}</small><strong>{day.mutationName}</strong><small>{p.by ? (p.by === HOUSE ? 'The house' : 'u/' + p.by) + ' / ' : ''}{p.size} parts</small></span>
     <i><IconPlay /></i>
   </button>;
@@ -30,7 +30,7 @@ interface Row { key: string; night: number; variant?: number; by?: string; size:
 function Hero(p: Row & { busy: boolean }) {
   const day = dayForNight(p.night, p.variant);
   return <button class="watch-hero" type="button" disabled={p.busy} aria-label={'Watch ' + (p.by ? (p.by === HOUSE ? 'the house' : 'u/' + p.by) + ' on ' : '') + nightDate(p.night)} onClick={p.onWatch}>
-    <div class="wh-pic">{p.build ? <LawnPic day={day} c={p.build} /> : <img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" />}</div>
+    <div class="wh-pic">{p.build ? <LawnPic day={day} c={p.build} focus /> : <img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" />}</div>
     <span class="wh-info">
       <small>Recommended</small>
       <strong>{day.mutationName}</strong>

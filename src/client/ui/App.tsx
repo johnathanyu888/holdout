@@ -361,7 +361,7 @@ function TopBar() {
   if (building && session.mode === 'demo' && !practiceOn && !session.challenge.value)
     clock = (
       <div class="clock-group">
-        <div class={`pill clock ${left <= 30 ? 'warn' : ''} ${warping ? 'warping' : ''}`} title="Build time left">
+        <div class={`pill clock ${left <= 30 ? 'warn' : ''} ${left <= 10 && left > 0 ? 'late' : ''} ${warping ? 'warping' : ''}`} title="Build time left">
           <span class="pill-label">BUILD</span>
           {fmtClock(left)}
         </div>
@@ -964,8 +964,10 @@ function Tray() {
 
 /** The same Fight button is used in the main game and the guided first night. */
 function FightButton() {
+  const left = useObs(session.clock.left);
+  const hurry = session.mode === 'demo' && !session.practice.value && !session.challenge.value && left > 0 && left <= 10;
   return (
-    <button class="fight-saw" aria-label="Fight" onClick={() => session.actions.startRaid()}>
+    <button class={`fight-saw${hurry ? ' late' : ''}`} aria-label="Fight" onClick={() => session.actions.startRaid()}>
       <img class="fs-saw" src={icon('saw_blade')} alt="" />
       <span class="fs-text"><b>Fight!</b></span>
     </button>
