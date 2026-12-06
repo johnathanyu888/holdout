@@ -576,6 +576,12 @@ function createSession() {
     kitBonus,
     /** The first-night guide: its current step and (for a lawn tile) where it is on screen. */
     coach: new Obs<{ step: CoachStep; at: { x: number; y: number; size?: number } | null } | null>(null),
+    /** Where the guide's tile is on screen. It moves every frame while the camera eases, so it's apart from `coach`: only what follows it redraws. */
+    /** The tutorial is waiting for a tap, which is also what lets a phone play sound. */
+    audioGate: new Obs(false),
+    /** The loading card is coming up before a night is swapped (see WorldScene.cover). */
+    veil: new Obs(false),
+    coachAt: new Obs<{ x: number; y: number; size?: number } | null>(null),
     /** The opening's caption line, if one is showing. */
     caption: new Obs<string | null>(null),
     /** Fight was pressed early: the clock is racing to zero before the raid starts. */

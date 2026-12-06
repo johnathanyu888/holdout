@@ -130,7 +130,8 @@ export function App() {
   useEffect(() => {
     const splash = document.getElementById('boot-splash');
     if (!splash || phase === 'boot' || splash.dataset.exiting) return;
-    if (phase !== 'opening' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // (it leaves the same way whatever the game opens to: the map's opening, a build to watch, a raid)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       splash.remove();
       return;
     }
@@ -147,7 +148,7 @@ export function App() {
       { duration: 720, easing: 'cubic-bezier(.48,0,.30,1)', fill: 'forwards' });
     void veil.finished.then(() => splash.remove(), () => splash.remove());
   }, [phase]);
-  if (phase === 'boot') return null;
+  if (phase === 'boot') return <LoadVeil />;
   // (making tomorrow on the lawn: its own tools, nothing of tonight's)
   if (making)
     return (
@@ -160,7 +161,9 @@ export function App() {
     <>
       {(phase === 'opening' || phase === 'build' || phase === 'raid' || phase === 'result') && <NightFx />}
       {phase !== 'opening' && phase !== 'result' && <TopBar />}
+      <LoadVeil />
       {phase === 'opening' && <MapIntro />}
+      <AudioGate />
       {phase === 'briefing' && <Briefing />}
       {phase === 'build' && !placing && (!practice || ['place', 'lever', 'funnel'].includes(practice)) && <Tray />}
       {phase === 'build' && !practice && <HousePrompt />}
@@ -1169,6 +1172,53 @@ function NightPicker() {
   );
 }
 
+/** Between one night and the next the game reloads its place: a dark card with the logo fades over it, in and out, so it never just cuts. */
+function LoadVeil() {
+  const phase = useObs(session.phase);
+  // (the page's own first loading screen is up: it has its own way out)
+  const covering = useObs(session.veil);
+  const on = (phase === 'boot' || covering) && !document.getElementById('boot-splash');
+  const was = useRef(false);
+  const [, again] = useState(0);
+  const leaving = !on && was.current;
+  was.current = on;
+  useEffect(() => {
+    if (!leaving) return;
+    const t = window.setTimeout(() => again((n) => n + 1), 460);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  if (!on && !leaving) return null;
+  return (
+    <div class={`load-veil ${on ? 'in' : 'out'}`} role="status" aria-label="Loading" aria-hidden={!on}>
+      <img src="./holdout-logo.png" width="665" height="125" alt="" />
+      <i aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Before the tutorial: one tap, which is what lets a phone play sound (the tutorial itself is all drags). */
+function AudioGate() {
+  const on = useObs(session.audioGate);
+  const [leaving, setLeaving] = useState(false);
+  if (!on) return null;
+  const go = () => {
+    if (leaving) return;
+    sfx.unlock();
+    sfx.play('click');
+    setLeaving(true);
+    window.setTimeout(() => {
+      session.audioGate.set(false);
+      setLeaving(false);
+    }, 260);
+  };
+  return (
+    <button class={`audio-gate ${leaving ? 'leaving' : ''}`} onClick={go} aria-label="Tap to start">
+      <IconSound muted={false} />
+      <span>Tap to start</span>
+    </button>
+  );
+}
+
 /** The first of a kind tonight: its face, its name and what it does, centred a little below the top bar for a few seconds. */
 function Sighting() {
   const s = useObs(session.sighting);
@@ -1536,7 +1586,7 @@ function CoachSay(p: { x: number; y: number; text: string }) {
     if (session.practice.value && p.y - h - 46 < 62) {
       const coach = session.coach.value;
       const target = coach?.step.target ? document.querySelector(coach.step.target)?.getBoundingClientRect() : null;
-      const bottom = target?.bottom ?? p.y + (coach?.at?.size ?? 64) / 2;
+      const bottom = target?.bottom ?? p.y + (session.coachAt.value?.size ?? 64) / 2;
       const below = bottom + 16;
       shiftY = below - (p.y - h - 46);
       if (below + h > window.innerHeight - 10 && target) {
@@ -1548,13 +1598,13 @@ function CoachSay(p: { x: number; y: number; text: string }) {
     if (session.practice.value === 'funnel') {
       const run = practiceFunnelRun(session.store.current);
       if (run && run[0]?.x === run[run.length - 1]?.x) {
-        const gap = (session.coach.value?.at?.size ?? 64) / 2 + 16;
+        const gap = (session.coachAt.value?.size ?? 64) / 2 + 16;
         const side = p.x >= w + gap + margin ? -1 : 1;
         shiftX = side * (w / 2 + gap);
         shiftX = Math.max(margin + w / 2 - p.x, Math.min(window.innerWidth - margin - w / 2 - p.x, shiftX));
         shiftY = h / 2 + 46;
         // (no room beside the column: off the end it doesn't run to, so it never covers the tiles to drag over)
-        const size = session.coach.value?.at?.size ?? 64;
+        const size = session.coachAt.value?.size ?? 64;
         if (Math.abs(shiftX) < w / 2 + size / 2) {
           const up = (run[run.length - 1]?.y ?? 0) < (run[0]?.y ?? 0);
           shiftX = Math.max(margin + w / 2 - p.x, Math.min(window.innerWidth - margin - w / 2 - p.x, 0));
@@ -1616,6 +1666,7 @@ function coachTarget(step?: CoachStep): HTMLElement | null {
 
 function TutorialFocus() {
   const coach = useObs(session.coach);
+  const at = useObs(session.coachAt);
   const practice = useObs(session.practice);
   const tool = useObs(session.tool);
   const build = useObs(session.store.contraption);
@@ -1637,7 +1688,7 @@ function TutorialFocus() {
     const track = () => {
       const el = coachTarget(coach?.step);
       const r = el?.getBoundingClientRect();
-      const at = coach?.at;
+      const at = session.coachAt.value;
       const size = at?.size ?? 64;
       const run = practice === 'funnel' ? practiceFunnelRun(build) : null;
       const tile = coach?.step.tile;
@@ -1650,7 +1701,7 @@ function TutorialFocus() {
     return () => cancelAnimationFrame(raf);
   }, [coach, practice, build]);
   if (!rect) return null;
-  const pulse = coach?.at ? { x: coach.at.x, y: coach.at.y, size: coach.at.size ?? 64 } : null;
+  const pulse = at ? { x: at.x, y: at.y, size: at.size ?? 64 } : null;
   const placing = practice === 'place' || practice === 'lever' || practice === 'funnel' || practice === 'house';
   return <>
     <svg class="tutorial-shade" width="100%" height="100%" aria-hidden="true">
@@ -1673,6 +1724,7 @@ function TutorialFocus() {
 
 function CoachFinger() {
   const coach = useObs(session.coach);
+  const tileAt = useObs(session.coachAt);
   const [slotAt, setSlotAt] = useState<{ x: number; y: number } | null>(null);
   // follow the slot every frame (it can appear a moment later, when the item bar switches tab)
   useEffect(() => {
@@ -1725,7 +1777,7 @@ function CoachFinger() {
         {coach.step.text}
       </div>
     );
-  const at = coach.step.slot || coach.step.target ? slotAt : coach.at;
+  const at = coach.step.slot || coach.step.target ? slotAt : tileAt;
   if (!at) return null;
   return (
     <div class={`coach ${coach.step.slot || coach.step.target ? 'on-slot' : 'on-tile'}`} style={{ left: `${at.x}px`, top: `${at.y}px` }} aria-live="polite">

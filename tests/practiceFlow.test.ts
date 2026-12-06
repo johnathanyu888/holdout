@@ -39,6 +39,10 @@ it('introduces an empty tutorial, teaches wire, saws and lever power, pauses the
   expect(session.phase.value).toBe('opening');
   expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
   world.endOpening();
+  // (no sound yet, as on a phone before a tap: it waits for one)
+  expect(session.audioGate.value).toBe(true);
+  expect(session.phase.value).toBe('opening');
+  session.audioGate.set(false);
   expect(session.phase.value).toBe('build');
   expect(session.practice.value).toBe('place');
   expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });

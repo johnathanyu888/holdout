@@ -235,6 +235,7 @@ export class WorldScene extends Phaser.Scene {
       continuePracticeLesson: () => this.continuePracticeLesson(),
       testRestart: (tutorial) => {
         if (!session.canTest) return;
+if (this.cover(() => session.actions.testRestart(tutorial))) return;
         this.leave();
         this.scoreStarted = null;
         session.practiceScore.set(null);
@@ -454,7 +455,17 @@ export class WorldScene extends Phaser.Scene {
     this.openingTimers = [];
     session.caption.set(null);
     this.camera.fitSmooth(this.time.now, 700);
-    if (session.practice.value === 'intro') return this.beginPractice();
+    if (session.practice.value === 'intro') {
+      // (a phone plays no sound till it's been tapped, and the tutorial is all drags: one tap first)
+      if (sfx.ready) return this.beginPractice();
+      session.audioGate.set(true);
+      const off = session.audioGate.subscribe((on) => {
+        if (on) return;
+        off();
+        if (session.practice.value === 'intro') this.beginPractice();
+      });
+      return;
+    }
     if (session.watching.value?.id === 'boss') {
       session.phase.set('build');
       this.beginRaid();
@@ -601,8 +612,9 @@ export class WorldScene extends Phaser.Scene {
       at = { x: Math.round(p.x), y: Math.round(p.y), size: TILE * this.camera.current.zoom };
     }
     const cur = session.coach.value;
-    if (cur?.step.text !== text || cur?.step.slot !== slot || cur?.step.target !== target || cur?.step.tile?.x !== tile?.x || cur?.step.tile?.y !== tile?.y || cur?.at?.x !== at?.x || cur?.at?.y !== at?.y || cur?.at?.size !== at?.size)
+    if (cur?.step.text !== text || cur?.step.slot !== slot || cur?.step.target !== target || cur?.step.tile?.x !== tile?.x || cur?.step.tile?.y !== tile?.y)
       session.coach.set({ step: { id: 'practice', text, tile, target, slot }, at });
+    this.setCoachAt(at);
   }
 
   private beginPracticeScore(now: number): void {
@@ -774,11 +786,16 @@ export class WorldScene extends Phaser.Scene {
     const same =
       cur?.step.id === step?.id &&
       cur?.step.slot === step?.slot &&
-      cur?.at?.x === at?.x &&
-      cur?.at?.y === at?.y &&
       cur?.step.tile?.x === step?.tile?.x &&
       cur?.step.tile?.y === step?.tile?.y;
     if (!same) session.coach.set(step ? { step, at } : null);
+    this.setCoachAt(step ? at : null);
+  }
+
+  /** The guide's on-screen spot, on its own (it changes every frame while the camera moves). */
+  private setCoachAt(at: { x: number; y: number; size?: number } | null): void {
+    const was = session.coachAt.value;
+    if (was?.x !== at?.x || was?.y !== at?.y || was?.size !== at?.size || (!was) !== (!at)) session.coachAt.set(at);
   }
 
   /**
@@ -981,8 +998,30 @@ export class WorldScene extends Phaser.Scene {
     session.phase.set('build');
   }
 
+  private through = false;
+  /**
+   * Before the world is torn down and loaded again, the loading card fades in over it; `again` (the same call) runs once it's up,
+   * and the card stays through the load and fades out after. True: it's on its way, so the caller stops here.
+   */
+  private cover(again: () => void): boolean {
+    if (this.through || typeof document.getElementById !== 'function' || !document.getElementById('ui')) {
+      this.through = false;
+      return false;
+    }
+    if (session.veil.value) return true;
+    session.veil.set(true);
+    window.setTimeout(() => {
+      this.through = true;
+      again();
+      this.through = false;
+      session.veil.set(false);
+    }, 240);
+    return true;
+  }
+
   /** Another night: everything here goes, and the world starts again in its place (through the loader). */
   private playNight(n: number, next: DayConfig, trial: boolean, opening = false): void {
+    if (this.cover(() => this.playNight(n, next, trial, opening))) return;
     this.leave();
     session.loadNight(n, next, trial);
     session.openingPending = opening;
@@ -992,6 +1031,7 @@ export class WorldScene extends Phaser.Scene {
   /** Back to the player's own night, where they left it. */
   private home(): void {
     // (the boss's: what came of it, once they're back; the Watch card, if that's where they were)
+    if (this.cover(() => this.home())) return;
     const boss = session.watching.value?.id === 'boss' ? session.bossRaid : null;
     const list = session.watchReturn;
     session.watchReturn = false;
@@ -1011,6 +1051,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** The boss's raid, on the field everyone built. */
   private watchBoss(r: BossRaid): void {
+    if (this.cover(() => this.watchBoss(r))) return;
     local.save(watchedBossKey(r.week), true);
     this.leave();
     session.loadBoss(r);
@@ -1032,6 +1073,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Making tomorrow: its night, loaded like any other, to be laid out on the lawn. */
   private makeTomorrow(d: Design): void {
+    if (this.cover(() => this.makeTomorrow(d))) return;
     const night = session.make.value?.night ?? session.tonight + 1;
     this.leave();
     session.loadNight(night, this.madeDay(night, d), true);
@@ -1106,6 +1148,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Someone's raid, on its night. */
   private watch(s: SavedRun, back = false): void {
+    if (this.cover(() => this.watch(s, back))) return;
     this.leave();
     session.loadRun(s);
     session.watchBack = back;

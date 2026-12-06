@@ -10,6 +10,8 @@
     <style>
       html, body { margin: 0; background: #12161b; }
       #boot-splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 18px; background: #12161b; }
+      #boot-splash { animation: boot-in 260ms ease-out both; }
+      @keyframes boot-in { from { opacity: 0; } }
       #boot-splash img { display: block; width: min(70vw, 350px); height: auto; }
       #boot-splash i { display: block; overflow: hidden; width: min(190px, 65vw); height: 6px; border-radius: 6px; background: #33383f; }
       #boot-splash i::before { content: ''; display: block; width: 45%; height: 100%; border-radius: inherit; background: #f2b544; animation: boot-sweep 1.1s ease-in-out infinite alternate; }

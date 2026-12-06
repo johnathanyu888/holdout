@@ -131,6 +131,10 @@ class Sound {
   private ambience: { stop(): void } | null = null;
   private ambienceKind: 'none' | 'build' | 'night' = 'none';
   muted = false;
+  /** Sound can play now (a phone only allows it after a tap). */
+  get ready(): boolean {
+    return this.ctx?.state === 'running';
+  }
 
   constructor() {
     try {
