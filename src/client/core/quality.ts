@@ -2,6 +2,7 @@
 // seconds, the canvas draws at a lower resolution (the art is flat, so it barely shows).
 // If that doesn't help (the slowness is elsewhere), it goes back and stops trying.
 
+import { setLite } from './lite';
 import { getDprCap, setDprCap } from './viewport';
 
 const STEPS = [2, 1.5, 1.25, 1];
@@ -43,6 +44,8 @@ export class Quality {
       }
     }
     if (mid <= SLOW_MS) return;
+    // (slow: the page's decoration goes first, it costs the least to lose)
+    setLite(true, true);
     const next = STEPS.find((s) => s < now - 0.01);
     if (!next) {
       this.stopped = true;

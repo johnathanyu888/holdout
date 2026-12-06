@@ -457,6 +457,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     this.camera.fitSmooth(this.time.now, 700);
     if (session.practice.value === 'intro') {
       // (a phone plays no sound till it's been tapped, and the tutorial is all drags: one tap first)
+      // (the tap that answers the gate also skips the intro: that's not a second start)
+      if (session.audioGate.value) return;
       if (sfx.ready) return this.beginPractice();
       session.audioGate.set(true);
       const off = session.audioGate.subscribe((on) => {

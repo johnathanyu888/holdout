@@ -11925,7 +11925,7 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 /* ---- before the tutorial: one tap (it lets a phone play sound) ---- */
 #ui .audio-gate {
   position: absolute; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  border: 0; background: rgba(5, 8, 14, 0.78); color: #fff; font: 900 22px/1 var(--font); letter-spacing: 0.06em; cursor: pointer;
+  border: 0; background: rgba(5, 8, 14, 0.78); color: #fff; font: 900 22px/1 var(--font); letter-spacing: 0.06em; cursor: pointer; pointer-events: auto;
   animation: fade-in 320ms ease-out;
 }
 #ui .audio-gate svg { width: 56px; height: 56px; color: #fff; animation: audio-gate-pulse 1.4s ease-in-out infinite; }
@@ -11943,3 +11943,13 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 @media (prefers-reduced-motion: reduce) { .load-veil i::before { animation: none; } }
 
 .tutorial-shade i { position: absolute; background: rgba(12, 17, 22, 0.58); }
+
+/* the clear patch: its edge is a 16px soft frame picture (feather.ts) stretched to fit, the shade's panels lie beyond it */
+.tutorial-shade .hole { position: absolute; box-sizing: content-box; background: none; border: 16px solid transparent; border-image: var(--feather) 16 / 16px stretch; }
+
+/* ---- lite mode (core/lite.ts): a weak device keeps the game and drops the decoration ---- */
+.lite *, .lite *::before, .lite *::after { filter: none !important; animation-iteration-count: 1 !important; }
+.lite .big-rays, .lite .bb-rays, .lite .bf-confetti { display: none !important; }
+/* (the loading bar still moves) */
+.lite .load-veil i::before, .lite #boot-splash i::before { animation-iteration-count: infinite !important; }
+.lite .danger { animation: none !important; }

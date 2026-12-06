@@ -5,7 +5,8 @@ import { leaveCard, outro } from './outro';
 import { TutorialReward } from './TutorialReward';
 import { AdminPanel } from './AdminPanel';
 import { wearCrack } from '../render/wearCracks';
-import { PRACTICE_VETERAN_SIZE, practiceFunnelRun } from '../core/practice';
+import { FEATHER } from './feather';
+import { PRACTICE_VETERAN_SIZE, practiceFunnelRun, practicePlacement, practiceWireRun } from '../core/practice';
 import { MapIntro, PLACE_NAME } from './MapIntro';
 import { StreakLost } from './StreakLost';
 import { Watch } from './Watch';
@@ -1690,7 +1691,8 @@ function TutorialFocus() {
       const r = el?.getBoundingClientRect();
       const at = session.coachAt.value;
       const size = at?.size ?? 64;
-      const run = practice === 'funnel' ? practiceFunnelRun(build) : null;
+      // (a drag over several tiles: all of them are lit, not only the one it starts on)
+      const run = practice === 'funnel' ? practiceFunnelRun(build) : practice === 'place' && practicePlacement(build)?.tool === 'wire' ? practiceWireRun(build) : null;
       const tile = coach?.step.tile;
       const chain = run && at && tile ? run.map(t => ({ x: at.x + (t.x - tile.x) * size, y: at.y + (t.y - tile.y) * size })) : null;
       const next = chain?.length ? { x: Math.min(...chain.map(p => p.x)) - size / 2 - 6, y: Math.min(...chain.map(p => p.y)) - size / 2 - 6, w: Math.max(...chain.map(p => p.x)) - Math.min(...chain.map(p => p.x)) + size + 12, h: Math.max(...chain.map(p => p.y)) - Math.min(...chain.map(p => p.y)) + size + 12 } : r ? { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 } : at ? { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size } : null;
@@ -1703,17 +1705,20 @@ function TutorialFocus() {
   if (!rect) return null;
   const pulse = at ? { x: at.x, y: at.y, size: at.size ?? 64 } : null;
   const placing = practice === 'place' || practice === 'lever' || practice === 'funnel' || practice === 'house';
-  const hx = Math.max(0, rect.x - 12);
-  const hy = Math.max(0, rect.y - 12);
-  const hw = rect.w + 24 + Math.min(0, rect.x - 12);
-  const hh = rect.h + 24 + Math.min(0, rect.y - 12);
+  // (the clear patch is a rounded square round the target; for a drag over several tiles, round all of them)
+  const hx = rect.x - 3;
+  const hy = rect.y - 3;
+  const hw = rect.w + 6;
+  const hh = rect.h + 6;
+  const F = FEATHER;
   return <>
-    {/* (four plain dark panels round the highlight: an SVG mask and blur over the whole screen, redrawn as the camera moves, ran a phone at 30 fps) */}
+    {/* (the clear patch's soft, rounded edge is one small picture stretched round it (see feather.ts), and plain dark panels lie beyond it: no blur or mask, which ran a phone at 30 fps) */}
     <div class="tutorial-shade" aria-hidden="true">
-      <i style={{ left: 0, top: 0, right: 0, height: `${hy}px` }} />
-      <i style={{ left: 0, top: `${hy + hh}px`, right: 0, bottom: 0 }} />
-      <i style={{ left: 0, top: `${hy}px`, width: `${hx}px`, height: `${hh}px` }} />
-      <i style={{ left: `${hx + hw}px`, top: `${hy}px`, right: 0, height: `${hh}px` }} />
+      <i style={{ left: 0, top: 0, right: 0, height: `${Math.max(0, hy - F)}px` }} />
+      <i style={{ left: 0, top: `${hy + hh + F}px`, right: 0, bottom: 0 }} />
+      <i style={{ left: 0, top: `${hy - F}px`, width: `${Math.max(0, hx - F)}px`, height: `${hh + 2 * F}px` }} />
+      <i style={{ left: `${hx + hw + F}px`, top: `${hy - F}px`, right: 0, height: `${hh + 2 * F}px` }} />
+      <b class="hole" style={{ left: `${hx - F}px`, top: `${hy - F}px`, width: `${hw}px`, height: `${hh}px` }} />
     </div>
     {coach?.step.slot && <div class="tutorial-card-focus" style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }} aria-hidden="true" />}
     {placing && tool !== 'select' && pulse && <div class="tutorial-pulse" style={{ left: `${pulse.x}px`, top: `${pulse.y}px`, width: `${pulse.size}px`, height: `${pulse.size}px` }} aria-hidden="true"><i /><i /></div>}

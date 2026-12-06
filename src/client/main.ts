@@ -10,14 +10,18 @@ import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { BestViewScene } from './scenes/BestViewScene';
 import { App } from './ui/App';
+import { startLite } from './core/lite';
 import { installRays } from './ui/rays';
+import { installFeather } from './ui/feather';
 await Promise.all([import('./style.css'), import('./ui/ui.css')]);
 
 const container = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 if (!container || !uiRoot) throw new Error('#game / #ui container missing');
 
+startLite();
 installRays();
+installFeather();
 blockPageZoom();
 
 const vp = measure(container);
