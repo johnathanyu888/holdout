@@ -16,7 +16,7 @@ const { getRedditApiPlugins } = devvitPlugins as unknown as {
 import type { JsonObject, OnAppInstallRequest, TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
 import { dayForNight, nightNumber, nightStartsAt, setVariant, variantOf } from '../shared/demo/days';
-import { bestTitle, bossTitle, reportText, reportTitle } from '../shared/report';
+import { bossTitle, reportText, reportTitle } from '../shared/report';
 import { cleanRun, playRun } from '../shared/run';
 import { shareComment, shareOf } from '../shared/share';
 import type { Board, Boss, BossGive, Profile, InitResponse, NightReport, PostInfo, MakeInfo, RunResponse, SavedRun, ShareResponse, VoteInfo, WatchList } from '../shared/types/api';
@@ -410,8 +410,6 @@ api.post('/share', async (c) => {
 const asData = (p: PostInfo) => p as unknown as JsonObject;
 const postReport = (r: NightReport) =>
   approved(reddit.submitCustomPost({ title: reportTitle(r), postData: asData({ kind: 'report', night: r.night, report: r }), textFallback: { text: reportText(r) } }));
-const postBest = (r: NightReport) =>
-  approved(reddit.submitCustomPost({ title: bestTitle(r), postData: asData({ kind: 'best', night: r.night, report: r }), textFallback: { text: reportText(r) } }));
 
 const postBoss = (b: Boss) => {
   const parts = b.parts.reduce((n, t) => n + t.n, 0);
@@ -419,7 +417,7 @@ const postBoss = (b: Boss) => {
   return approved(reddit.submitCustomPost({ title: bossTitle(b.name, parts), postData: asData(info), textFallback: { text: `${b.name} is here. ${b.players} players built for it: ${parts} parts.` } }));
 };
 
-/** Posts a night's results and its Build of the Day, each once (unless it's a moderator trying it out). */
+/** Posts a night's results (the Build of the Day is on that post) and the boss thread, each once (unless it's a moderator trying it out). */
 async function postNight(night: number, trying = false): Promise<string[]> {
   const r = await nightReport(db, night, !trying);
   const made: string[] = [];
@@ -434,7 +432,6 @@ async function postNight(night: number, trying = false): Promise<string[]> {
   };
   // (nobody played, or nobody held: nothing to post)
   if (r.held + r.overrun > 0) await once(`${night}:report`, () => postReport(r));
-  if (r.best) await once(`${night}:best`, () => postBest(r));
   // (the boss's night is the one that's about to begin)
   if (!trying) {
     const b = await boss(db, null, nightStartsAt(night + 1) + 60_000).catch(() => null);

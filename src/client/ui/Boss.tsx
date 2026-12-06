@@ -558,9 +558,12 @@ export function BossBuild() {
                 </button>
               </>
             ) : come && b.raid ? (
-              <button class="big-btn" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
-                <IconPlay /> Watch the raid
-              </button>
+              // (already watched: nothing more to offer)
+              hasWatchedBoss(b.raid.week) ? null : (
+                <button class="big-btn" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
+                  <IconPlay /> Watch the raid
+                </button>
+              )
             ) : (
               <p class="boss-note">{b.given ? 'Part added.' : 'Win tonight to add a part.'}</p>
             )}
