@@ -115,61 +115,18 @@ it('introduces an empty tutorial, teaches wire, saws and lever power, pauses the
   world.beginRaid = () => { world.raid = new RaidRunner(session.day, session.store.current, { schedule: PRACTICE_SCHEDULE, protectHouse: true }); session.phase.set('raid'); };
   world.startRaid();
   world.tell('start');
-  expect(session.practice.value).toBe('raid');
-  let forest = false;
-  let lightningKills = 0;
-  let boostedHits = 0;
-  const advance = () => {
-    const events: SimEvent[] = world.raid.update(100);
-    if (world.raid.sim.zombies.some((z: { x: number }) => z.x < 0)) forest = true;
-    lightningKills += events.filter(e => e.type === 'death' && e.partId === 0).length;
-    const saw = world.raid.sim.parts.find((p: { x: number; y: number }) => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y);
-    if (saw?.s.over > 0) boostedHits += events.filter(e => e.type === 'hit' && e.partId === saw.id).length;
-    world.practiceSpells(events);
-    world.tickPractice();
-    return events;
-  };
-  for (let i = 0; i < 250 && session.practice.value === 'raid'; i++) advance();
-  expect(forest).toBe(true);
-  expect(session.practice.value).toBe('freeze');
-  expect(world.raid.sim.stats.spawned).toBeGreaterThanOrEqual(3);
-  const tick = world.raid.sim.tick;
-  for (let i = 0; i < 600; i++) advance();
-  expect(world.raid.sim.tick).toBe(tick);
-  for (const ability of ['freeze', 'lightning', 'overcharge'] as const) {
-    if (ability === 'overcharge') {
-      for (let i = 0; i < 250 && session.practice.value === 'charge-wait'; i++) advance();
-    }
-    expect(session.practice.value).toBe(ability);
-    expect(world.raid.paused).toBe(true);
-    expect(session.coach.value?.step.target).toBe(`[data-ability="${ability}"]`);
-    session.raidAim.set(ability);
-    world.tickPractice();
-    expect(session.coach.value?.step.tile).toEqual(world.practiceTarget());
-    world.cast({ x: 0, y: 0 });
-    expect(world.raid.paused).toBe(true);
-    expect(world.raid.sim.commands).toHaveLength(0);
-    world.cast(world.practiceTarget());
-    expect(advance()).toContainEqual(expect.objectContaining({ type: 'spell', kind: ability }));
-  }
-  for (let i = 0; i < 600 && session.practice.value === 'watch'; i++) advance();
-  expect(session.practice.value).toBe('trap-wear');
-  expect(world.raid.paused).toBe(true);
-  expect(world.raid.sim.parts.find((p: { x: number; y: number }) => p.x === PRACTICE_SAW.x && p.y === PRACTICE_SAW.y)?.s.wear).toBeGreaterThan(0);
-  const wearTick = world.raid.sim.tick;
-  for (let i = 0; i < 20; i++) advance();
-  expect(world.raid.sim.tick).toBe(wearTick);
-  world.continuePracticeLesson();
-  expect(session.practice.value).toBe('wire-wear');
-  expect(session.coach.value?.step.tile).toEqual({ x: 4, y: 7 });
-  expect(world.raid.paused).toBe(true);
-  world.continuePracticeLesson();
+  // (streamlined: no pauses for the powers or the wear lessons, the raid just runs and is won)
   expect(session.practice.value).toBe('watch');
-  expect(world.raid.paused).toBe(false);
-  for (let i = 0; i < 600 && !world.raid.done; i++) advance();
+  let forest = false;
+  for (let i = 0; i < 1500 && !world.raid.done; i++) {
+    world.raid.update(100);
+    if (world.raid.sim.zombies.some((z: { x: number }) => z.x < 0)) forest = true;
+    world.practiceSpells([]);
+    world.tickPractice();
+    expect(world.raid.paused).toBeFalsy();
+  }
+  expect(forest).toBe(true);
   expect(world.raid.sim.outcome).toBe('won');
-  expect(lightningKills).toBeGreaterThan(0);
-  expect(boostedHits).toBeGreaterThan(0);
   // (straight to the same big win as any night: no scoring scene first)
   world.showResult();
   expect(session.phase.value).toBe('result');

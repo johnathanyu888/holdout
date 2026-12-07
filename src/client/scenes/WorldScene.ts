@@ -54,7 +54,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SAWS, PRACTICE_SCHEDULE, PRACTICE_WIRES, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement, practiceWireRun } from '../core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SAWS, PRACTICE_SCHEDULE, PRACTICE_WIRES, TEACH_POWERS, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement, practiceWireRun } from '../core/practice';
 import { PRACTICE_SCORE_SPEED, PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
@@ -516,7 +516,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   /** The map intro ends on an empty lawn: every component is placed by the player. */
   private beginPractice(): void {
     this.scoreStarted = null;
-    this.wearTaught = false;
+    this.wearTaught = !TEACH_POWERS;
     session.practiceScore.set(null);
     session.handMode.set(false);
     session.clock.stop();
@@ -928,7 +928,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     if (session.phase.value !== 'build') return;
     if (session.practice.value) {
       if (session.practice.value !== 'fight') return;
-      session.practice.set('raid');
+      session.practice.set(TEACH_POWERS ? 'raid' : 'watch');
       this.beginRaid(false, { day: session.day, schedule: PRACTICE_SCHEDULE });
       return;
     }

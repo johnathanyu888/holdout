@@ -2237,6 +2237,25 @@ function RaidActions() {
   const aim = useObs(session.raidAim);
   const replaying = useObs(session.replaying);
   const practice = useObs(session.practice);
+  // (the tutorial leaves the powers out: the first real night points at them once, a few seconds in)
+  const [hint, setHint] = useState(false);
+  const live = !!r && !replaying && !practice && session.mode === 'demo' && !session.watching.value && !session.challenge.value;
+  useEffect(() => {
+    if (!live) return;
+    let seen = false;
+    try { seen = localStorage.getItem('holdout-powers-hint') === '1'; } catch { /* storage blocked: hint every time */ }
+    if (seen) return;
+    const on = window.setTimeout(() => setHint(true), 4000);
+    const off = window.setTimeout(() => {
+      setHint(false);
+      try { localStorage.setItem('holdout-powers-hint', '1'); } catch { /* ignore */ }
+    }, 9000);
+    return () => {
+      window.clearTimeout(on);
+      window.clearTimeout(off);
+      setHint(false);
+    };
+  }, [live]);
   if (!r || replaying) return null;
   const toggle = (a: 'lightning' | 'freeze' | 'overcharge') => {
     if (practice && practice !== a) return;
@@ -2244,7 +2263,7 @@ function RaidActions() {
   };
   const coolPct = Math.round((r.overCool / 150) * 100);
   return (
-    <div class="raid-actions">
+    <div class={`raid-actions ${hint ? 'hint' : ''}`}>
       <div class="ra-row">
         <button data-ability="lightning" class={`ra2 ra-lightning ${aim === 'lightning' ? 'on' : ''}`} disabled={r.spells.lightning <= 0 || !!practice && practice !== 'lightning'} onClick={() => toggle('lightning')}>
           <span class="ra-ico">

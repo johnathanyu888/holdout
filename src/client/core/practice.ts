@@ -54,6 +54,9 @@ export const practiceDay = (): DayConfig => ({
   spawns: { seed: 'first-night', zombies: [{ type: 'shambler', count: 6 }], firstStep: 10, groupGap: 40, groupMin: 3, groupMax: 3 },
 });
 
+/** The tutorial stops for the three powers and the two wear lessons (off: it's wire, saws, lever, house, fight, win; the powers come as a hint in the first real night). */
+export const TEACH_POWERS = false;
+
 export const PRACTICE_SAWS = [6, 5, 4].map(x => ({ x, y: 8 }));
 /** The saw zombies reach first. */
 export const PRACTICE_SAW = PRACTICE_SAWS[2]!;
