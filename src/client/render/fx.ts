@@ -999,6 +999,22 @@ export class FxLayer {
     this.scene.tweens.add({ targets: t, y: wy - 26, alpha: 0, delay: 550, duration: 450, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 
+  /** A short plain line floating up from a tile (tile units), the same size on screen whatever the zoom: for one-time hints. */
+  note(text: string, x: number, y: number): void {
+    const dpr = (this.scene.registry.get('viewport') as { dpr?: number } | undefined)?.dpr ?? 1;
+    const u = Math.min(2.2, Math.max(1, (0.85 * dpr) / this.scene.cameras.main.zoom));
+    const wx = tileUnitToWorld(x);
+    const wy = tileUnitToWorld(y) - 40 - 14 * u;
+    const t = this.scene.add
+      .text(wx, wy, text, { fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif', fontStyle: '900', fontSize: '17px', color: '#ffffff', stroke: '#1E2328', strokeThickness: 6 })
+      .setOrigin(0.5)
+      .setResolution(3)
+      .setDepth(DEPTH.fx + 410)
+      .setScale(0.4 * u);
+    this.scene.tweens.add({ targets: t, scale: 1.05 * u, duration: 180, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: t, y: wy - 22, alpha: 0, delay: 1700, duration: 500, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+  }
+
   /** A zombie's ability goes off. */
   private ability(e: Extract<SimEvent, { type: 'ability' }>): void {
     const x = tileUnitToWorld(e.x);

@@ -73,7 +73,8 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
         (edit.bossSeen !== undefined && typeof edit.bossSeen !== 'boolean') ||
         (edit.bestSeen !== undefined && typeof edit.bestSeen !== 'boolean') ||
         (edit.score !== undefined && edit.score !== null && !valid(edit.score, 1_000_000)) ||
-        (edit.tonightWon !== undefined && typeof edit.tonightWon !== 'boolean')) {
+        (edit.tonightWon !== undefined && typeof edit.tonightWon !== 'boolean') ||
+        (edit.tutorialDone !== undefined && typeof edit.tutorialDone !== 'boolean')) {
       return { ok: false, reason: 'Enter valid whole numbers.' };
     }
     const key = userKey(target.id);
@@ -89,6 +90,8 @@ export async function playerProgress(db: Store, admin: Player | null, target: Pl
         ...[`board:${night}`, `best:${night}`].map(k => db.zRem(k, [target.id])),
       ]);
     }
+    // (the first night is the tutorial: done is '1', unchecked puts it back to be played again)
+    if (edit.tutorialDone !== undefined && edit.tutorialDone !== (current.tutorial === '1')) await db.hSet(key, { tutorial: edit.tutorialDone ? '1' : 'reset' });
     const prior = partProgress(foundIn(current));
     const after = partProgress(parts);
     const partsChanged = PART_ORDER.some(type => prior[type] !== after[type]);

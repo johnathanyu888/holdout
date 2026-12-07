@@ -69,7 +69,7 @@ describe('the guided first night', () => {
   it('uses a valid, winning veteran reference with more pieces than the guided build', () => {
     const build = practiceVeteranBuild();
     expect(validate(practiceDay(), build)).toEqual([]);
-    expect(PRACTICE_VETERAN_SIZE).toBe(31);
+    expect(PRACTICE_VETERAN_SIZE).toBe(27);
     const sim = createSim(practiceDay(), build, { schedule: PRACTICE_SCHEDULE });
     for (let i = 0; i < 600 && sim.outcome === 'running'; i++) step(sim);
     expect(sim.outcome).toBe('won');

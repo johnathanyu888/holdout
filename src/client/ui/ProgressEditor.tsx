@@ -32,6 +32,7 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
       setLoaded(result.username);
       setProgress(result.progress);
       if (action !== 'load' && result.username.toLowerCase() === session.init?.userName?.toLowerCase()) {
+        if (action === 'save' && result.progress.tutorialDone === false) local.save(tutorialKey(result.username), false);
         if (action === 'reset') {
           local.save(tutorialKey(result.username), false);
           local.save('played', null);
@@ -81,6 +82,8 @@ export function ProgressEditor({ disabled }: { disabled: boolean }) {
           <input type="number" inputMode="numeric" required min="0" max={max} value={progress[key]}
             onInput={event => setProgress({ ...progress, [key]: event.currentTarget.valueAsNumber })} />
         </label>)}
+        <label><input type="checkbox" checked={progress.tutorialDone ?? false}
+          onChange={event => setProgress({ ...progress, tutorialDone: event.currentTarget.checked })} /> First night done (tutorial)</label>
         <label><input type="checkbox" checked={progress.tonightWon ?? false}
           onChange={event => setProgress({ ...progress, tonightWon: event.currentTarget.checked })} /> Won tonight</label>
         <label><input type="checkbox" checked={progress.bossSeen ?? false}

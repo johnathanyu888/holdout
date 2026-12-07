@@ -26,7 +26,7 @@ it('introduces an empty tutorial, teaches wire, saws and lever power, pauses the
   expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
   session.setLevel(0, 0);
   expect(session.day.spawns.zombies).toEqual([{ type: 'shambler', count: 6 }]);
-  expect(session.day.materials.wood).toBe(24);
+  expect(session.day.materials.wood).toBe(20);
   expect(boot.scene.restart).toHaveBeenCalledOnce();
   await boot.create();
   expect(boot.scene.start).toHaveBeenCalledWith('World');

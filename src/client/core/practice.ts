@@ -48,7 +48,7 @@ export const practiceDay = (): DayConfig => ({
   fixtures: [],
   obstacles: [],
   kit: { saw_blade: 3, latch: 1 },
-  materials: { wire: 3, wood: 24, stone: 0 },
+  materials: { wire: 3, wood: 20, stone: 0 },
   buildSeconds: 60,
   raidMaxSeconds: 40,
   spawns: { seed: 'first-night', zombies: [{ type: 'shambler', count: 6 }], firstStep: 10, groupGap: 40, groupMin: 3, groupMax: 3 },
@@ -61,13 +61,15 @@ export const PRACTICE_SAWS = [6, 5, 4].map(x => ({ x, y: 8 }));
 /** The saw zombies reach first. */
 export const PRACTICE_SAW = PRACTICE_SAWS[2]!;
 export const PRACTICE_LEVER = { x: 4, y: 6 };
-export const PRACTICE_HOUSE = { x: 9, y: 8 };
+/** Right behind the last saw. */
+export const PRACTICE_HOUSE = { x: 7, y: 8 };
 export const PRACTICE_WIRES = [6, 5, 4].map(x => ({ x, y: 7 }));
+/** A small enclosure round the saws and the house, with one gap in front of the first saw. */
 export const PRACTICE_WALL_RUNS: Tile[][] = [
   [7, 6, 5].map(y => ({ x: 3, y })),
-  [4, 5, 6, 7, 8, 9, 10].map(x => ({ x, y: 5 })),
-  [6, 7, 8, 9].map(y => ({ x: 10, y })),
-  [9, 8, 7, 6, 5, 4, 3].map(x => ({ x, y: 9 })),
+  [4, 5, 6, 7, 8].map(x => ({ x, y: 5 })),
+  [6, 7, 8, 9].map(y => ({ x: 8, y })),
+  [7, 6, 5, 4, 3].map(x => ({ x, y: 9 })),
 ];
 export const PRACTICE_WALLS = PRACTICE_WALL_RUNS.flat();
 
@@ -111,7 +113,7 @@ export function practiceVeteranBuild(): Contraption {
   const c = practiceBuild();
   return { ...c,
     parts: c.parts.map(p => p.type === 'latch' ? { ...p, config: { on: 1 } } : p),
-    walls: [...c.walls, ...[{ x: 8, y: 6 }, { x: 9, y: 6 }, { x: 9, y: 7 }].map(tile => ({ ...tile, material: 'wood' as const }))],
+    walls: [...c.walls, ...[{ x: 6, y: 6 }, { x: 7, y: 6 }, { x: 7, y: 7 }].map(tile => ({ ...tile, material: 'wood' as const }))],
   };
 }
 const veteran = practiceVeteranBuild();

@@ -527,6 +527,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
 
   /** True while the tutorial's opening picture plays (the guide waits for it). */
   private goalBeatOn = false;
+  private beatTick: ((now: number) => void) | null = null;
 
   /**
    * The tutorial's first four seconds, with no words: three zombies come in from the edges toward
@@ -538,28 +539,92 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     const home = tileToWorld(PRACTICE_HOUSE.x, PRACTICE_HOUSE.y);
     const house = this.add.image(home.x, home.y, TEX.structures, 'home').setScale(PART_SCALE).setDepth(DEPTH.parts + home.y).setAlpha(0);
     const ring = this.add.graphics().setDepth(DEPTH.fx);
-    const spots = this.add.graphics().setDepth(DEPTH.fx).setAlpha(0);
-    objs.push(house, ring, spots);
-    spots.lineStyle(3, 0xffe8a0, 1);
-    for (const s of [...PRACTICE_SAWS, ...PRACTICE_WIRES]) {
+    // (red footprints behind each one, as in "what went wrong")
+    const prints = this.add.graphics().setDepth(DEPTH.zombies - 10);
+    objs.push(house, ring, prints);
+    // the traps' spots, one outline each (they pop in one after another once the house has gone)
+    const spots = [...PRACTICE_WIRES, ...PRACTICE_SAWS].map((s) => {
       const o = tileOrigin(s.x, s.y);
-      spots.strokeRoundedRect(o.x + 3, o.y + 3, TILE - 6, TILE - 6, 8);
-    }
+      const g = this.add.graphics({ x: o.x + TILE / 2, y: o.y + TILE / 2 }).setDepth(DEPTH.fx).setAlpha(0).setScale(0.4);
+      g.lineStyle(3, 0xffe8a0, 1).strokeRoundedRect(-TILE / 2 + 3, -TILE / 2 + 3, TILE - 6, TILE - 6, 8);
+      objs.push(g);
+      return g;
+    });
     this.goalBeatOn = true;
     this.tweens.add({ targets: house, alpha: 1, scale: { from: PART_SCALE * 1.5, to: PART_SCALE }, duration: 450, ease: 'Back.easeOut' });
-    PRACTICE_SCHEDULE.slice(0, 3).forEach((s, i) => {
-      const from = tileToWorld(s.x, s.y);
+    // three zombies out of the woods, walking (the same stride, arm swing and head bob as in a raid), then beating on the house
+    const t0 = this.time.now;
+    const walkers = PRACTICE_SCHEDULE.slice(0, 3).map((s, i) => {
+      const out = (v: number) => (v === 0 ? -1.6 : v === GRID - 1 ? GRID + 0.6 : v + 0.5);
+      const from = tileToWorld(out(s.x), out(s.y));
       const face = Math.atan2(home.y - from.y, home.x - from.x);
       const z = zombieFigure(this, 'shambler', from.x, from.y, face).setAlpha(0);
-      objs.push(z);
-      // (they gather a little short of the house, not on it)
-      const stop = { x: home.x - Math.cos(face) * TILE * 1.4, y: home.y - Math.sin(face) * TILE * 1.4 };
-      this.tweens.add({ targets: z, alpha: 1, duration: 250, delay: 300 + i * 220 });
-      this.tweens.add({
-        targets: z, x: stop.x, y: stop.y, duration: 2300, delay: 300 + i * 220, ease: 'Sine.easeInOut',
-        onUpdate: () => z.setRotation(face + 0.1 * Math.sin(this.time.now / 110 + i * 2)).setDepth(DEPTH.zombies + z.y),
-      });
+      const shadow = this.add.image(from.x, from.y, 'zombie-shadow').setAlpha(0).setScale(0.62);
+      objs.push(z, shadow);
+      // (they stop a little short of the house, not on it)
+      const stop = { x: home.x - Math.cos(face) * TILE * 1.3, y: home.y - Math.sin(face) * TILE * 1.3 };
+      const dist = Math.hypot(stop.x - from.x, stop.y - from.y);
+      return { z, shadow, from, stop, face, dist, delay: 250 + i * 260, phase: i * 2, lastX: from.x, lastY: from.y, arms: [z.list[0], z.list[1]] as Phaser.GameObjects.Image[], body: z.list[2] as Phaser.GameObjects.Image };
     });
+    const SPEED = 230; // world px a second: a brisk walk, so it all fits in a few seconds
+    const jab = (p: number) => {
+      const k = (((p % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2);
+      return k < 0.25 ? k / 0.25 : Math.max(0, 1 - (k - 0.25) / 0.5);
+    };
+    const glow = this.add.graphics().setDepth(DEPTH.zombies - 5);
+    objs.push(glow);
+    this.beatTick = (now) => {
+      glow.clear();
+      prints.clear();
+      for (const [i, w] of walkers.entries()) {
+        const age = now - t0 - w.delay;
+        if (age < 0) continue;
+        const k = Math.min(1, (age / 1000) * SPEED / w.dist);
+        const x = w.from.x + (w.stop.x - w.from.x) * k;
+        const y = w.from.y + (w.stop.y - w.from.y) * k;
+        const [armL, armR] = w.arms as [Phaser.GameObjects.Image, Phaser.GameObjects.Image];
+        // (they fade in out of the woods, and fade away again before the picture ends)
+        const alpha = Math.min(1, age / 600) * (1 - Math.max(0, Math.min(1, (now - t0 - 3200) / 700)));
+        w.z.setAlpha(alpha).setPosition(x, y).setDepth(DEPTH.zombies + y);
+        w.shadow.setPosition(x + 4, y + 7).setDepth(DEPTH.zombies + y - 1).setAlpha(0.22 * alpha);
+        // ghosts: pale, see-through and shimmering, no shadow, a red glow under each
+        const pulse = 0.5 + 0.5 * Math.sin(now / 210 + i * 2);
+        const ghost = (0.12 + 0.68 * pulse) * alpha;
+        w.z.setAlpha(ghost);
+        w.shadow.setAlpha(0);
+        for (const p of [w.body, armL, armR]) p.setTint(0xcfe6ff);
+        for (let q = 0; q < 4; q++) glow.fillStyle(0xff3b30, (0.04 + 0.08 * pulse) * alpha).fillCircle(x, y, TILE * (0.8 - q * 0.15));
+        // footprints from where it started, a pace apart, left and right
+        const gone = Math.hypot(x - w.from.x, y - w.from.y);
+        const dx = Math.cos(w.face);
+        const dy = Math.sin(w.face);
+        for (let d = 24, n = 0; d <= gone; d += 24, n++) {
+          const side = n % 2 ? 9 : -9;
+          const px = w.from.x + dx * d - dy * side;
+          const py = w.from.y + dy * d + dx * side;
+          prints.fillStyle(0xff3b30, 0.9 * alpha).fillEllipse(px, py, 13, 13);
+          prints.fillStyle(0xff8f80, 0.8 * alpha).fillEllipse(px, py, 6, 6);
+        }
+        if (k < 1) {
+          w.phase += Math.hypot(x - w.lastX, y - w.lastY) * 0.11;
+          w.lastX = x;
+          w.lastY = y;
+          const sw = Math.sin(w.phase);
+          w.z.setRotation(w.face + 0.1 * sw);
+          armL.setScale(0.86 * (1 + 0.16 * sw), 1).setRotation(-0.08 + 0.1 * sw);
+          armR.setScale(0.86 * (1 - 0.16 * sw), 1).setRotation(0.08 + 0.1 * sw);
+          w.body.setScale(1 + 0.035 * Math.abs(Math.cos(w.phase)));
+        } else {
+          // at the house: fists, alternating, the body rocking into each blow
+          const tt = now / 1000 * 5.2 + i;
+          const l = jab(tt);
+          const r = jab(tt + Math.PI);
+          w.z.setRotation(w.face + 0.12 * (l - r));
+          armL.setScale(0.8 + 0.55 * l, 1).setRotation(-0.04 + 0.12 * l);
+          armR.setScale(0.8 + 0.55 * r, 1).setRotation(0.04 - 0.12 * r);
+        }
+      }
+    };
     // the house in danger: a red ring beating out of it
     const beat = { k: 0 };
     this.tweens.add({
@@ -568,14 +633,48 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
         ring.clear().lineStyle(6, 0xff3b30, 1 - beat.k).strokeCircle(home.x, home.y, TILE * (0.8 + 1.6 * beat.k));
       },
     });
-    // then where the traps go
-    this.tweens.add({ targets: spots, alpha: 1, duration: 350, delay: 3000, yoyo: true, hold: 500, repeat: 0 });
     let over = false;
+    const later = (ms: number, fn: () => void) => this.time.delayedCall(ms, () => { if (!over) fn(); });
+    // the house takes it: it shakes and flashes red...
+    later(2900, () => {
+      house.setTint(0xff6a5a);
+      this.tweens.add({ targets: house, x: { from: home.x - 5, to: home.x + 5 }, duration: 55, yoyo: true, repeat: 5 });
+    });
+    // ...then breaks: debris and dust fly out, the screen jolts
+    later(3350, () => {
+      sfx.play('wallBreak');
+      this.cameras.main.shake(220, 0.006);
+      this.camera.punch(this.time.now, 0.03);
+      this.tweens.killTweensOf(house);
+      house.setPosition(home.x, home.y);
+      this.tweens.add({ targets: house, alpha: 0, scale: PART_SCALE * 1.3, angle: 9, duration: 260, ease: 'Quad.easeOut' });
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2 + Math.random() * 0.4;
+        const r = this.add.rectangle(home.x, home.y, 8 + Math.random() * 12, 6 + Math.random() * 8, [0x8a7f73, 0x5c544c, 0xb98d50, 0xa83a30][k % 4]).setDepth(DEPTH.fx + 1).setRotation(Math.random() * 3);
+        objs.push(r);
+        const d = TILE * (0.9 + Math.random() * 1.1);
+        this.tweens.add({ targets: r, x: home.x + Math.cos(a) * d, y: home.y + Math.sin(a) * d + 24, rotation: r.rotation + (Math.random() - 0.5) * 8, alpha: 0, duration: 650 + Math.random() * 250, ease: 'Quad.easeOut' });
+      }
+      for (let k = 0; k < 5; k++) {
+        const c = this.add.circle(home.x + (Math.random() - 0.5) * TILE, home.y + (Math.random() - 0.5) * TILE * 0.8, TILE * 0.35, 0xb9b0a4, 0.55).setDepth(DEPTH.fx + 1);
+        objs.push(c);
+        this.tweens.add({ targets: c, scale: 2.2, alpha: 0, y: c.y - 20, duration: 800, ease: 'Quad.easeOut' });
+      }
+    });
+    // then the traps' spots pop in, wire first, one after another, and the guide takes over
+    later(3950, () => sfx.play('whoosh'));
+    spots.forEach((g, k) => {
+      later(4000 + k * 90, () => {
+        sfx.play('select', { pitch: 0.9 + k * 0.07 });
+        this.tweens.add({ targets: g, alpha: 1, scale: 1, duration: 300, ease: 'Back.easeOut' });
+      });
+    });
     const finish = () => {
       if (over) return;
       over = true;
       window.removeEventListener('pointerdown', finish, true);
       window.removeEventListener('keydown', finish, true);
+      this.beatTick = null;
       this.tweens.killTweensOf([...objs, beat]);
       this.tweens.add({
         targets: objs, alpha: 0, duration: 220,
@@ -588,11 +687,12 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     };
     window.addEventListener('pointerdown', finish, true);
     window.addEventListener('keydown', finish, true);
-    this.time.delayedCall(4200, finish);
+    this.time.delayedCall(5300, finish);
     this.on(() => {
       over = true;
       window.removeEventListener('pointerdown', finish, true);
       window.removeEventListener('keydown', finish, true);
+      this.beatTick = null;
       this.goalBeatOn = false;
     });
   }
@@ -1630,8 +1730,9 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
         onCancel: () => { wallRun = null; guided.onCancel?.(); },
         onTap: p => {
         const target = this.practiceTarget();
-        if (session.practice.value === 'house' && p.tile && p.tile.x < 8) return toast('Place your house behind the saws');
-        if (id === 'wire' && practiceWireRun(session.store.current)) return toast('Drag along the line');
+        if (session.practice.value === 'house' && p.tile && p.tile.x < 7) return toast('Place your house behind the saws');
+        // (one tile left is a tap, as it says: only a longer gap needs the drag)
+        if (id === 'wire' && PRACTICE_WIRES.filter(w => !session.store.current.wires.some(q => q.x === w.x && q.y === w.y)).length > 1) return toast('Drag along the line');
         if (target && (!p.tile || p.tile.x !== target.x || p.tile.y !== target.y)) return toast('Tap where the hand is pointing');
         guided.onTap?.(p);
         this.tickPractice();
@@ -1742,6 +1843,26 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     session.store.apply((c) => rotatePart(c, part.id, ((part.rot + 1) % 4) as Rot));
   }
 
+  /** The first time in a real night that a trap wears out or a wire breaks, a short line says so (once each, ever). */
+  private wearHints(events: SimEvent[]): void {
+    if (session.practice.value || session.mode !== 'demo' || session.watching.value || session.challenge.value) return;
+    const once = (flag: string): boolean => {
+      try {
+        if (localStorage.getItem(flag) === '1') return false;
+        localStorage.setItem(flag, '1');
+      } catch {
+        // storage blocked: it just shows each time
+      }
+      return true;
+    };
+    for (const e of events) {
+      if (e.type === 'worn') {
+        const p = this.raid?.sim.parts.find((q) => q.id === e.partId);
+        if (p && once('holdout-hint-worn')) this.fx.note('Traps wear out', p.x + 0.5, p.y + 0.5);
+      } else if (e.type === 'wireBroken' && once('holdout-hint-wire')) this.fx.note('Wires wear and break', e.x + 0.5, e.y + 0.5);
+    }
+  }
+
   // ---- frame ------------------------------------------------------------------
 
   override update(time: number, delta: number): void {
@@ -1767,6 +1888,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       const normal = this.raid.speed === 1 && !session.practice.value;
       const events = this.raid.update(live && normal ? delta * this.juice.scale(time) : delta);
       if (session.practice.value) this.practiceSpells(events);
+      if (events.length && live) this.wearHints(events);
       if (events.length) {
         this.fx.consume(events, time);
         this.juice.consume(events, this.raid.sim, time, live, normal);
@@ -1829,6 +1951,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     this.shadeMaker(time);
     this.fx.update(time);
     if (this.whyShow && this.raid) this.whyShow.update(t, this.raid.sim.tick - 1 + this.raid.alpha);
+    this.beatTick?.(this.time.now);
     this.surge.update(time);
     this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
     if (phase === 'result') sfx.setNearby(0, 0, 0);

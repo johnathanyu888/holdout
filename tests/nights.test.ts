@@ -737,3 +737,15 @@ describe('house crews on the all-time board', () => {
     expect(b.stars[0]?.score).toBeGreaterThan(b.stars[4]?.score ?? 99);
   });
 });
+
+it('lets the admin check and uncheck a player\'s first night (the tutorial)', async () => {
+  const db = fakeDb();
+  const admin = { id: 'admin', name: 'sacred_fight' };
+  const target = { id: 'target', name: 'test-player' };
+  const edit = { stars: 0, wins: 0, streak: 0, parts: 0 };
+  expect(await playerProgress(db, admin, target, 'save', { ...edit, tutorialDone: true }, at(4))).toMatchObject({ ok: true, progress: { tutorialDone: true } });
+  expect(await db.hGet('user:target', 'tutorial')).toBe('1');
+  expect(await playerProgress(db, admin, target, 'save', { ...edit, tutorialDone: false }, at(4))).toMatchObject({ ok: true, progress: { tutorialDone: false } });
+  expect(await db.hGet('user:target', 'tutorial')).toBe('reset');
+  expect(await playerProgress(db, admin, target, 'save', { ...edit, tutorialDone: 'yes' as never }, at(4))).toMatchObject({ ok: false });
+});
