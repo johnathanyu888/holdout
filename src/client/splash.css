@@ -359,3 +359,13 @@ footer {
   .chal-row.k .chal-chip img { width: 18px; height: 18px; }
 }
 @media (max-height: 430px) { .has-challenge .chal-row.k { display: none; } }
+
+/* a phone's post: the line at the very bottom (the player's own) keeps clear of the post's edge and rounded corners */
+.splash footer { padding-bottom: 30px; }
+@media (max-height: 560px) {
+  .splash footer { padding-top: 24px; padding-bottom: 28px; }
+  .hello { margin-top: 8px; }
+}
+@media (max-height: 430px) {
+  .splash footer { padding-bottom: 20px; }
+}

@@ -71,13 +71,16 @@ interface Streak {
   phase: number;
 }
 
-const CLOUD_KEY = 'cloud-shadow';
-/** How dark a cloud's shadow is at its darkest, in daylight. */
-const CLOUD_ALPHA = 0.15;
+const CLOUD_KEY = 'cloud-puff';
+/** How solid a cloud is at its whitest, and how dark the shadow it throws, in daylight. */
+const CLOUD_ALPHA = 0.2;
+const SHADOW_ALPHA = 0.05;
+/** The shadow falls down and to the right of its cloud (world px). */
+const SHADOW_AT = { x: 70, y: 100 };
 
 export class AmbientLayer {
-  /** Cloud shadows drifting over the map in daylight (gone by night). */
-  private readonly clouds: { s: Phaser.GameObjects.Image; drift: number }[] = [];
+  /** White puffy clouds and their shadows drifting over the map in daylight (gone by night). */
+  private readonly clouds: { s: Phaser.GameObjects.Image; sh: Phaser.GameObjects.Image; drift: number }[] = [];
   private readonly leaves: Leaf[] = [];
   private streaks: Streak[] = [];
   private readonly g: Phaser.GameObjects.Graphics;
@@ -104,29 +107,37 @@ export class AmbientLayer {
     }
   }
 
-  /** A few big soft shadows, each its own size, speed and place. */
+  /** A few big white puffy clouds, each its own size, speed and place, with a soft shadow on the ground. */
   private makeClouds(): void {
     const t = this.scene.textures;
     if (!t.exists(CLOUD_KEY)) {
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 160;
+      c.width = 512;
+      c.height = 300;
       const x = c.getContext('2d');
       if (!x) return;
-      // (a few overlapping soft lumps, so it isn't one plain oval)
-      for (const [cx, cy, r] of [[100, 84, 70], [158, 72, 62], [128, 96, 56], [70, 96, 44], [188, 94, 40]] as const) {
-        const grad = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-        grad.addColorStop(0, 'rgba(0,0,0,0.55)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
+      // (round puffs along a flat base: a pale blue-grey underside first, then the white on top of it)
+      const puffs = [[120, 190, 80], [200, 150, 100], [300, 140, 105], [392, 175, 85], [250, 200, 90], [150, 215, 60], [360, 215, 60]] as const;
+      const lump = (cx: number, cy: number, r: number, rgb: string) => {
+        const grad = x.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+        grad.addColorStop(0, `rgba(${rgb},1)`);
+        grad.addColorStop(0.62, `rgba(${rgb},0.95)`);
+        grad.addColorStop(1, `rgba(${rgb},0)`);
         x.fillStyle = grad;
-        x.fillRect(0, 0, 256, 160);
-      }
+        x.fillRect(cx - r, cy - r, r * 2, r * 2);
+      };
+      for (const [cx, cy, r] of puffs) lump(cx, cy + 16, r, '196,212,232');
+      for (const [cx, cy, r] of puffs) lump(cx, cy, r, '255,255,255');
       t.addCanvas(CLOUD_KEY, c);
     }
     const span = LAWN_END - LAWN_ORIGIN;
-    for (let i = 0; i < 3; i++) {
-      const s = this.scene.add.image(LAWN_ORIGIN + Math.random() * span, LAWN_ORIGIN + Math.random() * span, CLOUD_KEY).setDepth(DEPTH.canopy + 1).setAlpha(0).setScale(5 + i * 1.4, 4.2 + i).setRotation(Math.random() * 0.6 - 0.3);
-      this.clouds.push({ s, drift: 0.22 + i * 0.07 });
+    for (let i = 0; i < 4; i++) {
+      const x = LAWN_ORIGIN - 400 + Math.random() * (span + 800);
+      const y = LAWN_ORIGIN - 400 + Math.random() * (span + 800);
+      const size = 0.9 + (i % 3) * 0.3;
+      const sh = this.scene.add.image(x, y, CLOUD_KEY).setTint(0x000000).setDepth(DEPTH.canopy + 1).setAlpha(0).setScale(size);
+      const s = this.scene.add.image(x, y, CLOUD_KEY).setDepth(DEPTH.canopy + 2).setAlpha(0).setScale(size);
+      this.clouds.push({ s, sh, drift: 0.2 + i * 0.06 });
     }
   }
 
@@ -232,13 +243,18 @@ export class AmbientLayer {
     const hi = LAWN_END + 700;
     for (const c of this.clouds) {
       c.s.setVisible(day > 0.02);
+      c.sh.setVisible(day > 0.02);
       if (day <= 0.02) continue;
       const x = c.s.x + WIND_DIR.x * speed * c.drift * dt;
       const y = c.s.y + WIND_DIR.y * speed * c.drift * dt;
-      c.s.setPosition(x > hi ? lo : x, y > hi ? lo : y);
+      const nx = x > hi ? lo : x;
+      const ny = y > hi ? lo : y;
+      c.s.setPosition(nx, ny);
+      c.sh.setPosition(nx + SHADOW_AT.x, ny + SHADOW_AT.y);
       // (fades in and out near the ends of its run, so it never pops)
-      const edge = Math.min(1, (hi - Math.max(x, y)) / 500, (Math.min(x, y) - lo) / 500);
-      c.s.setAlpha(CLOUD_ALPHA * day * Math.max(0, edge));
+      const edge = Math.max(0, Math.min(1, (hi - Math.max(x, y)) / 500, (Math.min(x, y) - lo) / 500));
+      c.s.setAlpha(CLOUD_ALPHA * day * edge);
+      c.sh.setAlpha(SHADOW_ALPHA * day * edge);
     }
     const kind = this.air.kind;
 
@@ -315,7 +331,10 @@ export class AmbientLayer {
 
   destroy(): void {
     for (const l of this.leaves) l.s.destroy();
-    for (const c of this.clouds) c.s.destroy();
+    for (const c of this.clouds) {
+      c.s.destroy();
+      c.sh.destroy();
+    }
     this.g.destroy();
   }
 }

@@ -147,7 +147,8 @@ export class WorldScene extends Phaser.Scene {
     for (const c of farChunks(place))
       this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / FAR_SCALE).setDepth(DEPTH.ground - 1);
     for (const c of mapChunks(place))
-      this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / MAP_SCALE).setDepth(DEPTH.ground);
+      // (a world pixel wider and taller, so no hairline shows between two chunks at a fractional zoom: the next one draws over the overlap)
+      this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setDisplaySize(c.width / MAP_SCALE + 1, c.height / MAP_SCALE + 1).setDepth(DEPTH.ground);
     // The trees, over everything on the ground (zombies walk out from under them),
     // then the dark-woods shade over the trees.
     for (const c of canopyChunks(place))

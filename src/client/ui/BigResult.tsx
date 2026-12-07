@@ -12,10 +12,15 @@ import { type Fx, countUp, fxOn, midOf, pop, shake, wait } from './fx';
 
 /** Fewer players than this tonight, and a percentile isn't fair yet: par instead. */
 
-function Letters(p: { text: string; cls: string }) {
+/** How crooked each letter settles (degrees): HELD OUT's by its place across both words, OVERRUN's by its place. */
+const heldTilt = (n: number): number => (n % 2 ? 1 : -1) * (3 + (n % 3) * 2);
+const overTilt = (i: number): number => ((i % 2 ? 1 : -1) * (6 + i * 2)) / 3;
+
+/** `tilt`: the angle each letter rests at (also when the animation is skipped, so it's the same either way). */
+function Letters(p: { text: string; cls: string; tilt: (i: number) => number }) {
   return (
     <span class={`big-word ${p.cls}`} aria-label={p.text}>
-      {[...p.text].map((ch, i) => (ch === ' ' ? <i key={i} class="gap" /> : <b key={i} aria-hidden="true" data-t={ch} style={{ '--i': i }}>{ch}</b>))}
+      {[...p.text].map((ch, i) => (ch === ' ' ? <i key={i} class="gap" /> : <b key={i} aria-hidden="true" data-t={ch} style={{ '--i': i, transform: `rotate(${p.tilt(i)}deg)` }}>{ch}</b>))}
     </span>
   );
 }
@@ -103,7 +108,7 @@ export function HeldOut(p: { stars: ComponentChildren; instant?: boolean; practi
     for (const s of host.querySelectorAll('.held-title b')) {
       if (!alive()) return;
       // (each letter settles a little crooked, like OVERRUN's)
-      const tilt = (n % 2 ? 1 : -1) * (3 + (n % 3) * 2);
+      const tilt = heldTilt(n);
       pop(s, [{ opacity: 0, transform: 'translateY(-90px) scale(3)' }, { opacity: 1, transform: 'scale(.9)', offset: 0.8 }, { opacity: 1, transform: `rotate(${tilt}deg)` }], { duration: 230, easing: 'cubic-bezier(.5,0,.8,.4)' });
       await wait(200);
       const m = midOf(s, host);
@@ -142,8 +147,8 @@ export function HeldOut(p: { stars: ComponentChildren; instant?: boolean; practi
     <div class="held" ref={ref}>
       <div class="big-rays" aria-hidden="true" />
       <h1 class="held-title">
-        <Letters text="HELD" cls="green" />
-        <Letters text="OUT!" cls="green" />
+        <Letters text="HELD" cls="green" tilt={heldTilt} />
+        <Letters text="OUT!" cls="green" tilt={(i) => heldTilt(i + 4)} />
       </h1>
       <div class="held-stars">{p.stars}</div>
       {rank !== 0 && <p class={`held-first${rank > 0 ? '' : ' not-first'}`} data-t={rank > 0 ? `You're #${rank} tonight` : 'Not ranked tonight'}>{rank > 0 ? <>You're <b>#{rank}</b> tonight</> : 'Not ranked tonight'}</p>}
@@ -219,7 +224,7 @@ export function Overrun(p: { killed: number; spawned: number; best: boolean; ins
         ))}
       </svg>
       <h1 class="overrun-title">
-        <Letters text="OVERRUN" cls="red" />
+        <Letters text="OVERRUN" cls="red" tilt={overTilt} />
       </h1>
       <div class="kill-bar">
         <b class="k" data-final={`${pct}%`}>{p.instant ? `${pct}%` : '0%'}</b>
