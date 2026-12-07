@@ -9,7 +9,7 @@ import { HOMES } from './demo/calendar';
 import { MAPS, layOut } from './demo/maps';
 import { validate } from './build/rules';
 import { type RunInput, cleanBuild, cleanInput, feed } from './run';
-import { allPartDefs, createSim, step } from './sim';
+import { allPartDefs, createSim, step, zombieDef } from './sim';
 import type { Contraption } from './types/build';
 import type { DayConfig, Materials, ZombieGroupSpec } from './types/day';
 
@@ -70,6 +70,27 @@ export interface ChallengeRun {
 
 /** The kinds of part a kit can hold. */
 export const KIT_PARTS: readonly string[] = allPartDefs().map((d) => d.type);
+
+/**
+ * The kit a wave deserves when its maker hasn't set one: it grows with the horde's total health, and a wave
+ * that is very hard gets heavy parts too. A backup so the attempter always has a fair, generous chance.
+ */
+export function suggestKit(zombies: Record<string, number>): { kit: Record<string, number>; materials: Materials } {
+  let load = 0;
+  for (const [type, n] of Object.entries(zombies)) if (n > 0) load += n * zombieDef(type).hp;
+  const s = Math.max(0.6, load / 2800); // (2800 is 40 shamblers: the starting kit's wave)
+  const scaled = (base: number, power = 0.85) => Math.min(MAX_PARTS, Math.ceil(base * 1.3 * s ** power));
+  const kit: Record<string, number> = { saw_blade: scaled(8), pressure_plate: scaled(6), battery: scaled(2), latch: scaled(1) };
+  const heavy = Math.ceil(s ** 0.7);
+  if (load > 5000) kit.spike_floor = scaled(3);
+  if (load > 8000) Object.assign(kit, { crusher: heavy, flame_vent: heavy });
+  if (load > 15000) Object.assign(kit, { mortar: heavy, tesla_coil: heavy, piston: heavy });
+  if (load > 30000) kit.wrecking_ball = heavy;
+  // (the heavy parts need power to run)
+  if (load > 8000) kit.battery = Math.min(MAX_PARTS, (kit.battery ?? 0) + Math.ceil(heavy * 2));
+  const m = (base: number) => Math.min(MAX_MATERIAL, Math.ceil(base * 1.3 * s ** 0.8));
+  return { kit, materials: { wire: m(60), wood: m(12), stone: m(6) } };
+}
 
 export const totalZombies = (c: { zombies: readonly ZombieGroupSpec[] }): number => c.zombies.reduce((n, z) => n + z.count, 0);
 export const totalParts = (c: { kit: Record<string, number> }): number => Object.values(c.kit).reduce((n, v) => n + v, 0);

@@ -228,8 +228,8 @@ export class InputRouter {
   /**
    * Wheel events come from three things:
    *  - trackpad pinch: ctrlKey set (browsers fake it)       -> zoom
-   *  - trackpad two-finger drag: small/fractional pixel deltas, often with deltaX -> pan
-   *  - mouse wheel: line deltas, or chunky whole-number steps with no deltaX -> zoom
+   *  - trackpad two-finger drag with a sideways part (deltaX) -> pan
+   *  - any other scroll (mouse wheel, or a trackpad moved straight up and down) -> zoom
    */
   private onWheel(e: WheelEvent): void {
     e.preventDefault();
@@ -285,9 +285,8 @@ function dist(a: Point, b: Point): number {
 /** A trackpad two-finger scroll (pixel deltas, sideways or small/fractional steps), not a mouse wheel. */
 function isTrackpadScroll(e: WheelEvent): boolean {
   if (e.deltaMode !== 0) return false; // line/page deltas: a mouse wheel
-  if (e.deltaX !== 0) return true;
-  const ay = Math.abs(e.deltaY);
-  return !Number.isInteger(e.deltaY) || ay < 40;
+  // (sideways scrolling pans; any plain up-down scroll zooms, whatever device sent it)
+  return e.deltaX !== 0;
 }
 
 function isTyping(e: KeyboardEvent): boolean {

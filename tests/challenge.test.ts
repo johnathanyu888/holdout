@@ -2,7 +2,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MAPS, layOut } from '@shared/demo/maps';
-import { KIT_PARTS as KIT, MAX_PARTS, MAX_ZOMBIES, challengeDay, checkChallenge, cleanChallengeRun, homeFor, nameProblem, playChallenge, totalZombies } from '@shared/challenge';
+import { KIT_PARTS as KIT, MAX_PARTS, MAX_ZOMBIES, challengeDay, checkChallenge, cleanChallengeRun, homeFor, nameProblem, playChallenge, suggestKit, totalZombies } from '@shared/challenge';
 import { emptyContraption } from '@shared/types/build';
 import { generateDefence } from '@shared/build/generate';
 import type { Contraption } from '@shared/types/build';
@@ -266,5 +266,19 @@ describe('the biggest horde', () => {
     const res = playChallenge(r.ch, { build: { ...emptyContraption(), house: { x: hx, y: hy }, walls }, inputs: [] });
     expect(res.outcome).toBe('lost');
     expect(performance.now() - t).toBeLessThan(5000);
+  });
+});
+
+describe('suggestKit', () => {
+  it('keeps the starting kit generous, then grows and adds heavy parts with the horde', () => {
+    const small = suggestKit({ shambler: 40 });
+    const huge = suggestKit({ shambler: 1000, brute: 200, colossus: 5 });
+    expect(small.kit.saw_blade).toBeGreaterThanOrEqual(8);
+    expect(small.kit.crusher).toBeUndefined();
+    expect(huge.kit.saw_blade).toBeGreaterThan(small.kit.saw_blade as number);
+    for (const t of ['crusher', 'flame_vent', 'mortar', 'tesla_coil', 'piston', 'wrecking_ball']) expect(huge.kit[t]).toBeGreaterThan(0);
+    expect(huge.materials.wire).toBeGreaterThan(small.materials.wire);
+    expect(Object.values(huge.kit).every((n) => n <= MAX_PARTS)).toBe(true);
+    expect(suggestKit({}).kit.saw_blade).toBeGreaterThan(0);
   });
 });

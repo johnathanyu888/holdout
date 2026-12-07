@@ -267,6 +267,8 @@ describe('a night for everyone', { timeout: 60_000 }, () => {
     expect(bestTitle(rep)).toContain('u/quick held with');
     // and it's there to watch the next night
     expect((await watchList(db, NIGHT + 1))[0]).toMatchObject({ by: 'quick', best: true, outcome: 'won' });
+    // and a few nights on, still listed (the last five nights' bests), with no repeats
+    expect((await watchList(db, NIGHT + 3, false)).map((i) => i.by)).toEqual(['quick']);
   });
 
   it('keeps a streak over nights held, and ends it on a missed one', async () => {

@@ -416,18 +416,24 @@ const item = (s: SavedRun, best = false): WatchItem => ({
   ...(best ? { best: true } : {}),
 });
 
-/** A night's shared builds (newest first; none unless `all`), with the Build of the Day of the night before. */
+/** The Builds of the Day of the last few nights (newest first), then, once `all`, the builds shared tonight. */
 export async function watchList(db: Store, night: number, all = true): Promise<WatchItem[]> {
   const out: WatchItem[] = [];
-  const last = await db.get(`report:${night - 1}`);
-  const best = last ? (JSON.parse(last) as NightReport).best : null;
-  if (best) {
-    const s = await getRun(db, best.runId);
-    if (s) out.push(item(s, true));
+  const seen = new Set<string>();
+  const add = (s: SavedRun | null | undefined, best = false) => {
+    if (!s || seen.has(s.id)) return;
+    seen.add(s.id);
+    out.push(item(s, best));
+  };
+  // (the best of each of the last five nights: a list to browse even before tonight is won)
+  for (let n = night - 1; n >= Math.max(1, night - 5); n--) {
+    const last = await db.get(`report:${n}`);
+    const best = last ? (JSON.parse(last) as NightReport).best : null;
+    if (best) add(await getRun(db, best.runId), true);
   }
   if (!all) return out;
   const ids = await db.zRange(sharedKey(night), 0, LISTED - 1, { by: 'rank', reverse: true });
-  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) if (s) out.push(item(s));
+  for (const s of await Promise.all(ids.map((m) => getRun(db, m.member)))) add(s);
   return out;
 }
 

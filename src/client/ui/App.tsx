@@ -2716,7 +2716,9 @@ function Parts() {
   const me = useObs(session.me);
   const [group, setGroup] = useState(0);
   // (a part found in a chest that's not been opened isn't given away)
-  const locked = me?.parts ? new Set(PART_ORDER.filter(type => (me.parts?.[type] ?? 0) < 100)) : lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
+  const challenging = useObs(session.challenge) || useObs(session.draft);
+  // (on a challenge, played or made, every part is open)
+  const locked = challenging ? new Set<string>() : me?.parts ? new Set(PART_ORDER.filter(type => (me.parts?.[type] ?? 0) < 100)) : lockedFrom(me ? foundOf(me.seen).got : session.ownGot ?? PART_ORDER.length);
   const [on, setOn] = useState(ALL_PARTS[0] as string);
   const shown = PART_GROUPS[group]?.[1] ?? [];
   const close = () => outro(() => session.partsOpen.set(false));

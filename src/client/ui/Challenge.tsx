@@ -3,11 +3,12 @@
 // What a challenge is, and the checks on it, are in shared/challenge.ts.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Materials } from '@shared/types/day';
 import { MAPS } from '@shared/demo/maps';
 import { PLACE_NAME, SCENES } from '@shared/demo/nightGen';
 import { zombieDef, partDef } from '@shared/sim';
 import { DESIGN_KINDS, MAX_KINDS, NAME_MAX } from '@shared/design';
-import { BIG_HORDE, CHALLENGER_AT, KIT_PARTS, MAX_MATERIAL, MAX_PARTS, MAX_ZOMBIES, type Challenge, type ChallengeDraft, nameProblem } from '@shared/challenge';
+import { BIG_HORDE, CHALLENGER_AT, KIT_PARTS, MAX_MATERIAL, MAX_PARTS, MAX_ZOMBIES, suggestKit, type Challenge, type ChallengeDraft, nameProblem } from '@shared/challenge';
 import { num } from '@shared/report';
 import { useObs } from '../core/observable';
 import { session, toast } from '../core/session';
@@ -73,8 +74,10 @@ function Row(p: { img: string; label: string; value: number; max: number; set(n:
 export function ChallengeBuilder(p: { back(): void; shown: boolean }) {
   const [tab, setTab] = useState<'z' | 'p'>('z');
   const [zombies, setZombies] = useState<Record<string, number>>({ shambler: 40 });
-  const [kit, setKit] = useState<Record<string, number>>({ saw_blade: 8, pressure_plate: 6, battery: 2, latch: 1 });
-  const [materials, setMaterials] = useState({ wire: 60, wood: 12, stone: 6 });
+  // (the kit is worked out from the horde each time the horde changes; after that it's theirs to edit)
+  const [{ kit, materials }, setParts] = useState(() => suggestKit({ shambler: 40 }));
+  const setKit = (k: Record<string, number>) => setParts({ kit: k, materials });
+  const setMaterials = (m: Materials) => setParts({ kit, materials: m });
   const [paths, setPaths] = useState(true);
   const list = useRef<HTMLDivElement>(null);
   // (more below, till they've scrolled to the end)
@@ -86,7 +89,9 @@ export function ChallengeBuilder(p: { back(): void; shown: boolean }) {
   const kinds = Object.entries(zombies).filter(([, n]) => n > 0).length;
   const setZ = (k: string, n: number) => {
     if (n > 0 && !(zombies[k] ?? 0) && kinds >= MAX_KINDS) return toast(`Up to ${MAX_KINDS} kinds`);
-    setZombies({ ...zombies, [k]: n });
+    const next = { ...zombies, [k]: n };
+    setZombies(next);
+    setParts(suggestKit(next));
   };
   const next = () => {
     if (!total) return toast('Add a zombie');

@@ -77,6 +77,14 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     return () => window.removeEventListener('keydown', key, true);
   }, [open, busy]);
   const close = () => { if (!busy) outro(() => session.adminOpen.set(false)); };
+  // (a boss queued for a week that's over: a newer one has started, so the queue is dropped)
+  const dropIfStale = (week: number | undefined): boolean => {
+    const queuedWeek = local.load<number | boolean>('weekly-boss-queued');
+    if (typeof queuedWeek !== 'number' || week === undefined || week <= queuedWeek) return false;
+    local.save('weekly-boss-queued', null);
+    session.bossQueued.set(false);
+    return true;
+  };
   const restart = (tutorial: boolean) => { close(); session.actions.testRestart(tutorial); };
   const testBoss = async (test: 'preview' | 'reward') => {
     setBusy(true);
@@ -85,6 +93,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
       const field = await session.api.boss();
       if (!field?.ok) throw new Error('Could not load the boss build.');
       if (test === 'reward') {
+        if (dropIfStale(field.week)) return;
         if (!session.bossQueued.value || session.loads !== on || session.phase.value !== 'result' || session.adminOpen.value) return;
         const queuedWeek = local.load<number | boolean>('weekly-boss-queued');
         const raid = await session.api.startBoss(typeof queuedWeek === 'number' ? queuedWeek : field.week);
@@ -114,7 +123,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
     phase === 'result' && result?.outcome === 'won' && !!result.run && !!me?.won &&
     foundAt(me) <= me.seen && !session.trial && !practice;
   useEffect(() => {
-    if (!eligible) return;
+    if (!eligible || dropIfStale(session.boss.value?.week)) return;
     // (after the win's show and its chests, with a warning first)
     return sendToBoss(session.boss.value?.name ?? 'The Colossus', () => testBoss('reward'));
   }, [eligible]);
