@@ -492,7 +492,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       // (a phone plays no sound till it's been tapped, and the tutorial is all drags: one tap first)
       // (the tap that answers the gate also skips the intro: that's not a second start)
       if (session.audioGate.value) return;
-      if (sfx.ready) return this.beginPractice();
+      // (a mouse or keyboard unlocks sound with the first press, so a desktop goes straight in: no second "tap to start")
+      if (sfx.ready || !matchMedia('(pointer: coarse)').matches) return this.beginPractice();
       session.audioGate.set(true);
       const off = session.audioGate.subscribe((on) => {
         if (on) return;
@@ -525,6 +526,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   }
 
   /** One existing finger pointer guides placements, explanations and raid controls. */
+  /** The hotbar slot the guide is asking for right now (its number key picks it). */
+  private practiceSlot: string | null = null;
   private scoreStarted: number | null = null;
   private scorePieces: RewardPiece[] = [];
   private scoreMarked = false;
@@ -616,6 +619,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     }
     const choosingTool = state === 'place' || state === 'lever' || state === 'funnel';
     const slot = session.phase.value === 'build' && choosingTool && tool !== 'select' && session.tool.value !== tool ? tool : undefined;
+    this.practiceSlot = slot ?? null;
     if (slot) {
       if (session.tool.value !== 'select') session.tool.set('select');
       tile = undefined;
@@ -633,7 +637,11 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       const x1 = Math.max(...bounds.map(p => p.x)) + 2;
       const y1 = Math.max(...bounds.map(p => p.y)) + 3;
       const wideView = this.frameView({ ...tileOrigin(x0, y0), w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
-      const view = state === 'funnel' && tile
+      // (the very first frame: the whole lawn, so the ways in, the house's spot and the trap spots all show before anything is zoomed on)
+      const first = state === 'place' && !c.parts.length && !c.wires.length && !c.walls.length && !c.house;
+      const view = first
+        ? this.frameView({ ...tileOrigin(-1.5, -1.5), w: 19 * TILE, h: 19 * TILE })
+        : state === 'funnel' && tile
         ? this.frameView({ ...tileOrigin(2, 4), w: 10 * TILE, h: 7 * TILE })
         : session.phase.value === 'raid' && !point
         ? wideView
@@ -1753,7 +1761,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
     if (phase === 'result') sfx.setNearby(0, 0, 0);
     else this.listenNearby();
-    this.ambient.update(t);
+    this.ambient.update(t, this.light.level);
     this.juice.update(time, phase === 'raid' || phase === 'result' ? (this.after?.sim ?? this.raid?.sim ?? null) : null, phase === 'result' ? 'result' : phase);
     this.entities.update(t, this.after?.sim ?? this.raid?.sim ?? null, this.after ? Math.min(1, this.after.acc / 100) : this.raid && !this.raid.done ? this.raid.alpha : 1);
     if (this.raid && !this.raid.done) this.fx.storm(time);
@@ -2259,7 +2267,15 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
 
   private onKey(e: KeyboardEvent): void {
     if (session.adminOpen.value) return;
-    if (session.practice.value) return; // the guided night exposes only the next required action
+    if (session.practice.value) {
+      // the guided night exposes only the next required action: the slot's own number key picks it (as the hotbar shows)
+      const k = /^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey ? (e.key === '0' ? 9 : Number(e.key) - 1) : -1;
+      if (k >= 0 && this.practiceSlot && hotbarTools(session.day, session.mode)[k] === this.practiceSlot) {
+        session.tool.set(this.practiceSlot);
+        e.preventDefault();
+      }
+      return;
+    }
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const ctrl = e.ctrlKey || e.metaKey;

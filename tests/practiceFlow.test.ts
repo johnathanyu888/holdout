@@ -38,6 +38,7 @@ it('introduces an empty tutorial, teaches wire, saws and lever power, pauses the
   world.beginOpening();
   expect(session.phase.value).toBe('opening');
   expect(session.store.current).toMatchObject({ house: null, parts: [], wires: [], walls: [] });
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
   world.endOpening();
   // (no sound yet, as on a phone before a tap: it waits for one)
   expect(session.audioGate.value).toBe(true);

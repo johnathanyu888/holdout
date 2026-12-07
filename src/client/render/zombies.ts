@@ -29,6 +29,8 @@ const HP_FILL_KEY = 'zombie-hp-fill';
 /** Health bar size (world px). */
 const HP_W = 38;
 const HP_H = 6;
+/** How far past the screen's edge a zombie still counts as on it (world units: its size, health bar and aura). */
+const CULL = 160;
 
 export interface ZombieView {
   root: Phaser.GameObjects.Container;
@@ -55,6 +57,8 @@ export interface ZombieView {
   leanY: number;
   /** Health last frame, and until when (s) an armoured one is sparking from a hit. */
   hpWas: number;
+  /** Off the screen: not drawn, and not animated, until it comes back into view. */
+  culled?: boolean;
   /** Where a digger's been, underground (for the churned soil behind it). */
   trail?: { x: number; y: number; t: number }[];
   clank: number;
@@ -93,7 +97,10 @@ export class ZombieLayer {
   private hidden = false;
   hide(on: boolean): void {
     this.hidden = on;
-    for (const v of this.views.values()) for (const o of [v.root, v.shadow, v.hp]) o.setVisible(!on);
+    for (const v of this.views.values()) {
+      v.culled = false;
+      for (const o of [v.root, v.shadow, v.hp]) o.setVisible(!on);
+    }
     if (on) {
       this.under.clear();
       this.over.clear();
@@ -140,6 +147,7 @@ export class ZombieLayer {
     const live = new Set<number>();
     this.under.clear();
     this.over.clear();
+    const view = this.scene.cameras.main.worldView;
     for (const z of st.zombies) {
       if (z.dead) continue;
       live.add(z.id);
@@ -153,6 +161,21 @@ export class ZombieLayer {
       const ty = z.py + (z.y - z.py) * alpha;
       let x = tileUnitToWorld(tx);
       let y = tileUnitToWorld(ty);
+
+      // Well off the screen (a big horde spreads over the whole map): drawn and animated by nobody, just kept where it is.
+      const off = this.lifted?.id !== z.id && (x < view.x - CULL || x > view.right + CULL || y < view.y - CULL || y > view.bottom + CULL);
+      if (off !== !!v.culled) {
+        v.culled = off;
+        if (!this.hidden) for (const o of [v.root, v.shadow, v.hp]) o.setVisible(!off);
+      }
+      if (off) {
+        v.root.setPosition(x, y);
+        v.shadow.setPosition(x + 4, y + 7);
+        v.hp.setPosition(x, y);
+        v.lastX = x;
+        v.lastY = y;
+        continue;
+      }
 
       // Walk cycle from distance travelled; idle zombies (bashing, waiting) sway slowly.
       const moved = Number.isNaN(v.lastX) ? 0 : Math.hypot(x - v.lastX, y - v.lastY);

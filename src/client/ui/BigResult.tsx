@@ -102,7 +102,9 @@ export function HeldOut(p: { stars: ComponentChildren; instant?: boolean; practi
     let n = 0;
     for (const s of host.querySelectorAll('.held-title b')) {
       if (!alive()) return;
-      pop(s, [{ opacity: 0, transform: 'translateY(-90px) scale(3)' }, { opacity: 1, transform: 'scale(.9)', offset: 0.8 }, { opacity: 1, transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.5,0,.8,.4)' });
+      // (each letter settles a little crooked, like OVERRUN's)
+      const tilt = (n % 2 ? 1 : -1) * (3 + (n % 3) * 2);
+      pop(s, [{ opacity: 0, transform: 'translateY(-90px) scale(3)' }, { opacity: 1, transform: 'scale(.9)', offset: 0.8 }, { opacity: 1, transform: `rotate(${tilt}deg)` }], { duration: 230, easing: 'cubic-bezier(.5,0,.8,.4)' });
       await wait(200);
       const m = midOf(s, host);
       const ring = host.appendChild(Object.assign(document.createElement('div'), { className: 'big-ring green' }));
