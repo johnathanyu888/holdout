@@ -256,6 +256,19 @@ async function onBoard(db: Store, who: Player, run: Run, score: number, size: nu
 
 const BOARD = 10;
 
+/** The house crews: a few marks on the all-time board for a new player to climb (marked as the house's own, never as players). */
+const HOUSE_CREWS: [string, number][] = [['Holdout: Sawmill', 15], ['Holdout: Night Shift', 12], ['Holdout: Gatekeepers', 9], ['Holdout: Last Light', 6], ['Holdout: First Watch', 3]];
+export const isHouseId = (id: string): boolean => id.startsWith('house:');
+
+/** Puts the house crews on the all-time board (once; later calls change nothing). */
+export async function seedHouseBoard(db: Store): Promise<void> {
+  for (const [i, [name, stars]] of HOUSE_CREWS.entries()) {
+    const id = `house:${i + 1}`;
+    if ((await db.zScore('stars', id)) !== undefined) continue;
+    await Promise.all([db.hSet('names', { [id]: name }), db.zAdd('stars', { member: id, score: stars })]);
+  }
+}
+
 export async function board(db: Store, userId: string | null, now: number): Promise<Board> {
   const night = nightNumber(now);
   const read = async (key: string, how: boolean): Promise<BoardRow[]> => {
@@ -264,7 +277,7 @@ export async function board(db: Store, userId: string | null, now: number): Prom
       top.map(async ({ member, score }) => {
         const [by, did] = await Promise.all([db.hGet('names', member), how ? db.hGet(key + ':how', member) : undefined]);
         const [size, seconds] = did ? (JSON.parse(did) as [number, number]) : [];
-        return { by: by ?? 'someone', score: Math.floor(score), ...(size !== undefined ? { size, seconds } : {}), ...(member === userId ? { me: true } : {}) };
+        return { by: by ?? 'someone', score: Math.floor(score), ...(isHouseId(member) ? { house: true } : {}), ...(size !== undefined ? { size, seconds } : {}), ...(member === userId ? { me: true } : {}) };
       }),
     );
   };

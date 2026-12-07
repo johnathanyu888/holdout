@@ -54,7 +54,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement, practiceWireRun } from '../core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SAWS, PRACTICE_SCHEDULE, PRACTICE_WIRES, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement, practiceWireRun } from '../core/practice';
 import { PRACTICE_SCORE_SPEED, PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
@@ -522,7 +522,79 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     session.clock.stop();
     session.practice.set('place');
     session.phase.set('build');
-    this.tickPractice();
+    this.playGoalBeat(() => this.tickPractice());
+  }
+
+  /** True while the tutorial's opening picture plays (the guide waits for it). */
+  private goalBeatOn = false;
+
+  /**
+   * The tutorial's first four seconds, with no words: three zombies come in from the edges toward
+   * the house's spot, the house lights up red, then the traps' spots outline themselves. Any tap or key skips it.
+   */
+  private playGoalBeat(done: () => void): void {
+    if (!this.add?.graphics || !this.tweens) return done();
+    const objs: Phaser.GameObjects.GameObject[] = [];
+    const home = tileToWorld(PRACTICE_HOUSE.x, PRACTICE_HOUSE.y);
+    const house = this.add.image(home.x, home.y, TEX.structures, 'home').setScale(PART_SCALE).setDepth(DEPTH.parts + home.y).setAlpha(0);
+    const ring = this.add.graphics().setDepth(DEPTH.fx);
+    const spots = this.add.graphics().setDepth(DEPTH.fx).setAlpha(0);
+    objs.push(house, ring, spots);
+    spots.lineStyle(3, 0xffe8a0, 1);
+    for (const s of [...PRACTICE_SAWS, ...PRACTICE_WIRES]) {
+      const o = tileOrigin(s.x, s.y);
+      spots.strokeRoundedRect(o.x + 3, o.y + 3, TILE - 6, TILE - 6, 8);
+    }
+    this.goalBeatOn = true;
+    this.tweens.add({ targets: house, alpha: 1, scale: { from: PART_SCALE * 1.5, to: PART_SCALE }, duration: 450, ease: 'Back.easeOut' });
+    PRACTICE_SCHEDULE.slice(0, 3).forEach((s, i) => {
+      const from = tileToWorld(s.x, s.y);
+      const face = Math.atan2(home.y - from.y, home.x - from.x);
+      const z = zombieFigure(this, 'shambler', from.x, from.y, face).setAlpha(0);
+      objs.push(z);
+      // (they gather a little short of the house, not on it)
+      const stop = { x: home.x - Math.cos(face) * TILE * 1.4, y: home.y - Math.sin(face) * TILE * 1.4 };
+      this.tweens.add({ targets: z, alpha: 1, duration: 250, delay: 300 + i * 220 });
+      this.tweens.add({
+        targets: z, x: stop.x, y: stop.y, duration: 2300, delay: 300 + i * 220, ease: 'Sine.easeInOut',
+        onUpdate: () => z.setRotation(face + 0.1 * Math.sin(this.time.now / 110 + i * 2)).setDepth(DEPTH.zombies + z.y),
+      });
+    });
+    // the house in danger: a red ring beating out of it
+    const beat = { k: 0 };
+    this.tweens.add({
+      targets: beat, k: 1, duration: 650, delay: 2500, repeat: 1,
+      onUpdate: () => {
+        ring.clear().lineStyle(6, 0xff3b30, 1 - beat.k).strokeCircle(home.x, home.y, TILE * (0.8 + 1.6 * beat.k));
+      },
+    });
+    // then where the traps go
+    this.tweens.add({ targets: spots, alpha: 1, duration: 350, delay: 3000, yoyo: true, hold: 500, repeat: 0 });
+    let over = false;
+    const finish = () => {
+      if (over) return;
+      over = true;
+      window.removeEventListener('pointerdown', finish, true);
+      window.removeEventListener('keydown', finish, true);
+      this.tweens.killTweensOf([...objs, beat]);
+      this.tweens.add({
+        targets: objs, alpha: 0, duration: 220,
+        onComplete: () => {
+          for (const o of objs) o.destroy();
+          this.goalBeatOn = false;
+          done();
+        },
+      });
+    };
+    window.addEventListener('pointerdown', finish, true);
+    window.addEventListener('keydown', finish, true);
+    this.time.delayedCall(4200, finish);
+    this.on(() => {
+      over = true;
+      window.removeEventListener('pointerdown', finish, true);
+      window.removeEventListener('keydown', finish, true);
+      this.goalBeatOn = false;
+    });
   }
 
   /** One existing finger pointer guides placements, explanations and raid controls. */
@@ -1687,7 +1759,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       else this.askHouse();
     }
 
-    if (session.practice.value && !this.skippingRaid) this.tickPractice();
+    if (session.practice.value && !this.skippingRaid && !this.goalBeatOn) this.tickPractice();
     if (this.raid) {
       // (hit-stop and slow-mo only in a live night: never in practice, a replay or a skip)
       const live = !this.why && !this.after && !this.skippingRaid;

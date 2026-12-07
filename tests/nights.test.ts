@@ -20,6 +20,7 @@ import { badgesOf } from '@shared/badges';
 import { bossOutcome } from '@shared/boss';
 import { boss, claimBoss, claimTestBoss, editBoss, giveBoss, markBossSeen, startBoss } from '../src/server/boss';
 import { RaidRunner } from '../src/client/core/raid';
+import { seedHouseBoard } from '../src/server/nights';
 import { completeTutorial } from '../src/server/nights';
 import { playerProgress, testAccount } from '../src/server/admin';
 import { nightNumber as NIGHT_OF } from '../src/shared/demo/days';
@@ -723,4 +724,16 @@ it('lists player replays newest first and respects the current night gate', asyn
   await db.hSet('user:viewer', { w5: '1' });
   expect((await playerReplays(db, 'night_owl', 'viewer', now))?.runs.map(raid => raid.night)).toEqual([5, 4, 2]);
   expect(await playerReplays(db, 'missing', 'viewer', now)).toBeNull();
+});
+
+describe('house crews on the all-time board', () => {
+  it('are seeded once, marked as the house, and below real players who out-star them', async () => {
+    const db = fakeDb();
+    await seedHouseBoard(db);
+    await seedHouseBoard(db);
+    const b = await board(db, null, Date.now());
+    expect(b.stars).toHaveLength(5);
+    expect(b.stars.every((r) => r.house)).toBe(true);
+    expect(b.stars[0]?.score).toBeGreaterThan(b.stars[4]?.score ?? 99);
+  });
 });

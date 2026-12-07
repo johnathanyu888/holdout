@@ -281,6 +281,8 @@ export interface BoardRow {
   size?: number;
   seconds?: number;
   me?: boolean;
+  /** One of the house's own crews (not a player). */
+  house?: boolean;
 }
 
 /** The leaderboard: tonight's points (each player's first win), and stars in all. */

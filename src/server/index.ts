@@ -26,7 +26,7 @@ import { challengeRun, dropChallenge, getChallenge, makeChallenge, postOf, valid
 import { challengeTitle } from '../shared/challenge';
 import { isTestingAdmin } from '../shared/admin';
 import { playerProgress, testAccount } from './admin';
-import { type Player, type Store, board, castVote, designsNow, markBestSeen, makeInfo, makeNight, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, playerReplays, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, userKey, voteInfo, watchList, winOf } from './nights';
+import { type Player, type Store, board, seedHouseBoard, castVote, designsNow, markBestSeen, makeInfo, makeNight, dropThread, getRun, getThread, giveBack, loadVariants, maySee, mourned, openCrates, nightEnding, nightIsOn, nightReport, profile, playerReplays, recordRun, setThread, shareRun, standing, takeOnce, unshareRun, userKey, voteInfo, watchList, winOf } from './nights';
 
 const POST_TITLE = 'Holdout: wire your traps, survive the night';
 
@@ -209,6 +209,7 @@ api.get('/watch/:id', async (c) => {
 // The leaderboard.
 api.get('/board', async (c) => {
   try {
+    await seedHouseBoard(db);
     return c.json<Board>(await board(db, context.userId ?? null, Date.now()));
   } catch (error) {
     console.error(`The leaderboard failed: ${error}`);

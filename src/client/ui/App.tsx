@@ -2827,9 +2827,13 @@ function Leaderboard() {
           {rows.map((r, i) => (
             <li key={i} class={r.me ? 'me' : ''} style={{ animationDelay: `${i * 28}ms` }}>
               <i class={`medal m${i + 1}`}>{i + 1}</i>
-              <button class="board-who" title={`See u/${r.by}'s yard`} onClick={() => session.yard.set(r.me ? '' : r.by)}>
-                u/{r.by}
-              </button>
+              {r.house ? (
+                <span class="board-who">{r.by}</span>
+              ) : (
+                <button class="board-who" title={`See u/${r.by}'s yard`} onClick={() => session.yard.set(r.me ? '' : r.by)}>
+                  u/{r.by}
+                </button>
+              )}
               {r.size !== undefined && <small>{r.size} pieces</small>}
               <span>
                 {r.score.toLocaleString('en-US')}
