@@ -36,6 +36,7 @@ export type SoundId =
   | 'groan'
   | 'punch'
   | 'wallBreak'
+  | 'impact'
   | 'wireSnap'
   | 'worn'
   | 'thunder'
@@ -772,6 +773,14 @@ class Sound {
       case 'punch':
         this.tone(95, 0.09, { wave: 'sine', vol: 0.35 * v, to: 55 });
         this.noise(0.05, { vol: 0.1 * v, type: 'lowpass', freq: 900 });
+        break;
+      case 'impact':
+        // a boom for the countdown: a sub drop that rings out, a heavy thump, a long low rumble (pitch: higher on each beat, vol: bigger)
+        this.tone(72 * p, 1.2, { wave: 'sine', vol: 0.8 * v, to: 24, attack: 0.003 });
+        this.tone(130 * p, 0.5, { wave: 'sine', vol: 0.55 * v, to: 40, attack: 0.002 });
+        this.noise(0.06, { vol: 0.28 * v, type: 'lowpass', freq: 1800, attack: 0.001 });
+        this.noise(1.5, { vol: 0.45 * v, type: 'lowpass', freq: 420, to: 50, attack: 0.01, delay: 0.01 });
+        this.tone(38 * p, 1.7, { wave: 'sine', vol: 0.3 * v, to: 26, attack: 0.08, delay: 0.05 });
         break;
       case 'wallBreak':
         this.noise(0.5, { vol: 0.4 * v, type: 'lowpass', freq: 1400, to: 200 });

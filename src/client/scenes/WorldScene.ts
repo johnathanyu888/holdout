@@ -1256,7 +1256,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
         if (e >= b && !done.has(100 + i)) {
           done.add(100 + i);
           this.cameras.main.shake(180 + i * 40, 0.002 + i * 0.0018);
-          sfx.play('select', { pitch: 0.9 + i * 0.25 });
+          sfx.play('impact', { pitch: 0.85 + i * 0.12, vol: 0.7 + i * 0.15 });
         }
       });
       if (e >= GO) {
@@ -1265,6 +1265,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
           done.add(GO);
           raid.paused = false;
           this.cameras.main.shake(320, 0.012);
+          sfx.play('impact', { pitch: 1.3, vol: 1.2 });
           sfx.play('wallBreak');
           sfx.play('powerOn');
         }
@@ -1810,6 +1811,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       },
     };
     this.tool = createTool(id, env);
+    // (only while building: in a raid, a drag pans the view and never picks a part up)
+    if (!building) this.tool = { ...this.tool, capturesDrag: false, capturesDragAt: () => false };
     if (session.practice.value) {
       const guided = this.tool;
       let wallRun: Tile[] | null = null;
