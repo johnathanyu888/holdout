@@ -499,6 +499,8 @@ export function BossBuild() {
     sfx.play('powerOn');
     session.boss.set(r.boss);
     setAt(null);
+    // (done: the card goes, with its exit, once the tile has landed)
+    setTimeout(close, 650);
   };
   const tell = there
     ? `${label(there.type)}${there.n > 1 ? ` level ${Math.min(12, there.n)}` : ''}, by u/${there.by}${there.n > 1 ? ' and others' : ''}`
@@ -593,7 +595,7 @@ export function BossBuild() {
               <p class="boss-note">{b.given ? 'Part added.' : 'Win tonight to add a part.'}</p>
             )}
             {!come && b.raid && b.raid.mine > 0 && !b.raid.claimed && (
-              <button class="big-btn ghost boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
+              <button class="boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
                 <IconPlay /> Watch the last raid
               </button>
             )}

@@ -1079,7 +1079,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   private houseLanded(): void {
     if (!session.placingHouse.value || !session.store.current.house || session.phase.value !== 'build') return;
     session.placingHouse.set(false);
-    if (session.mustPlace || session.mode !== 'demo') return this.beginRaid(false);
+    if (session.mustPlace || session.mode !== 'demo') return this.beginRaid();
     sfx.play('powerOn');
   }
 
@@ -1165,8 +1165,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       // the first ones to come: the camera starts over their way in, then swings to the house
       const first = practice || (session.mode === 'sandbox' && wave === 0) ? [] : buildSchedule(raidDay.spawns).slice(0, 6);
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (first.length && !calm && !practice && session.mode === 'demo' && !session.watching.value) {
-        this.playFightIntro(this.raid, h, first.map((e) => ({ x: Math.round(e.x), y: Math.round(e.y) })));
+      if (first.length && !calm && !practice) {
+        this.playFightIntro(this.raid, h, first.map((e) => ({ x: Math.round(e.x), y: Math.round(e.y), type: e.type })));
       } else if (first.length && !calm) {
         const g = first.map((e) => tileToWorld(Math.round(e.x), Math.round(e.y)));
         const raid = this.raid;
@@ -1186,15 +1186,19 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
    * the four gates light red one by one, 3, 2, 1 with a ring and a harder shake on each beat, then the
    * flash and everyone's in. (The words, bars and numbers are the page's: ui/FightIntro.) Any tap skips it.
    */
-  private playFightIntro(raid: RaidRunner, home: { x: number; y: number }, spawns: { x: number; y: number }[]): void {
+  private playFightIntro(raid: RaidRunner, home: { x: number; y: number }, spawns: { x: number; y: number; type: string }[]): void {
     const GO = 4100;
     const fit = fittedView(this.camera.size);
     const t0 = this.time.now;
     // one gate a side (the first place anyone comes in from that way), north, east, south, west
     const side = (p: { x: number; y: number }) => (p.y <= 0 ? 0 : p.x >= GRID - 1 ? 1 : p.y >= GRID - 1 ? 2 : 3);
-    const gates: ({ x: number; y: number } | null)[] = [null, null, null, null];
-    for (const s of spawns) gates[side(s)] ??= tileToWorld(s.x, s.y);
-    const lit = gates.filter((g): g is { x: number; y: number } => !!g);
+    const gates: ({ x: number; y: number; type: string } | null)[] = [null, null, null, null];
+    for (const s of spawns) gates[side(s)] ??= { ...tileToWorld(s.x, s.y), type: s.type };
+    const lit = gates.filter((g): g is { x: number; y: number; type: string } => !!g);
+    // (a zombie of the kind that comes, ghostly, at each way in: it fades in and out facing the house)
+    const ghosts = lit.map((p) => {
+      return zombieFigure(this, p.type, p.x, p.y, Math.atan2(home.y - p.y, home.x - p.x)).setAlpha(0);
+    });
     raid.paused = true;
     session.fightIntro.set(t0);
     this.camera.set({ cx: home.x, cy: home.y, zoom: fit.zoom * 2.6 });
@@ -1210,6 +1214,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       this.introTick = null;
       this.introEnd = null;
       g.destroy();
+      ghosts.forEach((z) => z.destroy());
       session.fightIntro.set(null);
       if (this.raid === raid) {
         raid.paused = false;
@@ -1225,14 +1230,18 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       if (this.raid !== raid || session.phase.value !== 'raid') return end();
       const e = now - t0;
       g.clear();
-      const r = TILE * 0.38;
+      // (each way in: a red glow, and its ghost zombie fading in and out, one gate after another)
       for (const [i, p] of lit.entries()) {
-        const on = e >= 600 + i * 250;
-        const pulse = 0.5 + 0.5 * Math.sin(now / 110 + i);
-        if (on) g.fillStyle(0xff3b2c, 0.25 + 0.2 * pulse).fillCircle(p.x, p.y, r * (1.7 + 0.5 * pulse));
-        g.fillStyle(on ? 0xff3b2c : 0x5a1a14, 1).fillCircle(p.x, p.y, r);
-        g.lineStyle(Math.max(2, TILE * 0.1), 0xffffff, 1).strokeCircle(p.x, p.y, r);
-        if (on && !done.has(i)) {
+        const start = 600 + i * 250;
+        const k = Math.max(0, Math.min(1, (e - start) / 450));
+        const gone = 1 - Math.max(0, Math.min(1, (e - GO) / 250));
+        const pulse = 0.5 + 0.5 * Math.sin(now / 210 + i * 2);
+        const a = k * gone;
+        const z = ghosts[i] as Phaser.GameObjects.Container;
+        z.setAlpha((0.15 + 0.7 * pulse) * a).setDepth(DEPTH.zombies + p.y);
+        for (const part of z.list as Phaser.GameObjects.Image[]) part.setTint(0xcfe6ff);
+        if (a > 0) g.fillStyle(0xff3b2c, (0.12 + 0.2 * pulse) * a).fillCircle(p.x, p.y, TILE * (0.9 + 0.3 * pulse));
+        if (e >= start && !done.has(i)) {
           done.add(i);
           sfx.play('select', { pitch: 0.8 + i * 0.12, vol: 0.7 });
         }
@@ -1262,6 +1271,15 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
         if (e >= GO + 1200) end();
       }
     };
+  }
+
+  /** The build with only the wires still standing in the raid (for the power glow), the same object till one falls. */
+  private standing: { base: Contraption; n: number; c: Contraption } | null = null;
+  private standingBuild(raid: RaidRunner): Contraption {
+    const base = session.store.current;
+    const wires = base.wires.filter((w) => raid.sim.wire[key(w.x, w.y)]);
+    if (this.standing?.base !== base || this.standing.n !== wires.length) this.standing = { base, n: wires.length, c: { ...base, wires } };
+    return this.standing.c;
   }
 
   private skipTestRaid(): void {
@@ -2057,8 +2075,9 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       time: t,
       px: px * dpr,
       building: phase === 'build',
+      raiding: phase === 'raid' && !!this.raid && !this.raid.done,
       sel: session.selected.value,
-      c: session.store.current,
+      c: phase === 'raid' && this.raid ? this.standingBuild(this.raid) : session.store.current,
       parts: this.entities.placedParts,
       preview: this.entities.previewData,
       tool: phase === 'build' ? session.tool.value : 'select',

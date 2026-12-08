@@ -1318,7 +1318,7 @@ function Sighting() {
   const [gone, setGone] = useState(0);
   useEffect(() => {
     if (!s) return;
-    const h = setTimeout(() => setGone(s.id), 3600);
+    const h = setTimeout(() => setGone(s.id), 2200);
     return () => clearTimeout(h);
   }, [s]);
   if (!s || gone === s.id) return null;
@@ -2360,7 +2360,9 @@ function RaidBar() {
       row.style.minWidth = me.style.minWidth = `${w}px`;
       // (the powers sit clear above the bar, whatever its height)
       const wrap = row.closest<HTMLElement>('.raid-actions');
-      if (wrap) wrap.style.bottom = `${Math.round(window.innerHeight - me.getBoundingClientRect().top + 14)}px`;
+      // (without the slide-in's offset, or the powers would sit where the bar is once it lands)
+      const slide = parseFloat(getComputedStyle(me).translate.split(' ')[1] ?? '') || 0;
+      if (wrap) wrap.style.bottom = `${Math.round(window.innerHeight - (me.getBoundingClientRect().top - slide) + 14)}px`;
     };
     const ro = new ResizeObserver(() => requestAnimationFrame(fit));
     ro.observe(row);
@@ -2678,13 +2680,13 @@ function WonActions(p: { r: RaidResult }) {
           <Face name={session.init.userName} src={mine} />
         </button>
       )}
-      {(make?.can || make?.mine) && (
+      {session.init?.userName && !session.trial && (
         <button
-          class={`bf-round make ${!make.can ? 'lost' : make.mine ? '' : 'nudge'}`}
-          title={make.can ? 'Make tomorrow' : 'Not #1 any more'}
-          aria-label={make.can ? 'Make tomorrow' : 'Not #1 any more'}
-          aria-disabled={!make.can}
-          onClick={() => (make.can ? session.makerOpen.set(true) : toast('Someone beat you. Try again tomorrow'))}
+          class={`bf-round make ${!make?.can ? 'lost' : make.mine ? '' : 'nudge'}`}
+          title={make?.can ? 'Make tomorrow' : 'Be #1 to make tomorrow'}
+          aria-label={make?.can ? 'Make tomorrow' : 'Be #1 to make tomorrow'}
+          aria-disabled={!make?.can}
+          onClick={() => (make?.can ? session.makerOpen.set(true) : toast(make?.mine ? 'Someone beat you. Try again tomorrow' : 'Be #1 tonight to make tomorrow'))}
         >
           <IconCrown />
         </button>

@@ -50,6 +50,8 @@ export interface PreviewInfo {
 }
 
 export interface GuideInput {
+  /** A raid is on: the power colours stay (on the wires still standing). */
+  raiding?: boolean;
   /** Show the strength numbers on wires. */
   strengths: boolean;
   time: number;
@@ -123,7 +125,7 @@ export class GuideLayer {
     this.under.clear();
     this.glow.clear();
     this.used = 0;
-    if (o.building && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
+    if ((o.building || o.raiding) && !o.housing) this.links.draw(this.glow, o.c, o.sel ?? (o.tool === 'select' ? o.hover : null), o.time);
     if (o.showPaths) this.drawPaths(o);
     if (o.building && o.spawns) this.drawGates(o, o.spawns);
     if (o.building && o.coachTile) this.drawCoachTile(o.coachTile, o.time);
