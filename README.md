@@ -2,8 +2,6 @@
 
 **A daily zombie-defense circuit puzzle that lives inside a Reddit post.**
 
-![Holdout: a wired defense holding the line](src/client/splash-media/poster.jpg)
-
 Every night the whole subreddit gets the same map, the same zombie wave and the same kit. You wire a machine out of saws, spikes, flames, crushers and a lot of copper, then press **Fight** and watch the horde walk into it. Hold the house until dawn and you earn a part, a star rating and a place on the board. Then you get to see how everyone else solved the same night.
 
 Holdout is built with [Devvit Web](https://developers.reddit.com/) (a Reddit app that runs in a post), Phaser 3 for the lawn, Preact for the interface and a deterministic TypeScript simulation that the client and the server both run.
