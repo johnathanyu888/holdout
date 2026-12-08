@@ -12810,3 +12810,10 @@ body:has(.fi) #game { animation: fi-shake 5.2s linear both; }
   #ui .tray.v2 .tool .key { font-size: 9px; top: 3px; left: 5px; }
   #ui .tray.v2 .tool .count { font-size: 10px; padding: 1px 4px; right: 2px; bottom: 2px; }
 }
+
+/* Fight and Try again: no lift at all, the lettering sits in the middle of the button */
+#ui .tray-wrap .fight-saw .fs-text b, #ui .fight-saw .fs-text b { transform: none !important; }
+#ui .bf:has(.overrun) .bf-bottom > .big-btn { padding-top: 0 !important; padding-bottom: 0 !important; }
+/* measured: the glyphs sit about 1.5px under the box centre, and the raised depth hangs lower still, so a small lift centres face plus depth */
+#ui .tray-wrap .fight-saw .fs-text b, #ui .fight-saw .fs-text b { transform: translateY(-2.5px) !important; }
+#ui .bf:has(.overrun) .bf-bottom > .big-btn { padding-bottom: 4px !important; }
