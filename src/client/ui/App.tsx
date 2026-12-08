@@ -518,7 +518,7 @@ function ComingWhisper() {
 
 // ---- briefing -------------------------------------------------------------------
 
-const BRIEFING_SECONDS = 30;
+const BRIEFING_SECONDS = 12;
 
 /** The opening's one line, over the dusk; a tap anywhere skips it. */
 const RANK_NAME: Record<string, string> = {
@@ -710,8 +710,17 @@ function Loadout(p: { onGo(sel: Pick[]): void; goRef: { current: (() => void) | 
   const [sel, setSel] = useState<Pick[]>([0, 0, 0]);
   const d = draftAt(base, session.level, sel, session.got, session.unlocked);
   const rows = d.rounds;
-  const name = (o: DraftOffer) => (o.type === 'walls' ? 'Walls' : (SHORT[o.type ?? ''] ?? partLabel(o.type ?? '')));
+  const BACKUP_ONLY: Record<string, string> = { latch: 'Lever + wire' };
+  const TIGHT: Record<string, string> = { pressure_plate: 'Plate', flame_vent: 'Flame', wrecking_ball: 'Wrecker', tesla_coil: 'Tesla' };
+  const name = (o: DraftOffer, r: number) => (o.type === 'walls' ? 'Walls' : r === 2 ? (BACKUP_ONLY[o.type ?? ''] ?? TIGHT[o.type ?? ''] ?? SHORT[o.type ?? ''] ?? partLabel(o.type ?? '')) : (TIGHT[o.type ?? ''] ?? SHORT[o.type ?? ''] ?? partLabel(o.type ?? '')));
   const count = (o: DraftOffer) => (o.type === 'walls' ? '' : `×${o.parts?.[o.type ?? ''] ?? ''}`);
+  // (what comes with it besides the part itself, in a few words)
+  const extra = (o: DraftOffer) => {
+    const m = o.materials ?? {};
+    const bits = [m.wood ? `${m.wood} wood` : '', m.stone ? `${m.stone} stone` : '', m.wire ? `${m.wire} wire` : ''].filter(Boolean);
+    const more = Object.entries(o.parts ?? {}).filter(([k]) => k !== o.type).map(([k, n]) => `+${n} ${(SHORT[k] ?? partLabel(k)).toLowerCase()}`);
+    return [...more, ...bits].slice(0, 2).join(', ');
+  };
   const tap = (r: number, k: number) => {
     sfx.play('pick', { vol: 0.6 });
     const want = [...sel];
@@ -725,19 +734,26 @@ function Loadout(p: { onGo(sel: Pick[]): void; goRef: { current: (() => void) | 
     setSel(want);
   };
   p.goRef.current = () => p.onGo(sel);
+  const LABEL = ['Power', 'Trap', 'Backup'];
   return (
-    <div class="loadout">
+    <div class="loadout lo2">
       <h1 class="stage-title">Take into the night</h1>
       {rows.map((offers, r) => (
-        <div class="lo-row" key={r} role="radiogroup" aria-label={ASKS[r] ?? ''}>
-          {offers.map((o, k) => (
-            <button key={`${o.type}${k}`} role="radio" aria-checked={sel[r] === k} class={`lo-part ${sel[r] === k ? 'on' : ''}`} onClick={() => tap(r, k)}>
-              <img src={icon(o.type === 'walls' ? 'wall_stone_ew_a' : (o.type ?? ''))} alt="" />
-              <span>{name(o)}</span>
-              {count(o) && <b>{count(o)}</b>}
-            </button>
-          ))}
-        </div>
+        <section class="lo2-row" key={r}>
+          <h2 class="lo2-label">
+            {LABEL[r]}
+            {offers.length === 1 && <i>Included</i>}
+          </h2>
+          <div class="lo2-offers" role="radiogroup" aria-label={ASKS[r] ?? ''}>
+            {offers.map((o, k) => (
+              <button key={`${o.type}${k}`} role="radio" aria-checked={sel[r] === k} disabled={offers.length === 1} class={`lo2-part ${sel[r] === k ? 'on' : ''}`} onClick={() => tap(r, k)}>
+                <img src={icon(o.type === 'walls' ? 'wall_stone_ew_a' : (o.type ?? ''))} alt="" />
+                <strong>{name(o, r)}</strong>
+                <small>{count(o)} {extra(o)}</small>
+              </button>
+            ))}
+          </div>
+        </section>
       ))}
       <button class="big-btn" onClick={() => p.onGo(sel)}>
         Start building
@@ -891,6 +907,33 @@ function Tray() {
     const el = id ? stripRef.current?.querySelector<HTMLElement>(`[data-slot="${id}"]`) : null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [coach?.step.slot, tool]);
+  // (more parts than fit: a chevron on the edge says to swipe or scroll, and the bar nudges once)
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener('scroll', check);
+      ro.disconnect();
+    };
+  }, [order.length]);
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!more || !el || el.scrollLeft > 0 || readFlag('strip-nudged') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setFlag('strip-nudged');
+    const t1 = setTimeout(() => el.scrollTo({ left: 36, behavior: 'smooth' }), 700);
+    const t2 = setTimeout(() => el.scrollTo({ left: 0, behavior: 'smooth' }), 1500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [more]);
   const btn = (id: string) => {
     const sl = slot(id);
     return (
@@ -924,6 +967,7 @@ function Tray() {
         <div class={`tray v2 ${wide ? 'all' : ''}`} role="toolbar" aria-label="Build tools" onMouseLeave={() => setHover(null)}>
           <div class="tray-tools">{(groups.find((g) => g.name === 'Tools')?.ids ?? []).map(btn)}</div>
           <div class="tray-main">
+            <i class={`strip-more ${more ? 'on' : ''}`} aria-hidden="true" />
             <div class="tray-strip" ref={stripRef} onWheel={onStripWheel}>
               <div class="strip-group">
                 <div class="strip-slots">{itemGroups.flatMap((g) => g.ids).map(btn)}</div>
@@ -2578,6 +2622,9 @@ function WonActions(p: { r: RaidResult }) {
     const ask = () => {
       t = window.setTimeout(() => {
         if (document.querySelector('.held') && !document.querySelector('.bf.held-in')) return ask();
+        // (one card at a time: the streak, then the crate, then this)
+        const m = session.me.value;
+        if (session.streakUp.value || session.showUp.value || session.bestUp.value || document.querySelector('.streak-fire, .crate-wrap') || (m && !m.lost && foundAt(m) > m.seen)) return ask();
         if (lead()) session.makerOpen.set(true);
         else bossNext();
       }, 1000);
@@ -2593,7 +2640,7 @@ function WonActions(p: { r: RaidResult }) {
     }
   }, []);
   useObs(session.boss);
-  useObs(session.me);
+  const me = useObs(session.me);
   const make = useObs(session.make);
   // (topping tonight's board makes them tomorrow's maker)
   useEffect(() => {
@@ -2602,7 +2649,7 @@ function WonActions(p: { r: RaidResult }) {
       // (tomorrow is the server's: the calendar's next night, not the one after whatever's being played)
       if (b?.ok && b.mine.tonight?.rank === 1) session.make.set({ night: session.make.value?.night ?? b.night + 1, can: true, mine: session.make.value?.mine ?? null });
     });
-  }, []);
+  }, [me]); // (again once the win's been told: the board may not have had it yet)
   const waits = bossWaits();
   const canShare = !!session.init?.userName && !!p.r.run;
   return (
@@ -3162,25 +3209,27 @@ function ShareResult() {
   };
   return (
     <div class="modal-wrap watch-wrap" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div class="card watch-list" role="dialog" aria-label="Share result">
+      <div class="card watch-list share-card" role="dialog" aria-label="Share result">
         <div class="watch-head">
           <h1 class="stage-title">Share result</h1>
           <button class="watch-x" aria-label="Close" onClick={close}>
             <IconClose />
           </button>
         </div>
+        <p class="share-eyebrow">Your result</p>
         <p class="share-line">{line}</p>
         <label class="share-as" for="share-text">
           Add a note (optional)
+          <span class="share-count">{note.length}/{SHARE_MAX}</span>
         </label>
         <textarea id="share-text" class="share-text" rows={3} maxLength={SHARE_MAX} value={note} disabled={posting} onInput={(e) => setNote(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} />
         <p class="share-where">Posts to tonight’s thread.</p>
         {why && <p class="share-why">{why}</p>}
         <div class="share-btns">
-          <button class="share-post" disabled={posting} onClick={post}>
+          <button class="big-btn share-post" disabled={posting} onClick={post}>
             {posting ? 'Posting...' : 'Post'}
           </button>
-          <button class="share-cancel" disabled={posting} onClick={close}>
+          <button class="big-btn ghost share-cancel" disabled={posting} onClick={close}>
             Cancel
           </button>
         </div>

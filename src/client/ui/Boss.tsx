@@ -139,6 +139,7 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
   const ref = useRef<HTMLCanvasElement>(null);
   const now = useRef(p);
   now.current = p;
+  const hover = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     const el = ref.current;
     const g = el?.getContext('2d');
@@ -189,6 +190,17 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
         }
       }
       put(icon('home'), BOSS_HOUSE.x, BOSS_HOUSE.y, 1); // (one tile, like any part: no bigger, or it hides its neighbours)
+      // (the part you hold, ghosted on the tile under the pointer, as when building)
+      const h = hover.current;
+      if (offer && h && !(at && at.x === h.x && at.y === h.y)) {
+        const ok = !parts.some((q) => q.x === h.x && q.y === h.y) && bossSpot(parts, h.x, h.y, offer);
+        g.fillStyle = ok ? 'rgba(255,255,255,0.22)' : 'rgba(255,90,70,0.3)';
+        g.fillRect(h.x * T, h.y * T, T, T);
+        if (ok) put(art(offer), h.x, h.y, 1.12, 0.55);
+        g.strokeStyle = ok ? '#fff' : '#ff6a5a';
+        g.lineWidth = 2;
+        g.strokeRect(h.x * T, h.y * T, T, T);
+      }
       if (at) {
         const taken = parts.some((q) => q.x === at.x && q.y === at.y);
         if (offer && !taken && bossSpot(parts, at.x, at.y, offer)) put(art(offer), at.x, at.y, 1.2, 0.65 + 0.35 * beat);
@@ -225,6 +237,13 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
       window.removeEventListener('resize', fitAll);
     };
   }, []);
+  const tileAt = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const side = Math.min(r.width, r.height);
+    const x = Math.floor(((e.clientX - r.left - (r.width - side) / 2) / side) * GRID);
+    const y = Math.floor(((e.clientY - r.top - (r.height - side) / 2) / side) * GRID);
+    return x >= 0 && y >= 0 && x < GRID && y < GRID ? { x, y } : null;
+  };
   const tap = (e: PointerEvent) => {
     // (the square's drawn to fit the box, centred: object-fit contain)
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -233,7 +252,7 @@ function Field(p: { parts: readonly BossTile[]; offer: string | null; at: { x: n
     const y = Math.floor(((e.clientY - r.top - (r.height - side) / 2) / side) * GRID);
     if (x >= 0 && y >= 0 && x < GRID && y < GRID) p.onTap({ x, y });
   };
-  return <canvas class="boss-field" ref={ref} onPointerDown={tap} aria-label="The field everyone's building" />;
+  return <canvas class="boss-field" ref={ref} onPointerDown={tap} onPointerMove={(e) => (hover.current = tileAt(e))} onPointerLeave={() => (hover.current = null)} aria-label="The field everyone's building" />;
 }
 
 /** The reveal stops once the health bar has filled (s). */
@@ -574,7 +593,7 @@ export function BossBuild() {
               <p class="boss-note">{b.given ? 'Part added.' : 'Win tonight to add a part.'}</p>
             )}
             {!come && b.raid && b.raid.mine > 0 && !b.raid.claimed && (
-              <button class="boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
+              <button class="big-btn ghost boss-last" onClick={() => b.raid && session.actions.watchBoss(b.raid)}>
                 <IconPlay /> Watch the last raid
               </button>
             )}

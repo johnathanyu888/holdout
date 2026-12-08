@@ -418,6 +418,7 @@ export function MapIntro() {
         </em>
       </div>
       <canvas ref={ref} />
+      <p class="map-intro-skip">Tap to skip</p>
     </div>
   );
 }
