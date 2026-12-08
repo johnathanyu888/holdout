@@ -74,7 +74,7 @@ interface Streak {
 const CLOUD_KEY = 'cloud-puff';
 /** How solid a cloud is at its whitest, and how dark the shadow it throws, in daylight. */
 const CLOUD_ALPHA = 0.2;
-const SHADOW_ALPHA = 0.05;
+const SHADOW_ALPHA = 0.03;
 /** The shadow falls down and to the right of its cloud (world px). */
 const SHADOW_AT = { x: 70, y: 100 };
 
@@ -97,7 +97,7 @@ export class AmbientLayer {
     this.makeTextures();
     this.g = scene.add.graphics().setDepth(DEPTH.canopy + 3);
     this.calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    if (!this.calm && this.air.kind === 'leaf') this.makeClouds();
+    if (!this.calm) this.makeClouds();
     const n = this.calm ? Math.round(this.air.count / 3) : this.air.count;
     for (let i = 0; i < n; i++) {
       const leaf = this.spawn(scene.add.image(0, 0, LEAF_KEYS[i % LEAF_KEYS.length] as string));
@@ -137,7 +137,7 @@ export class AmbientLayer {
       const size = 0.9 + (i % 3) * 0.3;
       const sh = this.scene.add.image(x, y, CLOUD_KEY).setTint(0x000000).setDepth(DEPTH.canopy + 1).setAlpha(0).setScale(size);
       const s = this.scene.add.image(x, y, CLOUD_KEY).setDepth(DEPTH.canopy + 2).setAlpha(0).setScale(size);
-      this.clouds.push({ s, sh, drift: 0.2 + i * 0.06 });
+      this.clouds.push({ s, sh, drift: 0.45 + i * 0.12 });
     }
   }
 

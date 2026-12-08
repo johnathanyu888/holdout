@@ -369,3 +369,8 @@ footer {
 @media (max-height: 430px) {
   .splash footer { padding-bottom: 20px; }
 }
+
+/* (a night a player made: the name sits higher with the maker right under it, clear of the lawn) */
+.has-maker .splash header { gap: 3px; padding-top: 6px; padding-bottom: 8px; }
+.has-maker .night-by { margin: -2px 0 0; }
+.has-maker .wave { inset: 31% 0 24%; }

@@ -25,6 +25,7 @@ function showWave(number: number, variant = 0, level = 0): void {
   const made = document.getElementById('made') as HTMLElement;
   const by = document.getElementById('by') as HTMLElement;
   made.hidden = by.hidden = !day.maker;
+  document.body.classList.toggle('has-maker', !!day.maker);
   by.textContent = day.maker ? `made by u/${day.maker.by}` : '';
   roster.textContent = groups.map(g => g.type.charAt(0).toUpperCase() + g.type.slice(1)).join('  /  ');
   const types = groups.flatMap(g => Array.from({ length: Math.min(g.count, 6) }, () => g.type));

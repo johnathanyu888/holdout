@@ -78,6 +78,11 @@ export class BootScene extends Phaser.Scene {
         return;
       }
       if (session.init?.variant !== undefined && !session.watching.value) session.settleTonight(session.init.variant);
+      // (a night a player made can be in another place than the one loaded before the answer came)
+      if (this.loaded && (session.day.scene ?? 'meadow') !== this.loaded) {
+        this.scene.restart();
+        return;
+      }
       session.vote.set(session.init?.vote ?? null);
       session.make.set(session.init?.make ?? null);
       if (session.init?.win && session.night === session.tonight) session.haveWon(session.init.win);
