@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { needsPractice, practiceVeteranBuild, PRACTICE_VETERAN_SIZE, practiceBuild, practiceDay, practicePlacement, PRACTICE_SAW, PRACTICE_SCHEDULE, tutorialKey } from '../src/client/core/practice';
+import { needsPractice, practiceVeteranBuild, PRACTICE_VETERAN_SIZE, practiceBuild, practiceDay, practicePlacement, PRACTICE_SAW, PRACTICE_SCHEDULE, PRACTICE_KINDS, practiceSchedule, tutorialKey } from '../src/client/core/practice';
 import { createApi } from '../src/client/core/api';
 import { placePart, placeWires, validate } from '@shared/build/rules';
 import { createSim, powerPreview, snapshot, step } from '@shared/sim';
@@ -113,5 +113,18 @@ describe('the guided first night', () => {
     const after = (await createApi().init()).me!;
     expect(after).toMatchObject({ ...before, tutorialDone: true });
     expect(needsPractice(after, null, null)).toBe(false);
+  });
+
+  it('tonight zombie kinds join the first raid, and the small build beats every combination of them', () => {
+    expect(practiceSchedule(['shambler', 'sprinter']).map(z => z.type)).toEqual(['shambler', 'shambler', 'shambler', 'sprinter', 'shambler', 'shambler']);
+    expect(practiceSchedule(['screamer', 'brute']).map(z => z.type)).toEqual(PRACTICE_SCHEDULE.map(z => z.type));
+    const lever = (() => { const b = practiceBuild(); return { ...b, parts: b.parts.map(p => p.type === 'latch' ? { ...p, config: { on: 1 } } : p) }; })();
+    for (let i = 0; i < PRACTICE_KINDS.length; i++) {
+      const kinds = [0, 1, 2].map(k => PRACTICE_KINDS[(i + k) % PRACTICE_KINDS.length]!);
+      const sim = createSim(practiceDay(), lever, { schedule: practiceSchedule(kinds) });
+      for (let n = 0; n < 2400 && sim.outcome === undefined; n++) step(sim);
+      expect(sim.stats.breachBy, kinds.join()).toBeNull();
+      expect(sim.stats.killed, kinds.join()).toBe(sim.stats.spawned);
+    }
   });
 });

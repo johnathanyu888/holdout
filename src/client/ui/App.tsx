@@ -181,7 +181,8 @@ export function App() {
           {homeLabel()}
         </button>
       )}
-      {phase === 'raid' && !practice && <Sighting />}
+      {phase === 'raid' && !practice?.startsWith('score-') && <Sighting />}
+      {phase === 'raid' && !practice?.startsWith('score-') && <MusicCredit />}
       <ReplayBars />
       {(phase === 'build' || phase === 'raid') && (!practice || practice === 'flip') && <Inspector />}
       {phase === 'build' && !practice && <RockCard />}
@@ -2275,6 +2276,11 @@ function NightFx() {
       <div key={beat} class={`danger ${danger > 0 ? 'on' : ''}`} style={{ '--danger': danger }} />
     </div>
   );
+}
+
+/** The raid's song is Makai Symphony's, free to use with credit: named for a few seconds as each raid begins. */
+function MusicCredit() {
+  return <p class="music-credit" aria-label="Music: Dragon Fire by Makai Symphony">Music: "Dragon Fire" by Makai Symphony</p>;
 }
 
 /** The raid actions: two spells (one each a night) and Overcharge (on a cooldown). Tap one, then tap the lawn. */

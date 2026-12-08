@@ -54,7 +54,7 @@ import { local } from '../core/api';
 import type { BossRaid, SavedRun } from '@shared/types/api';
 import type { DayConfig } from '@shared/types/day';
 import { fittedView, worldToScreen } from '../core/viewMath';
-import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SAWS, PRACTICE_SCHEDULE, PRACTICE_WIRES, TEACH_POWERS, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement, practiceWireRun } from '../core/practice';
+import { PRACTICE_HOUSE, PRACTICE_LEVER, PRACTICE_SAW, PRACTICE_SAWS, PRACTICE_SCHEDULE, PRACTICE_WIRES, TEACH_POWERS, practiceSchedule, PRACTICE_VETERAN_SIZE, practiceDay, practiceFunnelRun, practiceFunnelPlacement, practicePlacement, practiceWireRun } from '../core/practice';
 import { PRACTICE_SCORE_SPEED, PRACTICE_SCORE_TIME, type RewardPiece } from '../core/practice';
 import { maskOf, wallSprite, wireSprite } from '../render/autotile';
 
@@ -1048,7 +1048,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     if (session.practice.value) {
       if (session.practice.value !== 'fight') return;
       session.practice.set(TEACH_POWERS ? 'raid' : 'watch');
-      this.beginRaid(false, { day: session.day, schedule: PRACTICE_SCHEDULE });
+      this.beginRaid(false, { day: session.day, schedule: this.practiceWave() });
       return;
     }
     if (!session.store.current.house) return this.askHouse();
@@ -1907,10 +1907,15 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     this.router.setTool(this.tool);
   }
 
+  /** The first night's raid: the usual ways in, with a taste of tonight's own zombies. */
+  private practiceWave(): SpawnEntry[] {
+    return practiceSchedule(dayForNight(session.tonight).spawns.zombies.map((z) => z.type));
+  }
+
   /** Tonight's wave, while building (for its arrows on the lawn's edges). */
   private gateSpawns() {
     if (session.phase.value !== 'build' || session.mode !== 'demo' || session.placingHouse.value) return null;
-    return session.practice.value ? PRACTICE_SCHEDULE : session.day.spawns;
+    return session.practice.value ? this.practiceWave() : session.day.spawns;
   }
 
   /** Just after a part or wall is put down: every way in shows its path for a moment. */

@@ -129,6 +129,15 @@ export const PRACTICE_SCHEDULE: SpawnEntry[] = [
   { step: 85, x: 15, y: 11, type: 'shambler' },
 ];
 
+/** The kinds the first night's small build can beat (checked in tests/practice.test.ts): the screamer, brute and bloater would overrun it, so they wait for the real night. */
+export const PRACTICE_KINDS = ['sprinter', 'mender', 'phantom', 'crawler', 'gnawer', 'brood', 'riot', 'digger'];
+
+/** The same four ways in, with tonight's other zombie kinds (up to three) in place of the last shamblers: a first taste of what is coming. */
+export function practiceSchedule(kinds: readonly string[]): SpawnEntry[] {
+  const extra = [...new Set(kinds)].filter(t => PRACTICE_KINDS.includes(t)).slice(0, 3);
+  return PRACTICE_SCHEDULE.map((e, i) => (i >= 3 && extra[i - 3] ? { ...e, type: extra[i - 3] as SpawnEntry['type'] } : e));
+}
+
 export const tutorialKey = (name: string | null | undefined): string => `tutorial-done:${name?.toLowerCase() ?? 'anonymous'}`;
 
 /** Account progress takes priority over this browser's played flag. */

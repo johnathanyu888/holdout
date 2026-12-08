@@ -386,3 +386,20 @@ footer {
 .splash footer { padding-bottom: 38px; }
 @media (max-height: 560px) { .hello { margin-top: 12px; } .splash footer { padding-bottom: 30px; } }
 @media (max-height: 430px) { .hello { margin-top: 8px; } .splash footer { padding-bottom: 22px; } }
+
+/* a short phone post with the night's news: everything a little tighter, so a taller system font cannot push the streak line out of the card */
+@media (max-height: 560px) {
+  .has-news header { padding: 8px 16px 8px; }
+  .has-news .news { padding: 8px 14px; }
+  .has-news .news-row { margin-top: 4px; padding: 2px 9px; }
+  .has-news .news-row img { width: 26px; height: 26px; }
+  .has-news .fig { padding: 3px 6px; }
+  .has-news .bar { margin: 6px 0 2px; }
+  .has-news footer { padding-top: 14px; }
+  .splash footer { padding-bottom: 36px; }
+  .hello { margin-top: 10px; }
+}
+
+/* the maker's name: a light frosted tag (a hard dark pill looked heavy on a pale map), and the scene sits lower so the tag never covers its first part */
+.night-by { padding: 2px 12px; background: rgba(10, 22, 20, 0.5); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: none; font-size: clamp(11px, 3.2vw, 13px); font-weight: 800; letter-spacing: 0.02em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.has-maker .wave { inset: 37% 0 25%; }
