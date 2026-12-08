@@ -826,9 +826,12 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       const y1 = Math.max(...bounds.map(p => p.y)) + 3;
       const wideView = this.frameView({ ...tileOrigin(x0, y0), w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
       // (the very first frame: the whole lawn, so the ways in, the house's spot and the trap spots all show before anything is zoomed on)
-      const first = state === 'place' && !c.parts.length && !c.wires.length && !c.walls.length && !c.house;
+      // (until the wire is in hand: then the view closes in once, and stays put for the wire and all three saws)
+      const first = state === 'place' && !c.parts.length && !c.wires.length && !c.walls.length && !c.house && session.tool.value !== 'wire';
       const view = first
         ? this.frameView({ ...tileOrigin(-1.5, -1.5), w: 19 * TILE, h: 19 * TILE })
+        : state === 'place'
+        ? this.frameView({ ...tileOrigin(3, 6), w: 5 * TILE, h: 4 * TILE })
         : state === 'funnel' && tile
         ? this.frameView({ ...tileOrigin(2, 4), w: 10 * TILE, h: 7 * TILE })
         : session.phase.value === 'raid' && !point
@@ -1852,6 +1855,8 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
         },
         onCancel: () => { wallRun = null; guided.onCancel?.(); },
         onTap: p => {
+        // (the view is still easing in: the square is on the move, so a tap now would land on the wrong tile)
+        if (this.camera.easing) return;
         const target = this.practiceTarget();
         if (session.practice.value === 'house' && p.tile && p.tile.x < 7) return toast('Place your house behind the saws');
         // (one tile left is a tap, as it says: only a longer gap needs the drag)
@@ -2608,9 +2613,9 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     // (nothing but the house while it's being placed)
     const building = session.phase.value === 'build' && !session.placingHouse.value;
     if (ctrl && e.key.toLowerCase() === 'z') {
-      if (building) (e.shiftKey ? session.store.redo() : session.store.undo());
+      if (building && !session.practice.value) (e.shiftKey ? session.store.redo() : session.store.undo());
     } else if (ctrl && e.key.toLowerCase() === 'y') {
-      if (building) session.store.redo();
+      if (building && !session.practice.value) session.store.redo();
     } else if (ctrl) {
       return;
     } else {

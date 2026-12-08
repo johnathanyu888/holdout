@@ -43,6 +43,17 @@ function openGame(event: MouseEvent, entry: 'game' | 'watch'): void {
     sfx.unlock();
     sfx.play('click');
   }
+  // (Reddit shows its own blank page while the game loads: say so on the button, the one thing still in sight)
+  if (entry === 'game' && !play.dataset.label) {
+    play.dataset.label = play.textContent ?? '';
+    play.textContent = 'Loading...';
+    play.setAttribute('aria-busy', 'true');
+    window.setTimeout(() => {
+      play.textContent = play.dataset.label ?? 'Play tonight';
+      delete play.dataset.label;
+      play.removeAttribute('aria-busy');
+    }, 9000);
+  }
   void requestExpandedMode(event, entry);
 }
 

@@ -93,7 +93,7 @@ export function practicePlacement(c: Contraption): { tool: string; tile: Tile; t
   // (one tile left, from a tap instead of a drag: nothing to drag)
   if (wire) return { tool: 'wire', tile: wire, text: PRACTICE_WIRES.filter(t => !c.wires.some(w => w.x === t.x && w.y === t.y)).length > 1 ? 'Drag left.' : 'Tap.' };
   const saw = PRACTICE_SAWS.find(t => !c.parts.some(p => p.x === t.x && p.y === t.y));
-  return saw ? { tool: 'part:saw_blade', tile: saw, text: 'Saw' } : null;
+  return saw ? { tool: 'part:saw_blade', tile: saw, text: `Saw ${PRACTICE_SAWS.filter(t => c.parts.some(p => p.x === t.x && p.y === t.y)).length + 1}/${PRACTICE_SAWS.length}` } : null;
 }
 
 /** Reference layout for tests; the tutorial never loads a prebuilt circuit. */

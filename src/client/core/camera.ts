@@ -48,6 +48,11 @@ export class CameraController {
     this.apply();
   }
 
+  /** True while a fitSmooth() or easeTo() is still running. */
+  get easing(): boolean {
+    return this.anim !== null;
+  }
+
   get current(): Readonly<View> {
     return this.view;
   }

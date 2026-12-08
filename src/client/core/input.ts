@@ -48,7 +48,7 @@ export interface RouterHooks {
 
 type Mode =
   | { kind: 'idle' }
-  | { kind: 'pending'; id: number; start: Point }
+  | { kind: 'pending'; id: number; start: Point; /** What was under the finger when it touched down (the view may be easing under a tap). */ down: PointerInfo }
   | { kind: 'pan'; id: number; last: Point }
   | { kind: 'toolDrag'; id: number }
   | { kind: 'pinch'; startView: View; startMid: Point; startDist: number }
@@ -153,7 +153,7 @@ export class InputRouter {
       this.hooks.hover?.(null);
       this.mode = { kind: 'pan', id: e.pointerId, last: p };
     } else if (e.button === 0 || e.pointerType !== 'mouse') {
-      this.mode = { kind: 'pending', id: e.pointerId, start: p };
+      this.mode = { kind: 'pending', id: e.pointerId, start: p, down: this.info(p) };
       if (e.pointerType !== 'mouse') this.hooks.hover?.(this.info(p));
     }
   }
@@ -209,7 +209,7 @@ export class InputRouter {
     const m = this.mode;
 
     if (m.kind === 'pending' && m.id === e.pointerId) {
-      if (!cancelled && !this._handMode) this.tool?.onTap?.(this.info(p));
+      if (!cancelled && !this._handMode) this.tool?.onTap?.(m.down);
       this.mode = { kind: 'idle' };
     } else if (m.kind === 'toolDrag' && m.id === e.pointerId) {
       if (cancelled) this.tool?.onCancel?.();

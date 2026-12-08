@@ -392,10 +392,10 @@ function TopBar() {
       <div class="btn-row">
         {building && (!placingNow || practiceOn) && (
           <>
-            <IconBtn title="Undo (Ctrl+Z)" disabled={!session.store.canUndo} onClick={() => session.store.undo()}>
+            <IconBtn title="Undo (Ctrl+Z)" disabled={practiceOn || !session.store.canUndo} onClick={() => session.store.undo()}>
               <IconUndo />
             </IconBtn>
-            <IconBtn title="Redo (Ctrl+Y)" disabled={!session.store.canRedo} onClick={() => session.store.redo()}>
+            <IconBtn title="Redo (Ctrl+Y)" disabled={practiceOn || !session.store.canRedo} onClick={() => session.store.redo()}>
               <IconRedo />
             </IconBtn>
           </>
