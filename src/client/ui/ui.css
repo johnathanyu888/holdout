@@ -12324,7 +12324,7 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 #ui .share-card .share-cancel { flex: 1 1 0; color: #fff !important; }
 
 /* ---- watch: never scrolls; the hero and the rows shrink (and fewer rows show) to fit ---- */
-.ch-slide .street-replays { --n: 4; --room: min(490px, calc(100dvh - 182px)); --hero: clamp(64px, calc(var(--room) * 0.32), 230px); --pad: 19px; --thumb: clamp(28px, calc((var(--room) - var(--hero) - 56px) / var(--n) - var(--pad)), 96px); overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+.ch-slide .street-replays { --n: 4; --room: min(490px, calc(100dvh - 182px)); --hero: clamp(64px, calc(var(--room) * 0.32), 230px); --pad: 19px; --thumb: clamp(28px, calc((var(--room) - var(--hero) - 82px) / var(--n) - var(--pad)), 96px); overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
 .ch-slide .street-replays .watch-hero { aspect-ratio: auto; height: var(--hero); max-height: none; }
 .ch-slide .street-replays .replay-history { gap: 6px; }
 #ui .ch-slide .player-replay { grid-template-columns: var(--thumb) minmax(0, 1fr) 34px; padding: 4px 6px; }

@@ -6,20 +6,24 @@ import { MAX_LEVEL } from '@shared/unlocks';
 import type { SavedRun, WatchItem } from '@shared/types/api';
 import type { Contraption } from '@shared/types/build';
 
-let made: { saved: SavedRun; item: WatchItem } | null = null;
+type Made = { saved: SavedRun; item: WatchItem };
+const made = new Map<number, Made>();
 
-/** The house's build for the night before `tonight` (the last of the calendar's, on the first night). */
-export function houseRun(tonight: number): typeof made {
-  if (made || !BUILDS.length) return made;
-  const night = tonight > 1 ? tonight - 1 : BUILDS.length;
+/** The house's build `back` nights before `tonight`, wrapping round the calendar's builds (one back is last night). */
+export function houseRun(tonight: number, back = 1): Made | null {
+  if (!BUILDS.length) return null;
+  const night = (((tonight - back - 1) % BUILDS.length) + BUILDS.length) % BUILDS.length + 1;
+  const had = made.get(night);
+  if (had) return had;
   const raw = BUILDS[(night - 1) % BUILDS.length];
   if (!raw) return null;
   const run: Run = { v: RUN_VERSION, night, variant: 0, level: MAX_LEVEL, picks: [2, 1, 0], repaired: [], cleared: [], build: JSON.parse(raw) as Contraption, inputs: [], left: 0 };
   const result = playRun(run);
   const saved: SavedRun = { id: 'house', by: HOUSE, run, result };
-  made = {
+  const got: Made = {
     saved,
     item: { id: 'house', by: HOUSE, night, outcome: result.outcome, killed: result.killed, spawned: result.spawned, size: result.size, seconds: result.seconds, stars: starsFor(night, result.outcome, result.size), best: true, build: run.build },
   };
-  return made;
+  made.set(night, got);
+  return got;
 }

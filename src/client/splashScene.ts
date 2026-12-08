@@ -18,6 +18,7 @@ export function setSceneZombies(types: string[], lead?: string): void {
   const a = plain[0] ?? lead ?? 'shambler';
   const b = plain.find((t) => t !== a) ?? a;
   walkers = [{ type: a, tough: false }, { type: b, tough: false }, { type: lead ?? a, tough: true }];
+  for (const w of walkers) new Image().src = ICON(w.type);
 }
 
 function add(parent: HTMLElement, cls: string, css: Partial<CSSStyleDeclaration> = {}, src?: string): HTMLElement {
@@ -41,13 +42,22 @@ export function startScene(stage: HTMLElement, paper: HTMLElement): void {
   const W = Math.min(stage.clientWidth, 380);
   const H = stage.clientHeight;
   const x0 = (stage.clientWidth - W) / 2;
-  const T = W / 5.4;
-  const y = H * 0.6;
-  const PL = x0 + W * 0.26;
-  const SAW = x0 + W * 0.52;
-  const SP = x0 + W * 0.78;
-  const BY = y - T * 1.4;
-  const at = (x: number, yy: number, w: number) => ({ left: `${x}px`, top: `${yy}px`, width: `${w}px` });
+  // (the whole circuit, 2.4 tiles tall, sits in the middle of the stage, never taller than it, so it can't reach the text)
+  // (and between the last line of the header and the first of the footer: those are the texts to keep clear)
+  const sr = stage.getBoundingClientRect();
+  const lastHead = document.querySelector('.splash header')?.lastElementChild?.getBoundingClientRect();
+  const firstFoot = document.querySelector('.splash footer')?.firstElementChild?.getBoundingClientRect();
+  const lo = lastHead && lastHead.height ? Math.max(0, lastHead.bottom - sr.top) + 6 : 0;
+  const hi = firstFoot && firstFoot.height ? Math.min(H, firstFoot.top - sr.top) - 6 : H;
+  const [from, to] = hi - lo > 60 ? [lo, hi] : [0, H];
+  const T = Math.min(W / 5.4, (to - from) / 2.4);
+  const BY = (from + to) / 2 - T * 0.7;
+  const y = BY + T * 1.4;
+  const PL = x0 + W * 0.24;
+  const SAW = x0 + W * 0.5;
+  const SP = x0 + W * 0.76;
+  // (square icons get their height up front: before they load a bare img is 0 tall and sits off-centre, then jumps)
+  const at = (x: number, yy: number, w: number) => ({ left: `${x}px`, top: `${yy}px`, width: `${w}px`, height: `${w}px` });
 
   const wire = add(stage, 'sc-wire', { left: `${SAW}px`, top: `${BY}px`, width: `${T * 0.14}px`, height: `${y - BY}px` });
   const parts = ([['pressure_plate', PL, y], ['saw_blade', SAW, y], ['spike_floor', SP, y], ['battery', SAW, BY]] as const).map(([t, x, yy]) =>

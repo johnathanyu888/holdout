@@ -72,9 +72,10 @@ function ReplayList(p: { seek: boolean }) {
     }
     else toast(found.reason);
   };
-  const example = recommended?.ok && !recommended.items.length ? houseRun(session.calendarTonight) : null;
+  // (short on recommendations: the house's builds from earlier nights fill the list, so More never looks bare)
+  const fill = recommended?.ok ? Array.from({ length: Math.max(0, 5 - recommended.items.length) }, (_, i) => houseRun(session.calendarTonight, i + 1)) : [];
   const rows: Row[] = recommended?.ok ? recommended.items.map(raid => ({ key: raid.id, night: raid.night, by: raid.by, size: raid.size, build: raid.build, onWatch: () => void watch(() => session.api.getRun(raid.id)) })) : [];
-  if (example) rows.push({ key: 'example', ...example.item, variant: example.saved.run.variant, onWatch: () => { session.watchReturn = true; session.actions.watch(example.saved, true); } });
+  fill.forEach((h, i) => { if (h) rows.push({ key: 'house' + i, ...h.item, variant: h.saved.run.variant, onWatch: () => { session.watchReturn = true; session.actions.watch(h.saved, true); } }); });
   const none = !result && !busy && !rows.length ? (!recommended ? 'Loading...' : !recommended.ok ? recommended.reason : 'No recommendations yet.') : '';
   return <div class="street-replays">
     {(p.seek || result) && <form onSubmit={e => { e.preventDefault(); void search(); }}>
