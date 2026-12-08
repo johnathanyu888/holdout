@@ -159,7 +159,6 @@ export function HeldOut(p: { stars: ComponentChildren; instant?: boolean; practi
 
 /** How near a loss came: killed of all. */
 export function Overrun(p: { killed: number; spawned: number; best: boolean; instant?: boolean }) {
-  const short = Math.max(0, p.spawned - p.killed);
   const pct = Math.floor((p.killed / Math.max(1, p.spawned)) * 100);
   const ref = useShow(async (host, f, alive) => {
     const vig = host.querySelector('.loss-vig') as HTMLElement;
@@ -201,15 +200,8 @@ export function Overrun(p: { killed: number; spawned: number; best: boolean; ins
     pop(bar, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 300 });
     await countUp(bar.querySelector('.k') as HTMLElement, pct, 1300, (v) => `${alive() ? Math.round(v) : pct}%`);
     if (!alive()) return;
-    const stamp = bar.querySelector('.short');
-    if (stamp) {
-      pop(stamp, [{ opacity: 0, transform: 'scale(3) rotate(-10deg)' }, { opacity: 1, transform: 'rotate(-4deg)' }], { duration: 260, easing: 'cubic-bezier(.5,0,.8,.4)' });
-      await wait(240);
-      shake(host, 8);
-      sfx.play('crushDrop');
-      const m = midOf(stamp, host);
-      f.dust(m.x, m.bottom, 10);
-    }
+    shake(host, 6);
+    sfx.play('crushDrop');
     host.classList.add('overrun-in');
   }, p.instant);
   return (
@@ -229,7 +221,6 @@ export function Overrun(p: { killed: number; spawned: number; best: boolean; ins
       <div class="kill-bar">
         <b class="k" data-final={`${pct}%`}>{p.instant ? `${pct}%` : '0%'}</b>
         <span>of the wave down</span>
-        {short > 0 && <span class="short">{short} SHORT</span>}
         {p.best && <em>Your best yet</em>}
       </div>
     </div>

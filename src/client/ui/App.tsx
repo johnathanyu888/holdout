@@ -914,7 +914,7 @@ function Tray() {
   useEffect(() => {
     const el = stripRef.current;
     if (!el) return;
-    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 16);
     check();
     el.addEventListener('scroll', check, { passive: true });
     const ro = new ResizeObserver(check);

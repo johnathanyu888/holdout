@@ -144,15 +144,23 @@ export class WorldScene extends Phaser.Scene {
 
     // Outer forest ring (half-res) shaded into dark woods, under the sharp 2x map area.
     const place = day.scene ?? 'meadow';
+    this.mapImgs.length = 0;
+    this.seamOverlap = 0;
     for (const c of farChunks(place))
       this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / FAR_SCALE).setDepth(DEPTH.ground - 1);
-    for (const c of mapChunks(place))
-      // (a world pixel wider and taller, so no hairline shows between two chunks at a fractional zoom: the next one draws over the overlap)
-      this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setDisplaySize(c.width / MAP_SCALE + 1, c.height / MAP_SCALE + 1).setDepth(DEPTH.ground);
+    for (const c of mapChunks(place)) {
+      // (a little wider and taller, so no hairline shows between two chunks at a fractional zoom: the next one draws over the overlap;
+      // how much is kept up to date as the view zooms, see update)
+      const img = this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setDisplaySize(c.width / MAP_SCALE + 1, c.height / MAP_SCALE + 1).setDepth(DEPTH.ground);
+      this.mapImgs.push({ img, w: c.width / MAP_SCALE, h: c.height / MAP_SCALE });
+    }
     // The trees, over everything on the ground (zombies walk out from under them),
     // then the dark-woods shade over the trees.
-    for (const c of canopyChunks(place))
-      this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / MAP_SCALE).setDepth(DEPTH.canopy);
+    for (const c of canopyChunks(place)) {
+      // (these overlap their neighbour a little too: the trees are on transparency, and a gap between two chunks shows as a pale hairline through them)
+      const img = this.add.image(c.x, c.y, c.key).setOrigin(0, 0).setScale(1 / MAP_SCALE).setDepth(DEPTH.canopy);
+      this.mapImgs.push({ img, w: c.width / MAP_SCALE, h: c.height / MAP_SCALE });
+    }
     addWoodsShade(this, DEPTH.canopy + 1, place);
     this.hoverG = this.add.graphics().setDepth(DEPTH.ghost - 1);
 
@@ -533,6 +541,9 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   /** The fight intro (see playFightIntro): its per-frame draw, and how to end it early. */
   private introTick: ((now: number) => void) | null = null;
   private introEnd: (() => void) | null = null;
+  /** The ground chunks and their true size (world px), for the overlap that hides the seams. */
+  private readonly mapImgs: { img: Phaser.GameObjects.Image; w: number; h: number }[] = [];
+  private seamOverlap = 0;
 
   /**
    * The tutorial's first four seconds, with no words: three zombies come in from the edges toward
@@ -2069,6 +2080,12 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
     if (phase === 'result') sfx.setNearby(0, 0, 0);
     else this.listenNearby();
+    // (at a low zoom a world pixel is a fraction of a screen pixel: the overlap grows so it's always about two screen pixels)
+    const overlap = Math.min(24, Math.max(1, 2 / Math.max(0.05, this.camera.current.zoom)));
+    if (Math.abs(overlap - this.seamOverlap) > 0.05) {
+      this.seamOverlap = overlap;
+      for (const m of this.mapImgs) m.img.setDisplaySize(m.w + overlap, m.h + overlap);
+    }
     this.ambient.update(t, this.light.level);
     this.juice.update(time, phase === 'raid' || phase === 'result' ? (this.after?.sim ?? this.raid?.sim ?? null) : null, phase === 'result' ? 'result' : phase);
     this.entities.update(t, this.after?.sim ?? this.raid?.sim ?? null, this.after ? Math.min(1, this.after.acc / 100) : this.raid && !this.raid.done ? this.raid.alpha : 1);

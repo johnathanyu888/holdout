@@ -49,7 +49,7 @@ export function startScene(stage: HTMLElement, paper: HTMLElement): void {
   const BY = y - T * 1.4;
   const at = (x: number, yy: number, w: number) => ({ left: `${x}px`, top: `${yy}px`, width: `${w}px` });
 
-  const wire = add(stage, 'sc-wire', { left: `${SAW - T * 0.07}px`, top: `${BY}px`, width: `${T * 0.14}px`, height: `${y - BY}px` });
+  const wire = add(stage, 'sc-wire', { left: `${SAW}px`, top: `${BY}px`, width: `${T * 0.14}px`, height: `${y - BY}px` });
   const parts = ([['pressure_plate', PL, y], ['saw_blade', SAW, y], ['spike_floor', SP, y], ['battery', SAW, BY]] as const).map(([t, x, yy]) =>
     add(stage, 'sc-part', at(x, yy, T), ICON(t)),
   );

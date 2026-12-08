@@ -12419,3 +12419,350 @@ body:has(.fi) #game { animation: fi-shake 5.2s linear both; }
 /* share card: Cancel is a clear outlined button (not a pale one with white text) */
 #ui .share-card .share-cancel { background: rgba(8, 20, 44, 0.55) !important; color: #fff !important; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), 0 4px 0 var(--bp-ink, #0e2a52) !important; text-shadow: none !important; }
 #ui .share-card .share-cancel:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14) !important; }
+
+/* ---- watch: the entries under More dressed like the place cards (a light rim, the place's own picture behind, a gold edge) ---- */
+#ui .ch-slide .player-replay { position: relative; overflow: hidden; grid-template-columns: var(--thumb) minmax(0, 1fr) clamp(32px, 5dvh, 40px); gap: 12px; padding: 6px 10px 8px 6px; border: 3px solid #dfe9fb !important; border-radius: 14px; background: linear-gradient(90deg, rgba(14, 42, 82, 0.94) 34%, rgba(14, 42, 82, 0.62) 100%), var(--card-bg) center / cover, #183f73 !important; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), inset 0 -5px 0 #f2b544; }
+#ui .ch-slide .player-replay .replay-thumb { border-radius: 9px; border: 2px solid #fff; }
+#ui .ch-slide .player-replay strong { font-size: clamp(13px, 2.1dvh, 16px); font-weight: 900; color: #fff; }
+#ui .ch-slide .player-replay small { color: #cfe2ff !important; }
+#ui .ch-slide .player-replay > i { width: clamp(32px, 5dvh, 40px); height: clamp(32px, 5dvh, 40px); border: 2px solid #fff; background: #f2b544; color: #fff; }
+@media (hover: hover) { #ui .ch-slide .player-replay:hover { border-color: #fff !important; } }
+/* (the byline hugs the title) */
+#ui .ch-slide .player-replay > span { gap: 0; }
+#ui .ch-slide .player-replay strong { line-height: 1.05; }
+#ui .ch-slide .player-replay small { line-height: 1.1; }
+#ui .ch-slide .player-replay strong + small { margin-top: 0; }
+/* (a long name can wrap the byline to a second line: the card grows and keeps clear of its gold edge) */
+#ui .ch-slide .player-replay { padding-bottom: 13px; }
+#ui .ch-slide .player-replay > span small:last-child { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- the item bar's slots: a lit blueprint tile, a count chip, a gold ring when it's the one in hand ---- */
+#ui .tray.v2 .tool {
+  border: 2px solid rgba(207, 226, 255, 0.4) !important;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #2b63a8 0%, #1d4a85 55%, #163c6e 100%) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(8, 24, 52, 0.55), 0 3px 0 rgba(8, 24, 52, 0.55) !important;
+  transition: transform 120ms cubic-bezier(.2, 1.4, .4, 1), border-color 120ms ease, filter 120ms ease;
+}
+#ui .tray.v2 .tool .tool-icon { filter: drop-shadow(0 2px 2px rgba(5, 16, 36, 0.55)); }
+#ui .tray.v2 .tool .key {
+  top: 3px; left: 4px; padding: 0 4px; border-radius: 6px;
+  background: rgba(8, 24, 52, 0.55); color: rgba(255, 255, 255, 0.8);
+  font-size: 9.5px; line-height: 1.5;
+}
+#ui .tray.v2 .tool .count {
+  right: 3px; bottom: 3px; padding: 0 5px; border-radius: 999px;
+  background: rgba(8, 24, 52, 0.82); border: 1.5px solid rgba(207, 226, 255, 0.55);
+  font-size: 11.5px; line-height: 1.35; text-shadow: none; color: #fff;
+}
+#ui .tray.v2 .tool.empty .count { color: #ff8f84; border-color: rgba(255, 143, 132, 0.6); }
+@media (hover: hover) { #ui .tray.v2 .tool:not(.active):hover { border-color: #fff !important; filter: brightness(1.12); transform: translateY(-1px); } }
+#ui .tray.v2 .tool.active {
+  border-color: #ffd34d !important;
+  background: linear-gradient(180deg, #3b73b8 0%, #265893 55%, #1c4a80 100%) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), inset 0 -3px 0 #c8942a, 0 4px 0 #8a6414 !important;
+  transform: translateY(-3px);
+}
+#ui .tray.v2 .tool.active .key { background: #ffd34d; color: #3a2a05; }
+#ui .tray.v2 .tool.empty { filter: saturate(0.5); }
+@media (prefers-reduced-motion: reduce) { #ui .tray.v2 .tool { transition: none; } }
+
+/* (the slots, flatter: solid blueprint blue with the grid showing through, no fade to white) */
+#ui .tray.v2 .tool {
+  background: var(--bp-grid), #1d4a85 !important;
+  box-shadow: inset 0 0 0 1.5px rgba(207, 226, 255, 0.22), 0 3px 0 #0e2a52 !important;
+}
+#ui .tray.v2 .tool.active {
+  background: var(--bp-grid), #2a62a8 !important;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 77, 0.5), 0 4px 0 #8a6414 !important;
+}
+
+/* (the slots' edges: a soft steel blue, not near-white) */
+#ui .tray.v2 .tool { border-color: rgba(104, 150, 214, 0.55) !important; }
+#ui .tray.v2 .tool .count { border-color: rgba(104, 150, 214, 0.6); }
+@media (hover: hover) { #ui .tray.v2 .tool:not(.active):hover { border-color: rgba(170, 205, 250, 0.85) !important; } }
+
+/* ---- the item bar's own panel: a recessed blueprint tray the slots sit in ---- */
+#ui .tray-wrap .tray.v2 {
+  background: var(--bp-grid), #173f78 !important;
+  border: 2px solid rgba(104, 150, 214, 0.5) !important;
+  border-radius: 16px;
+  box-shadow: inset 0 3px 10px rgba(5, 16, 36, 0.55), inset 0 -2px 0 rgba(104, 150, 214, 0.18), 0 4px 0 #0a2142, 0 10px 22px rgba(0, 0, 0, 0.35) !important;
+  padding: 8px 8px 9px;
+}
+
+/* ---- the HUD's blue pieces dressed like the item bar's tray: a recessed blueprint panel, a steel edge, a dark lip ---- */
+#ui .pill,
+#ui .chip.night,
+#ui .icon-btn,
+#ui .tray-parts,
+#ui .star-meter,
+#ui .sighting,
+#ui .raidbar,
+#ui .last-night,
+#ui .time-warning {
+  background: var(--bp-grid), #173f78 !important;
+  border: 2px solid rgba(104, 150, 214, 0.5) !important;
+  box-shadow: inset 0 2px 8px rgba(5, 16, 36, 0.5), inset 0 -2px 0 rgba(104, 150, 214, 0.16), 0 3px 0 #0a2142, 0 8px 16px rgba(0, 0, 0, 0.3) !important;
+  color: #fff;
+}
+#ui .icon-btn:not(:disabled):hover { border-color: rgba(170, 205, 250, 0.85) !important; filter: brightness(1.1); }
+#ui .icon-btn:disabled { opacity: 0.5; }
+
+/* (the raid's powers keep their own colour on the edge; the stats and the playback buttons match the tray) */
+#ui .ra2:not(.on):not(:disabled) {
+  background: var(--bp-grid), #173f78 !important;
+  box-shadow: inset 0 2px 8px rgba(5, 16, 36, 0.5), 0 3px 0 #0a2142, 0 8px 16px rgba(0, 0, 0, 0.3) !important;
+}
+#ui .ra2:disabled { background: var(--bp-grid), #173f78 !important; }
+#ui .ra-spare, #ui .raid-stone {
+  background: var(--bp-grid), #1d4a85 !important;
+  border: 1.5px solid rgba(104, 150, 214, 0.55) !important;
+  box-shadow: inset 0 0 0 1px rgba(207, 226, 255, 0.12), 0 2px 0 #0a2142 !important;
+}
+#ui .raidbar .seg { background: none !important; border: 0 !important; box-shadow: none !important; gap: 6px; }
+#ui .raidbar .seg-btn {
+  background: var(--bp-grid), #1d4a85 !important;
+  border: 2px solid rgba(104, 150, 214, 0.55) !important;
+  border-radius: 10px;
+  color: #fff !important;
+  box-shadow: inset 0 0 0 1.5px rgba(207, 226, 255, 0.18), 0 3px 0 #0a2142 !important;
+}
+#ui .raidbar .seg-btn.active {
+  background: var(--bp-grid), #2a62a8 !important;
+  border-color: #ffd34d !important;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 77, 0.5), 0 4px 0 #8a6414 !important;
+  transform: translateY(-2px);
+}
+
+/* ---- the Fight button: the same recessed panel as the rest of the HUD, in red ---- */
+#ui .fight-saw {
+  background: var(--bp-grid), #c4342a !important;
+  border: 2px solid rgba(255, 150, 130, 0.55) !important;
+  box-shadow: inset 0 2px 8px rgba(60, 8, 4, 0.5), inset 0 -2px 0 rgba(255, 150, 130, 0.2), 0 4px 0 #6e1b14, 0 10px 18px rgba(0, 0, 0, 0.3) !important;
+}
+#ui .fight-saw:not(:disabled):hover { filter: brightness(1.08); }
+#ui .fight-saw:active { transform: translateY(3px); box-shadow: inset 0 2px 8px rgba(60, 8, 4, 0.5), 0 1px 0 #6e1b14 !important; }
+
+/* (the stats sit straight on the bar's own panel: no second panel inside it) */
+#ui .raidbar .raid-stats { background: none !important; border: 0 !important; box-shadow: none !important; }
+
+/* ---- the raid's powers: rounded tiles with a coloured icon block, not pills ---- */
+#ui .ra2 {
+  height: 54px;
+  gap: 10px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 14px;
+  border: 2px solid color-mix(in srgb, var(--ra, #fff) 60%, #173f78) !important;
+}
+#ui .ra2 .ra-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+#ui .ra2 .ra-ico svg { width: 24px; height: 24px; }
+#ui .ra2 .ra-txt { gap: 2px; }
+#ui .ra2 .ra-txt b { font-size: 15px; letter-spacing: 0.01em; }
+#ui .ra2 .ra-txt small { font-size: 11.5px; color: color-mix(in srgb, var(--ra, #fff) 55%, #cfe2ff); }
+@media (max-width: 560px) {
+  #ui .ra2 { height: 48px; padding: 4px 8px 4px 4px; gap: 7px; }
+  #ui .ra2 .ra-ico { width: 38px; height: 38px; }
+  #ui .ra2 .ra-ico svg { width: 21px; height: 21px; }
+  #ui .ra2 .ra-txt b { font-size: 13.5px; }
+  #ui .ra2 .ra-txt small { font-size: 10.5px; }
+}
+
+/* (the Fight button inside the tray: an earlier rule there wins on weight, so this one matches it) */
+#ui .tray-wrap .fight-saw {
+  border: 2px solid rgba(255, 150, 130, 0.55) !important;
+  border-radius: 16px !important;
+  background-color: #c4342a !important;
+  box-shadow: inset 0 2px 8px rgba(60, 8, 4, 0.5), inset 0 -2px 0 rgba(255, 150, 130, 0.2), 0 4px 0 #6e1b14, 0 10px 18px rgba(0, 0, 0, 0.3) !important;
+}
+#ui .tray-wrap .fight-saw:not(:disabled):hover { background-color: #d23b30 !important; }
+#ui .tray-wrap .fight-saw:active { box-shadow: inset 0 2px 8px rgba(60, 8, 4, 0.5), 0 1px 0 #6e1b14 !important; }
+
+/* ---- FIGHT!: raised, extruded lettering with a dark-red outline ---- */
+#ui .tray-wrap .fight-saw .fs-text b,
+#ui .fight-saw .fs-text b {
+  color: #fff;
+  letter-spacing: 0.07em;
+  -webkit-text-stroke: 3px #7a1d14;
+  paint-order: stroke fill;
+  text-shadow:
+    0 1px 0 #ffd9d2,
+    0 2px 0 #f0aca2,
+    0 3px 0 #d8584c,
+    0 4px 0 #a82a20,
+    0 5px 0 #7a1d14,
+    0 6px 0 #5e140d,
+    0 10px 12px rgba(40, 6, 2, 0.55) !important;
+}
+#ui .fight-saw:active .fs-text b { text-shadow: 0 1px 0 #d8584c, 0 2px 0 #7a1d14, 0 4px 6px rgba(40, 6, 2, 0.5) !important; }
+
+/* ---- OVERRUN: the numbers wear the title's colours on a plaque, and the cracks stay at the edges ---- */
+.loss-crack { -webkit-mask-image: radial-gradient(ellipse 60% 52% at 50% 46%, transparent 55%, #000 100%); mask-image: radial-gradient(ellipse 60% 52% at 50% 46%, transparent 55%, #000 100%); }
+.loss-crack path { stroke: rgba(255, 205, 195, 0.5); stroke-width: 0.22; }
+.loss-crack path.dark { stroke: rgba(10, 2, 2, 0.5); stroke-width: 0.7; }
+.kill-bar {
+  margin-top: 16px;
+  padding: 12px 26px 14px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 130, 118, 0.5);
+  background: rgba(26, 6, 6, 0.58);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.45), 0 4px 0 rgba(0, 0, 0, 0.45);
+}
+.kill-bar .k {
+  color: #ff5a4f;
+  -webkit-text-stroke: 3px #0d1116;
+  paint-order: stroke fill;
+  text-shadow: 0 0.03em 0 #b9342a, 0 0.06em 0 #aa2d24, 0 0.09em 0 #9a261f, 0 0.12em 0 #8a2019, 0 0.2em 0.2em rgba(0, 0, 0, 0.5) !important;
+}
+.kill-bar > span { color: #ffe6e1; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6) !important; margin-top: 2px; }
+.kill-bar .short { background: #ff5a4f; border: 2px solid #0d1116; box-shadow: 0 3px 0 #8a2019; text-shadow: none !important; }
+@media (max-height: 520px) and (min-width: 560px) { .kill-bar { padding: 6px 18px 8px; margin-top: 6px; } }
+
+/* ---- phone: the numbers on the item slots shrink with the slots ---- */
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool b, #ui .tray.v2 .tool .count { font-size: clamp(7px, 2.6vw, 10px); line-height: 1; padding: 0 2px; min-width: 0; }
+}
+/* FIGHT!: the extrusion hangs below the letters, so lift them to sit in the middle */
+#ui .tray-wrap .fight-saw .fs-text b, #ui .fight-saw .fs-text b { display: block; transform: translateY(-2px); line-height: 1; }
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool .key { font-size: clamp(6px, 2.1vw, 9.5px); }
+  #ui .tray.v2 .tool .count { right: 1px; bottom: 1px; }
+}
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool .key { top: 2px; left: 3px; padding: 0; background: none; border: 0; box-shadow: none; font-size: 7.5px; font-weight: 800; line-height: 1; color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 0 rgba(8, 24, 52, 0.7); }
+  #ui .tray.v2 .tool .count { right: 2px; bottom: 2px; padding: 1px 3px; border-width: 1px; font-size: 8.5px; font-weight: 800; line-height: 1; min-width: 0; }
+}
+
+/* ---- phone: the three powers shrink their icon, padding and name so the name stays on the button ---- */
+@media (max-width: 480px) {
+  #ui .ra-row > .ra2 { flex: 1 1 0; min-width: 0; gap: 4px; padding-inline: 5px; overflow: hidden; }
+  #ui .ra2 .ra-ico { flex: none; width: clamp(22px, 7vw, 30px); height: clamp(22px, 7vw, 30px); }
+  #ui .ra2 .ra-txt { min-width: 0; }
+  #ui .ra2 .ra-txt b { font-size: clamp(9px, 3vw, 13px); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  #ui .ra2 .ra-txt small { font-size: clamp(8px, 2.5vw, 10px); white-space: nowrap; }
+}
+
+/* ---- OVERRUN: the title keeps clear of the screen edges; the numbers sit straight on the card, no plaque ---- */
+.overrun-title .big-word.red b { font-size: min(13vw, clamp(36px, 7.4vh, 84px)); }
+.overrun-title { padding-inline: 12px; box-sizing: border-box; max-width: 100%; }
+.kill-bar { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+
+/* ---- OVERRUN: smaller figures and a clear patch behind them so the cracks never cut through the text ---- */
+.loss-crack { -webkit-mask-image: radial-gradient(ellipse 52% 40% at 50% 50%, transparent 78%, #000 100%); mask-image: radial-gradient(ellipse 52% 40% at 50% 50%, transparent 78%, #000 100%); opacity: 0.8; }
+.kill-bar .k { font-size: clamp(28px, 8vw, 40px); -webkit-text-stroke: 2px #0d1116; text-shadow: 0 0.04em 0 #b9342a, 0 0.08em 0 #9a261f, 0 0.12em 0 #8a2019, 0 0.2em 0.2em rgba(0, 0, 0, 0.5) !important; }
+.kill-bar > span { font-size: 13px; }
+.kill-bar .short { font-size: 12px; padding: 3px 10px; box-shadow: 0 2px 0 #8a2019; }
+.kill-bar { margin-top: 10px; gap: 4px; }
+
+/* ---- OVERRUN: the figures sit low, just above Try again, and Try again wears the loss colours ---- */
+.bf:has(.overrun) .bf-top, .bf:has(.overrun) .bf-top > .overrun { flex: 1 1 auto; min-height: 0; }
+.bf:has(.overrun) .bf-top { display: flex; flex-direction: column; width: min(460px, 100%); }
+.overrun { flex: 1 1 auto; }
+.overrun .kill-bar { margin-top: auto; margin-bottom: 14px; }
+
+/* ---- OVERRUN: bigger figures, no SHORT chip, and a plate-style Try again (dark plate, coral badge) ---- */
+.kill-bar .k { font-size: clamp(48px, 15vw, 76px) !important; -webkit-text-stroke: 3px #0d1116 !important; text-shadow: 0 0.04em 0 #b9342a, 0 0.08em 0 #9a261f, 0 0.12em 0 #8a2019, 0 0.2em 0.2em rgba(0, 0, 0, 0.5) !important; }
+.kill-bar > span { font-size: clamp(15px, 4.6vw, 20px); }
+
+/* ---- OVERRUN: a bigger, tighter title; one clean outlined 0%; the original Try again, a little bigger with a refresh icon ---- */
+.overrun-title .big-word.red b { font-size: min(16vw, clamp(40px, 10vh, 96px)); letter-spacing: 0; }
+.overrun-title .big-word.red b + b { margin-left: 0.01em; }
+.kill-bar .k {
+  font-size: clamp(38px, 11vw, 56px) !important; -webkit-text-stroke: 0 !important; color: #ff5a4f;
+  text-shadow: 0.04em 0 0 #0d1116, -0.04em 0 0 #0d1116, 0 -0.04em 0 #0d1116, 0.03em 0.03em 0 #0d1116, -0.03em 0.03em 0 #0d1116, 0.03em -0.03em 0 #0d1116, -0.03em -0.03em 0 #0d1116,
+    0 0.06em 0 #b9342a, 0 0.1em 0 #8a2019, 0 0.14em 0 #0d1116, 0.04em 0.14em 0 #0d1116, -0.04em 0.14em 0 #0d1116, 0 0.18em 0.15em rgba(0, 0, 0, 0.5) !important;
+}
+.bf:has(.overrun) .bf-bottom > .big-btn { height: 58px; font-size: 20px; letter-spacing: 0.05em; text-transform: uppercase; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.bf:has(.overrun) .bf-bottom > .big-btn::before {
+  content: ''; width: 22px; height: 22px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4a8 8 0 1 0 7.5 5.4' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M12 0.5 L18 4.2 L12 8 Z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4a8 8 0 1 0 7.5 5.4' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M12 0.5 L18 4.2 L12 8 Z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Try again: the Fight button's sunken look (grid face, inset shade, solid lip) that drops when pressed */
+#ui .bf:has(.overrun) .bf-bottom > .big-btn {
+  background-color: #c4342a !important;
+  background-image: linear-gradient(rgba(255, 220, 215, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 220, 215, 0.1) 1px, transparent 1px) !important;
+  background-size: 18px 18px !important;
+  border: 2px solid rgba(255, 150, 130, 0.55) !important; border-radius: 16px;
+  color: #fff !important; letter-spacing: 0.07em; -webkit-text-stroke: 3px #7a1d14; paint-order: stroke fill;
+  text-shadow: 0 1px 0 #ffd9d2, 0 2px 0 #f0aca2, 0 3px 0 #d8584c, 0 4px 0 #a82a20, 0 5px 0 #7a1d14, 0 9px 10px rgba(40, 6, 2, 0.5) !important;
+  box-shadow: inset 0 2px 8px rgba(60, 8, 4, 0.5), inset 0 -2px 0 rgba(255, 150, 130, 0.2), 0 4px 0 #6e1b14, 0 10px 18px rgba(0, 0, 0, 0.3) !important;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+#ui .bf:has(.overrun) .bf-bottom > .big-btn::before { filter: drop-shadow(0 2px 0 #7a1d14); }
+#ui .bf.overrun-in .bf-bottom > .big-btn:active {
+  animation: none; transform: translateY(3px);
+  box-shadow: inset 0 2px 8px rgba(60, 8, 4, 0.5), 0 1px 0 #6e1b14 !important;
+}
+
+/* ---- phone: the slot edges and lips thin out with the slots; the night chip's text sits lower ---- */
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool { border-width: clamp(1px, 0.3vw, 1.5px) !important; border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -2px 0 rgba(8, 24, 52, 0.55), 0 2px 0 rgba(8, 24, 52, 0.55) !important; }
+  #ui .tray.v2 .tool.active { border-width: 1.5px !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 #c8942a, 0 3px 0 #8a6414 !important; }
+  #ui .topbar > .chip.night { padding-top: 1px; padding-bottom: 0; gap: 2px; }
+}
+/* Try again: the raised lettering hangs below its box, so lift text and icon to sit in the middle of the face */
+#ui .bf:has(.overrun) .bf-bottom > .big-btn { padding-top: 0; padding-bottom: 5px; }
+
+/* ---- phone: wider bar, bigger slots (easier to tap); the picked slot's number stays a plain gold digit ---- */
+@media (max-width: 560px) {
+  #ui .tray-wrap:not(.tutorial-fight) { margin-inline: 8px !important; }
+  #ui .tray-wrap .tray.v2 { padding: 5px; gap: 4px; }
+  #ui .tray.v2 .tray-tools .tool { width: 38px !important; }
+  #ui .tray.v2 .strip-group, #ui .tray.v2 .tray-tools { padding: 3px; }
+  #ui .tray.v2 .strip-slots { gap: 3px; }
+  #ui .tray.v2 .tool { min-width: 38px; max-width: 64px; }
+  #ui .tray.v2 .tool.active .key { background: none !important; color: #ffd34d; text-shadow: 0 1px 0 rgba(8, 24, 52, 0.8); }
+}
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool .key { top: 5px; left: 7px; }
+  #ui .tray.v2 .tray-tools .tool { width: 44px !important; }
+  #ui .tray.v2 .tray-tools .tool svg, #ui .tray.v2 .tray-tools .tool img { width: 62%; height: 62%; max-width: none; max-height: none; }
+}
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool > svg, #ui .tray.v2 .tool > img, #ui .tray.v2 .tool .tool-icon { width: 58% !important; height: 58% !important; max-width: none !important; max-height: none !important; }
+}
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool .tool-icon { width: 62% !important; height: 62% !important; display: grid; place-items: center; }
+  #ui .tray.v2 .tool .tool-icon > svg, #ui .tray.v2 .tool .tool-icon > img { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
+}
+@media (max-width: 560px) { #ui .tray.v2 .strip-slots .tool .tool-icon { width: 70% !important; height: 70% !important; } }
+
+/* the more-hint is just the arrow (no fade over the slots); the strip swipes sideways */
+#ui .strip-more { background: none !important; width: 22px; }
+#ui .strip-more::after { right: 6px; filter: drop-shadow(0 1px 1px rgba(5, 16, 36, 0.8)); }
+#ui .tray.v2 .tray-strip { touch-action: pan-x; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+@media (max-width: 560px) {
+  #ui .tray.v2 .strip-slots .tool .tool-icon { width: 62% !important; height: 62% !important; transform: translate(2px, 3px); }
+  #ui .tray.v2 .tool .key { z-index: 3; }
+}
+@media (max-width: 560px) {
+  #ui .tray.v2 .strip-slots .tool .tool-icon { width: 54% !important; height: 54% !important; transform: translate(5px, 5px); }
+}
+/* the slot icons stay big and centred; the number is drawn on top of them */
+@media (max-width: 560px) {
+  #ui .tray.v2 .strip-slots .tool .tool-icon { width: 70% !important; height: 70% !important; transform: none; position: relative; z-index: 1; }
+  #ui .tray.v2 .tool .key { position: absolute; z-index: 5 !important; }
+}
+
+/* item slots at every size: the icon sits underneath, both numbers are drawn over it, and they stay small */
+#ui .tray.v2 .tool .tool-icon { position: relative; z-index: 1; }
+#ui .tray.v2 .tool .key, #ui .tray.v2 .tool .count { position: absolute; z-index: 5 !important; }
+#ui .tray.v2 .tool .key { font-size: 8px; }
+#ui .tray.v2 .tool .count { font-size: 9px; padding: 1px 4px; }
+@media (max-width: 560px) {
+  #ui .tray.v2 .tool .key { font-size: 6.5px; }
+  #ui .tray.v2 .tool .count { font-size: 7.5px; padding: 1px 3px; }
+}
+
+/* OVERRUN outline: a dense ring of shadows (no stroke, so no miter spikes) makes smooth edges at any size */
+.overrun-title .big-word.red b::before { -webkit-text-stroke: 0; text-shadow: 0.120em 0.000em 0 #0d1116, 0.118em 0.023em 0 #0d1116, 0.111em 0.046em 0 #0d1116, 0.100em 0.067em 0 #0d1116, 0.085em 0.085em 0 #0d1116, 0.067em 0.100em 0 #0d1116, 0.046em 0.111em 0 #0d1116, 0.023em 0.118em 0 #0d1116, 0.000em 0.120em 0 #0d1116, -0.023em 0.118em 0 #0d1116, -0.046em 0.111em 0 #0d1116, -0.067em 0.100em 0 #0d1116, -0.085em 0.085em 0 #0d1116, -0.100em 0.067em 0 #0d1116, -0.111em 0.046em 0 #0d1116, -0.118em 0.023em 0 #0d1116, -0.120em 0.000em 0 #0d1116, -0.118em -0.023em 0 #0d1116, -0.111em -0.046em 0 #0d1116, -0.100em -0.067em 0 #0d1116, -0.085em -0.085em 0 #0d1116, -0.067em -0.100em 0 #0d1116, -0.046em -0.111em 0 #0d1116, -0.023em -0.118em 0 #0d1116, -0.000em -0.120em 0 #0d1116, 0.023em -0.118em 0 #0d1116, 0.046em -0.111em 0 #0d1116, 0.067em -0.100em 0 #0d1116, 0.085em -0.085em 0 #0d1116, 0.100em -0.067em 0 #0d1116, 0.111em -0.046em 0 #0d1116, 0.118em -0.023em 0 #0d1116, 0.060em 0.000em 0 #0d1116, 0.055em 0.023em 0 #0d1116, 0.042em 0.042em 0 #0d1116, 0.023em 0.055em 0 #0d1116, 0.000em 0.060em 0 #0d1116, -0.023em 0.055em 0 #0d1116, -0.042em 0.042em 0 #0d1116, -0.055em 0.023em 0 #0d1116, -0.060em 0.000em 0 #0d1116, -0.055em -0.023em 0 #0d1116, -0.042em -0.042em 0 #0d1116, -0.023em -0.055em 0 #0d1116, -0.000em -0.060em 0 #0d1116, 0.023em -0.055em 0 #0d1116, 0.042em -0.042em 0 #0d1116, 0.055em -0.023em 0 #0d1116, 0em 0.000em 0 #0d1116, 0.120em 0.060em 0 #0d1116, 0.118em 0.083em 0 #0d1116, 0.111em 0.106em 0 #0d1116, 0.100em 0.127em 0 #0d1116, 0.085em 0.145em 0 #0d1116, 0.067em 0.160em 0 #0d1116, 0.046em 0.171em 0 #0d1116, 0.023em 0.178em 0 #0d1116, 0.000em 0.180em 0 #0d1116, -0.023em 0.178em 0 #0d1116, -0.046em 0.171em 0 #0d1116, -0.067em 0.160em 0 #0d1116, -0.085em 0.145em 0 #0d1116, -0.100em 0.127em 0 #0d1116, -0.111em 0.106em 0 #0d1116, -0.118em 0.083em 0 #0d1116, -0.120em 0.060em 0 #0d1116, -0.118em 0.037em 0 #0d1116, -0.111em 0.014em 0 #0d1116, -0.100em -0.007em 0 #0d1116, -0.085em -0.025em 0 #0d1116, -0.067em -0.040em 0 #0d1116, -0.046em -0.051em 0 #0d1116, -0.023em -0.058em 0 #0d1116, -0.000em -0.060em 0 #0d1116, 0.023em -0.058em 0 #0d1116, 0.046em -0.051em 0 #0d1116, 0.067em -0.040em 0 #0d1116, 0.085em -0.025em 0 #0d1116, 0.100em -0.007em 0 #0d1116, 0.111em 0.014em 0 #0d1116, 0.118em 0.037em 0 #0d1116, 0.060em 0.060em 0 #0d1116, 0.055em 0.083em 0 #0d1116, 0.042em 0.102em 0 #0d1116, 0.023em 0.115em 0 #0d1116, 0.000em 0.120em 0 #0d1116, -0.023em 0.115em 0 #0d1116, -0.042em 0.102em 0 #0d1116, -0.055em 0.083em 0 #0d1116, -0.060em 0.060em 0 #0d1116, -0.055em 0.037em 0 #0d1116, -0.042em 0.018em 0 #0d1116, -0.023em 0.005em 0 #0d1116, -0.000em 0.000em 0 #0d1116, 0.023em 0.005em 0 #0d1116, 0.042em 0.018em 0 #0d1116, 0.055em 0.037em 0 #0d1116, 0em 0.060em 0 #0d1116, 0.120em 0.120em 0 #0d1116, 0.118em 0.143em 0 #0d1116, 0.111em 0.166em 0 #0d1116, 0.100em 0.187em 0 #0d1116, 0.085em 0.205em 0 #0d1116, 0.067em 0.220em 0 #0d1116, 0.046em 0.231em 0 #0d1116, 0.023em 0.238em 0 #0d1116, 0.000em 0.240em 0 #0d1116, -0.023em 0.238em 0 #0d1116, -0.046em 0.231em 0 #0d1116, -0.067em 0.220em 0 #0d1116, -0.085em 0.205em 0 #0d1116, -0.100em 0.187em 0 #0d1116, -0.111em 0.166em 0 #0d1116, -0.118em 0.143em 0 #0d1116, -0.120em 0.120em 0 #0d1116, -0.118em 0.097em 0 #0d1116, -0.111em 0.074em 0 #0d1116, -0.100em 0.053em 0 #0d1116, -0.085em 0.035em 0 #0d1116, -0.067em 0.020em 0 #0d1116, -0.046em 0.009em 0 #0d1116, -0.023em 0.002em 0 #0d1116, -0.000em 0.000em 0 #0d1116, 0.023em 0.002em 0 #0d1116, 0.046em 0.009em 0 #0d1116, 0.067em 0.020em 0 #0d1116, 0.085em 0.035em 0 #0d1116, 0.100em 0.053em 0 #0d1116, 0.111em 0.074em 0 #0d1116, 0.118em 0.097em 0 #0d1116, 0.060em 0.120em 0 #0d1116, 0.055em 0.143em 0 #0d1116, 0.042em 0.162em 0 #0d1116, 0.023em 0.175em 0 #0d1116, 0.000em 0.180em 0 #0d1116, -0.023em 0.175em 0 #0d1116, -0.042em 0.162em 0 #0d1116, -0.055em 0.143em 0 #0d1116, -0.060em 0.120em 0 #0d1116, -0.055em 0.097em 0 #0d1116, -0.042em 0.078em 0 #0d1116, -0.023em 0.065em 0 #0d1116, -0.000em 0.060em 0 #0d1116, 0.023em 0.065em 0 #0d1116, 0.042em 0.078em 0 #0d1116, 0.055em 0.097em 0 #0d1116, 0em 0.120em 0 #0d1116, 0 0 0.5em rgba(255, 90, 79, 0.5); }
+@media (max-width: 559px) {
+  .overrun-title .big-word.red b::before { -webkit-text-stroke: 0; text-shadow: 0.060em 0.000em 0 #0d1116, 0.059em 0.012em 0 #0d1116, 0.055em 0.023em 0 #0d1116, 0.050em 0.033em 0 #0d1116, 0.042em 0.042em 0 #0d1116, 0.033em 0.050em 0 #0d1116, 0.023em 0.055em 0 #0d1116, 0.012em 0.059em 0 #0d1116, 0.000em 0.060em 0 #0d1116, -0.012em 0.059em 0 #0d1116, -0.023em 0.055em 0 #0d1116, -0.033em 0.050em 0 #0d1116, -0.042em 0.042em 0 #0d1116, -0.050em 0.033em 0 #0d1116, -0.055em 0.023em 0 #0d1116, -0.059em 0.012em 0 #0d1116, -0.060em 0.000em 0 #0d1116, -0.059em -0.012em 0 #0d1116, -0.055em -0.023em 0 #0d1116, -0.050em -0.033em 0 #0d1116, -0.042em -0.042em 0 #0d1116, -0.033em -0.050em 0 #0d1116, -0.023em -0.055em 0 #0d1116, -0.012em -0.059em 0 #0d1116, -0.000em -0.060em 0 #0d1116, 0.012em -0.059em 0 #0d1116, 0.023em -0.055em 0 #0d1116, 0.033em -0.050em 0 #0d1116, 0.042em -0.042em 0 #0d1116, 0.050em -0.033em 0 #0d1116, 0.055em -0.023em 0 #0d1116, 0.059em -0.012em 0 #0d1116, 0.030em 0.000em 0 #0d1116, 0.028em 0.011em 0 #0d1116, 0.021em 0.021em 0 #0d1116, 0.011em 0.028em 0 #0d1116, 0.000em 0.030em 0 #0d1116, -0.011em 0.028em 0 #0d1116, -0.021em 0.021em 0 #0d1116, -0.028em 0.011em 0 #0d1116, -0.030em 0.000em 0 #0d1116, -0.028em -0.011em 0 #0d1116, -0.021em -0.021em 0 #0d1116, -0.011em -0.028em 0 #0d1116, -0.000em -0.030em 0 #0d1116, 0.011em -0.028em 0 #0d1116, 0.021em -0.021em 0 #0d1116, 0.028em -0.011em 0 #0d1116, 0em 0.000em 0 #0d1116, 0.060em 0.030em 0 #0d1116, 0.059em 0.042em 0 #0d1116, 0.055em 0.053em 0 #0d1116, 0.050em 0.063em 0 #0d1116, 0.042em 0.072em 0 #0d1116, 0.033em 0.080em 0 #0d1116, 0.023em 0.085em 0 #0d1116, 0.012em 0.089em 0 #0d1116, 0.000em 0.090em 0 #0d1116, -0.012em 0.089em 0 #0d1116, -0.023em 0.085em 0 #0d1116, -0.033em 0.080em 0 #0d1116, -0.042em 0.072em 0 #0d1116, -0.050em 0.063em 0 #0d1116, -0.055em 0.053em 0 #0d1116, -0.059em 0.042em 0 #0d1116, -0.060em 0.030em 0 #0d1116, -0.059em 0.018em 0 #0d1116, -0.055em 0.007em 0 #0d1116, -0.050em -0.003em 0 #0d1116, -0.042em -0.012em 0 #0d1116, -0.033em -0.020em 0 #0d1116, -0.023em -0.025em 0 #0d1116, -0.012em -0.029em 0 #0d1116, -0.000em -0.030em 0 #0d1116, 0.012em -0.029em 0 #0d1116, 0.023em -0.025em 0 #0d1116, 0.033em -0.020em 0 #0d1116, 0.042em -0.012em 0 #0d1116, 0.050em -0.003em 0 #0d1116, 0.055em 0.007em 0 #0d1116, 0.059em 0.018em 0 #0d1116, 0.030em 0.030em 0 #0d1116, 0.028em 0.041em 0 #0d1116, 0.021em 0.051em 0 #0d1116, 0.011em 0.058em 0 #0d1116, 0.000em 0.060em 0 #0d1116, -0.011em 0.058em 0 #0d1116, -0.021em 0.051em 0 #0d1116, -0.028em 0.041em 0 #0d1116, -0.030em 0.030em 0 #0d1116, -0.028em 0.019em 0 #0d1116, -0.021em 0.009em 0 #0d1116, -0.011em 0.002em 0 #0d1116, -0.000em 0.000em 0 #0d1116, 0.011em 0.002em 0 #0d1116, 0.021em 0.009em 0 #0d1116, 0.028em 0.019em 0 #0d1116, 0em 0.030em 0 #0d1116, 0.060em 0.060em 0 #0d1116, 0.059em 0.072em 0 #0d1116, 0.055em 0.083em 0 #0d1116, 0.050em 0.093em 0 #0d1116, 0.042em 0.102em 0 #0d1116, 0.033em 0.110em 0 #0d1116, 0.023em 0.115em 0 #0d1116, 0.012em 0.119em 0 #0d1116, 0.000em 0.120em 0 #0d1116, -0.012em 0.119em 0 #0d1116, -0.023em 0.115em 0 #0d1116, -0.033em 0.110em 0 #0d1116, -0.042em 0.102em 0 #0d1116, -0.050em 0.093em 0 #0d1116, -0.055em 0.083em 0 #0d1116, -0.059em 0.072em 0 #0d1116, -0.060em 0.060em 0 #0d1116, -0.059em 0.048em 0 #0d1116, -0.055em 0.037em 0 #0d1116, -0.050em 0.027em 0 #0d1116, -0.042em 0.018em 0 #0d1116, -0.033em 0.010em 0 #0d1116, -0.023em 0.005em 0 #0d1116, -0.012em 0.001em 0 #0d1116, -0.000em 0.000em 0 #0d1116, 0.012em 0.001em 0 #0d1116, 0.023em 0.005em 0 #0d1116, 0.033em 0.010em 0 #0d1116, 0.042em 0.018em 0 #0d1116, 0.050em 0.027em 0 #0d1116, 0.055em 0.037em 0 #0d1116, 0.059em 0.048em 0 #0d1116, 0.030em 0.060em 0 #0d1116, 0.028em 0.071em 0 #0d1116, 0.021em 0.081em 0 #0d1116, 0.011em 0.088em 0 #0d1116, 0.000em 0.090em 0 #0d1116, -0.011em 0.088em 0 #0d1116, -0.021em 0.081em 0 #0d1116, -0.028em 0.071em 0 #0d1116, -0.030em 0.060em 0 #0d1116, -0.028em 0.049em 0 #0d1116, -0.021em 0.039em 0 #0d1116, -0.011em 0.032em 0 #0d1116, -0.000em 0.030em 0 #0d1116, 0.011em 0.032em 0 #0d1116, 0.021em 0.039em 0 #0d1116, 0.028em 0.049em 0 #0d1116, 0em 0.060em 0 #0d1116, 0 0 0.25em rgba(255, 90, 79, 0.5); }
+}

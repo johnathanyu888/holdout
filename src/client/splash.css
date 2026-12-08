@@ -374,3 +374,15 @@ footer {
 .has-maker .splash header { gap: 3px; padding-top: 6px; padding-bottom: 8px; }
 .has-maker .night-by { margin: -2px 0 0; }
 .has-maker .wave { inset: 31% 0 24%; }
+
+/* (the maker's name sits on a dark chip, so it reads on a snowy or pale map too) */
+.night-by { padding: 4px 14px; border-radius: 999px; background: rgba(12, 24, 20, 0.72); color: #fff; text-shadow: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.has-maker .night-by { margin-top: 2px; }
+/* (a little air between the logo and TONIGHT) */
+.has-maker .night-made { margin-top: 8px; }
+
+/* (the streak line breathes: clear of the buttons above it and of the card's edge) */
+.hello { margin-top: 20px; font-size: 14px; line-height: 1.35; color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }
+.splash footer { padding-bottom: 38px; }
+@media (max-height: 560px) { .hello { margin-top: 12px; } .splash footer { padding-bottom: 30px; } }
+@media (max-height: 430px) { .hello { margin-top: 8px; } .splash footer { padding-bottom: 22px; } }

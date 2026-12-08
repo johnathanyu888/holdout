@@ -15,7 +15,7 @@ import { ChallengeBuilder } from './Challenge';
 
 function ReplayRow(p: { night: number; variant?: number; by?: string; size: number; build?: Contraption; busy: boolean; onWatch(): void }) {
   const day = dayForNight(p.night, p.variant);
-  return <button class="player-replay" type="button" disabled={p.busy}
+  return <button class="player-replay" type="button" style={{ '--card-bg': 'url(./assets/' + (day.scene ?? 'meadow') + '/yard.webp)' }} disabled={p.busy}
     aria-label={'Watch ' + (p.by ? (p.by === HOUSE ? 'the house' : 'u/' + p.by) + ' on ' : '') + nightDate(p.night)} onClick={p.onWatch}>
     {/* (the build itself, on its night's lawn, when there is one) */}
     <div class={'replay-thumb' + (p.build ? ' built' : '')}>{p.build ? <LawnPic day={day} c={p.build} focus /> : <img src={'./assets/' + (day.scene ?? 'meadow') + '/yard.webp'} alt="" />}</div>
