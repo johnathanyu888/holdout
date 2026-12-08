@@ -321,6 +321,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       watchBoss: (r) => this.watchBoss(r),
       askHouse: () => session.phase.value === 'build' && this.askHouse(),
       skipOpening: () => this.endOpening(),
+      skipFightIntro: () => this.introEnd?.(),
       activate: (id) => {
         if (this.raid && !this.raid.done && !session.watching.value) this.raid.sim.activate.push(id);
       },
@@ -529,6 +530,9 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
   /** True while the tutorial's opening picture plays (the guide waits for it). */
   private goalBeatOn = false;
   private beatTick: ((now: number) => void) | null = null;
+  /** The fight intro (see playFightIntro): its per-frame draw, and how to end it early. */
+  private introTick: ((now: number) => void) | null = null;
+  private introEnd: (() => void) | null = null;
 
   /**
    * The tutorial's first four seconds, with no words: three zombies come in from the edges toward
@@ -1160,7 +1164,10 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       const fit = fittedView(this.camera.size);
       // the first ones to come: the camera starts over their way in, then swings to the house
       const first = practice || (session.mode === 'sandbox' && wave === 0) ? [] : buildSchedule(raidDay.spawns).slice(0, 6);
-      if (first.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (first.length && !calm && !practice && session.mode === 'demo' && !session.watching.value) {
+        this.playFightIntro(this.raid, h, first.map((e) => ({ x: Math.round(e.x), y: Math.round(e.y) })));
+      } else if (first.length && !calm) {
         const g = first.map((e) => tileToWorld(Math.round(e.x), Math.round(e.y)));
         const raid = this.raid;
         this.camera.set({ cx: g.reduce((a, p) => a + p.x, 0) / g.length, cy: g.reduce((a, p) => a + p.y, 0) / g.length, zoom: fit.zoom * 1.5 });
@@ -1172,6 +1179,89 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
       }
     }
     this.publishRaid();
+  }
+
+  /**
+   * The raid's opening, 4.1 seconds before the first zombie moves: the camera comes back from the house,
+   * the four gates light red one by one, 3, 2, 1 with a ring and a harder shake on each beat, then the
+   * flash and everyone's in. (The words, bars and numbers are the page's: ui/FightIntro.) Any tap skips it.
+   */
+  private playFightIntro(raid: RaidRunner, home: { x: number; y: number }, spawns: { x: number; y: number }[]): void {
+    const GO = 4100;
+    const fit = fittedView(this.camera.size);
+    const t0 = this.time.now;
+    // one gate a side (the first place anyone comes in from that way), north, east, south, west
+    const side = (p: { x: number; y: number }) => (p.y <= 0 ? 0 : p.x >= GRID - 1 ? 1 : p.y >= GRID - 1 ? 2 : 3);
+    const gates: ({ x: number; y: number } | null)[] = [null, null, null, null];
+    for (const s of spawns) gates[side(s)] ??= tileToWorld(s.x, s.y);
+    const lit = gates.filter((g): g is { x: number; y: number } => !!g);
+    raid.paused = true;
+    session.fightIntro.set(t0);
+    this.camera.set({ cx: home.x, cy: home.y, zoom: fit.zoom * 2.6 });
+    this.camera.fitSmooth(t0, 3600);
+    sfx.play('whoosh');
+    const g = this.add.graphics().setDepth(DEPTH.fx);
+    const beats = [1700, 2500, 3300];
+    const done = new Set<number>();
+    let over = false;
+    const end = () => {
+      if (over) return;
+      over = true;
+      this.introTick = null;
+      this.introEnd = null;
+      g.destroy();
+      session.fightIntro.set(null);
+      if (this.raid === raid) {
+        raid.paused = false;
+        if (session.phase.value === 'raid') this.camera.fitSmooth(this.time.now, 500);
+      }
+    };
+    this.introEnd = () => {
+      // (a tap: straight in, the flash and the zombies, no more waiting)
+      if (this.raid === raid && raid.paused && !done.has(GO)) this.cameras.main.shake(260, 0.008);
+      end();
+    };
+    this.introTick = (now) => {
+      if (this.raid !== raid || session.phase.value !== 'raid') return end();
+      const e = now - t0;
+      g.clear();
+      const r = TILE * 0.38;
+      for (const [i, p] of lit.entries()) {
+        const on = e >= 600 + i * 250;
+        const pulse = 0.5 + 0.5 * Math.sin(now / 110 + i);
+        if (on) g.fillStyle(0xff3b2c, 0.25 + 0.2 * pulse).fillCircle(p.x, p.y, r * (1.7 + 0.5 * pulse));
+        g.fillStyle(on ? 0xff3b2c : 0x5a1a14, 1).fillCircle(p.x, p.y, r);
+        g.lineStyle(Math.max(2, TILE * 0.1), 0xffffff, 1).strokeCircle(p.x, p.y, r);
+        if (on && !done.has(i)) {
+          done.add(i);
+          sfx.play('select', { pitch: 0.8 + i * 0.12, vol: 0.7 });
+        }
+      }
+      // (a ring out from the house on each beat, and a bigger one as they come in)
+      const ring = (from: number, ms: number, reach: number, w: number, a: number) => {
+        const k = (e - from) / ms;
+        if (k > 0 && k < 1) g.lineStyle(w, 0xffffff, a * (1 - k)).strokeCircle(home.x, home.y, TILE * (0.6 + reach * k));
+      };
+      beats.forEach((b, i) => {
+        ring(b, 900, 9, Math.max(3, TILE * 0.12), 0.9);
+        if (e >= b && !done.has(100 + i)) {
+          done.add(100 + i);
+          this.cameras.main.shake(180 + i * 40, 0.002 + i * 0.0018);
+          sfx.play('select', { pitch: 0.9 + i * 0.25 });
+        }
+      });
+      if (e >= GO) {
+        ring(GO, 900, 16, Math.max(5, TILE * 0.2), 1);
+        if (!done.has(GO)) {
+          done.add(GO);
+          raid.paused = false;
+          this.cameras.main.shake(320, 0.012);
+          sfx.play('wallBreak');
+          sfx.play('powerOn');
+        }
+        if (e >= GO + 1200) end();
+      }
+    };
   }
 
   private skipTestRaid(): void {
@@ -1953,6 +2043,7 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     this.fx.update(time);
     if (this.whyShow && this.raid) this.whyShow.update(t, this.raid.sim.tick - 1 + this.raid.alpha);
     this.beatTick?.(this.time.now);
+    this.introTick?.(this.time.now);
     this.surge.update(time);
     this.shells.update(this.entities.placedParts, this.raid?.sim ?? null, phase === 'build' || phase === 'raid');
     if (phase === 'result') sfx.setNearby(0, 0, 0);

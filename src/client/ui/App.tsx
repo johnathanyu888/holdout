@@ -21,6 +21,7 @@ import { BestBuild, BestFrame } from './BestBuild';
 import { nightfall } from './nightfall';
 import { Maker, MakerHud } from './Maker';
 import { ChallengeFlow, ChallengeOpen, ChallengeResult } from './Challenge';
+import { FightIntro } from './FightIntro';
 import { Hold } from './Hold';
 import { HeldOut, Overrun } from './BigResult';
 import { houseRun } from '../core/houseRun';
@@ -204,6 +205,7 @@ export function App() {
       <BossDone />
       <BossAutoRaid />
       <StreakFire />
+      <FightIntro />
       <BestBuild />
       <BestFrame />
       <Maker />

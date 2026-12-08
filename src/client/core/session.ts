@@ -131,6 +131,8 @@ export interface Actions {
   activate(partId: number): void;
   /** Skip the rest of the opening. */
   skipOpening(): void;
+  /** Skip the fight intro (the countdown before a raid). */
+  skipFightIntro(): void;
   /** Hotbar drag and drop: the pointer (page coords) is over this point; show the tool's preview there. */
   hoverAt(clientX: number, clientY: number): void;
   /** Hotbar drag and drop: dropped here; use the active tool on that tile (if it's on the lawn). */
@@ -493,6 +495,8 @@ function createSession() {
     /** Counts the nights loaded, so work started on one isn't finished on another. */
     loads: 0,
     /** Play the full map introduction after the tutorial hands over to tonight. */
+    /** When the fight intro began (the page's clock key for its words); null when none plays. */
+    fightIntro: new Obs<number | null>(null),
     openingPending: false,
     /** The night picker is open. */
     picking: new Obs(false),
@@ -592,6 +596,7 @@ function createSession() {
       watchBoss: noop,
       activate: noop,
       skipOpening: noop,
+      skipFightIntro: noop,
       hoverAt: noop,
       dropAt: noop,
     } as Actions,
