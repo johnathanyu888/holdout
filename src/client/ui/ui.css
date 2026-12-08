@@ -12288,7 +12288,7 @@ img.broken { filter: grayscale(0.6) brightness(0.8); }
 
 /* the first real night: the three powers pulse once, a few seconds in */
 #ui .raid-actions.hint .ra2:not(:disabled) { animation: ra-hint 0.9s ease-in-out infinite; }
-@keyframes ra-hint { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 232, 160, 0); } 50% { transform: scale(1.08); box-shadow: 0 0 0 5px rgba(255, 232, 160, 0.55); } }
+@keyframes ra-hint { 0%, 100% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), 0 0 0 0 rgba(255, 232, 160, 0); } 50% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), 0 0 0 5px rgba(255, 232, 160, 0.7), 0 0 18px 4px rgba(255, 232, 160, 0.5); } }
 @media (prefers-reduced-motion: reduce) { #ui .raid-actions.hint .ra2 { animation: none; } }
 
 .map-intro-skip {

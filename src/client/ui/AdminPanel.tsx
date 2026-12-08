@@ -52,6 +52,19 @@ function AdminLaunch() {
   );
 }
 
+/** Whether this browser has had the first night's superpower hint (the raid shows it once, a few seconds in). */
+function PowersHint() {
+  const read = () => { try { return localStorage.getItem('holdout-powers-hint') === '1'; } catch { return false; } };
+  const [seen, setSeen] = useState(read);
+  return <fieldset><legend>Hints (this browser)</legend>
+    <label><input type="checkbox" checked={seen} onChange={(e) => {
+      const on = e.currentTarget.checked;
+      try { if (on) localStorage.setItem('holdout-powers-hint', '1'); else localStorage.removeItem('holdout-powers-hint'); } catch { /* storage blocked */ }
+      setSeen(on);
+    }} /> Seen the superpower hint</label>
+  </fieldset>;
+}
+
 export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }) {
   const open = useObs(session.adminOpen);
   const phase = useObs(session.phase);
@@ -184,6 +197,7 @@ export function AdminPanel({ winningBuild }: { winningBuild: ComponentChildren }
           }}>{ranked ? 'Cancel ranked rerun' : 'Ranked rerun'}</button>
           <button onClick={() => { close(); session.picking.set(true); }}>Choose night</button>
         </div></fieldset>
+        <PowersHint />
         <ProgressEditor disabled={busy} />
         <fieldset disabled={busy}><legend>Weekly boss</legend>
           <button aria-expanded={editingBoss} onClick={() => setEditingBoss(!editingBoss)}>{editingBoss ? 'Close build editor' : 'Edit weekly build'}</button>
