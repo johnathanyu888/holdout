@@ -958,12 +958,16 @@ if (this.cover(() => session.actions.testRestart(tutorial))) return;
     const ui = document.getElementById('ui');
     if (!ui) return;
     const box = ui.getBoundingClientRect();
-    const top = ui.querySelector('.topbar, .mk-top')?.getBoundingClientRect();
+    // (the editor's cards slide in: where they will rest, from their layout, not where they are mid-slide)
+    const resting = (el: HTMLElement, side: 'top' | 'bottom') => parseFloat(getComputedStyle(el).getPropertyValue(side)) + el.offsetHeight;
+    const topEl = ui.querySelector<HTMLElement>('.topbar, .mk-top');
+    const topEdge = !topEl ? 0 : topEl.classList.contains('mk-top') ? resting(topEl, 'top') : topEl.getBoundingClientRect().bottom - box.top;
     let bottomEdge = box.bottom;
-    for (const el of ui.querySelectorAll('.tray-wrap, .raidbar, .mk-bottom')) bottomEdge = Math.min(bottomEdge, el.getBoundingClientRect().top);
+    for (const el of ui.querySelectorAll<HTMLElement>('.tray-wrap, .raidbar, .mk-bottom'))
+      bottomEdge = Math.min(bottomEdge, el.classList.contains('mk-bottom') ? box.bottom - resting(el, 'bottom') : el.getBoundingClientRect().top);
     const pad = 6;
     this.camera.setInsets({
-      top: top ? Math.max(0, top.bottom - box.top + pad) : 0,
+      top: topEl ? Math.max(0, topEdge + pad) : 0,
       bottom: Math.max(0, box.bottom - bottomEdge + pad),
       left: 0,
       right: 0,

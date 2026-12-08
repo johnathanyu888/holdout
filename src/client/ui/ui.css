@@ -12817,3 +12817,31 @@ body:has(.fi) #game { animation: fi-shake 5.2s linear both; }
 #ui .music-credit { position: absolute; left: 50%; top: calc(max(env(safe-area-inset-top), 0px) + 64px); transform: translateX(-50%); margin: 0; padding: 3px 12px; max-width: calc(100% - 24px); border-radius: 999px; background: rgba(12, 28, 58, 0.72); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; animation: music-credit 8s ease-in-out 4.6s both; }
 @keyframes music-credit { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 0.9; } }
 @media (prefers-reduced-motion: reduce) { #ui .music-credit { animation-duration: 8s; } }
+
+/* ---- making tomorrow: a big screen gets bigger cards and buttons (the phone sizes above stay as they are) ---- */
+@media (min-width: 1000px) and (min-height: 820px) {
+  .mk-top, .mk-bottom { width: min(720px, calc(100% - 16px)); border-radius: 20px; }
+  .mk-top { padding: 12px 16px; gap: 14px; }
+  .mk-top .watch-x { width: 44px; height: 44px; }
+  .mk-top .mk-name small { font-size: 12px; }
+  .mk-top .mk-name b { font-size: 21px; }
+  .mk-bottom { gap: 12px; padding: 16px 20px 20px; }
+  .mk-bottom > .mk-hint { font-size: 14px; }
+  .mk-tools { gap: 10px; padding-top: 8px; }
+  #ui .mk-tools > button { width: 56px; height: 56px; border-radius: 14px; }
+  .mk-tools small { top: -8px; right: -8px; min-width: 22px; height: 22px; font-size: 13px; border-radius: 11px; }
+  #ui .mk-bottom > .mk-save:not(:disabled) { height: 56px; font-size: 22px; }
+}
+@media (min-width: 1800px) and (min-height: 950px) {
+  .mk-top, .mk-bottom { width: min(900px, calc(100% - 16px)); border-radius: 24px; }
+  .mk-top { padding: 14px 20px; }
+  .mk-top .watch-x { width: 54px; height: 54px; }
+  .mk-top .mk-name small { font-size: 14px; }
+  .mk-top .mk-name b { font-size: 26px; }
+  .mk-bottom { gap: 14px; padding: 20px 26px 26px; }
+  .mk-bottom > .mk-hint { font-size: 17px; }
+  .mk-tools { gap: 14px; }
+  #ui .mk-tools > button { width: 70px; height: 70px; border-radius: 17px; }
+  .mk-tools small { min-width: 26px; height: 26px; font-size: 15px; border-radius: 13px; }
+  #ui .mk-bottom > .mk-save:not(:disabled) { height: 68px; font-size: 26px; }
+}
